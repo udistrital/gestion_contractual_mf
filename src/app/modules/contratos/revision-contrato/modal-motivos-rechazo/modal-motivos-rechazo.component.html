@@ -7,7 +7,7 @@
 
   <form [formGroup]="formObservaciones">
     <mat-form-field>
-      <mat-label>Motivos de rechazo</mat-label>
+      <mat-label>{{ dataModal.textos?.etiqueta ?? 'Motivos de rechazo' }}</mat-label>
       <textarea matInput rows="3" formControlName="observaciones"></textarea>
     </mat-form-field>
   </form>
@@ -19,7 +19,7 @@
       id="btn-rechazar"
       (click)="preguntarConfirmacionRechazo()"
     >
-      Rechazar
+      {{ dataModal.textos?.boton ?? 'Rechazar' }}
     </button>
   </mat-dialog-actions>
 </mat-card>

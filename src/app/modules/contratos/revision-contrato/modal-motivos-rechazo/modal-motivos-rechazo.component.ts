@@ -3,7 +3,6 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatDialog } from '@angular/material/dialog';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { AlertService } from 'src/app/services/alert.service';
-import { environment } from 'src/environments/environment';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
 import { ApiResponse, EstadoContrato, EstadoContratoCrud } from 'src/app/types/types';
 
@@ -37,11 +36,21 @@ export class ModalMotivosRechazoComponent implements OnInit {
   }
 
   preguntarConfirmacionRechazo() {
+    // El motivo es obligatorio: un texto de solo espacios tampoco cuenta.
+    const motivo = String(this.formObservaciones.get('observaciones')?.value ?? '');
+    if (!motivo.trim()) {
+      this.formObservaciones.markAllAsTouched();
+      return;
+    }
     // El CDK muestra el diálogo en la capa superior del navegador (popover), por encima de cualquier
     // z-index: la confirmación se agrega en el mismo host para que quede encima del modal y reciba el clic.
     const capaDelDialogo = this.elementRef.nativeElement.closest<HTMLElement>('.cdk-overlay-popover') ?? undefined;
     this.alertService
-      .showConfirmAlert('¿Está seguro(a) de rechazar el contrato?', undefined, capaDelDialogo)
+      .showConfirmAlert(
+        this.dataModal.textos?.confirmacion ?? '¿Está seguro(a) de rechazar el contrato?',
+        undefined,
+        capaDelDialogo
+      )
       .then((confirmado) => {
         if (!confirmado.value) {
           return;
@@ -55,8 +64,8 @@ export class ModalMotivosRechazoComponent implements OnInit {
       contrato_general_id: { id: this.dataModal.contrato_general_id },
       usuario_id: this.dataModal.usuario_id,
       usuario_rol: this.dataModal.rol,
-      estado_parametro_id: environment.ESTADOS_GENERALES.POR_SUSCRIBIR,
-      estado_interno_parametro_id: environment.ESTADOS_INTERNOS.RECHAZADO,
+      estado_parametro_id: this.dataModal.transicion.estadoGeneral,
+      estado_interno_parametro_id: this.dataModal.transicion.destino,
       motivo: this.formObservaciones.get('observaciones')?.value,
     };
     this.contratoGeneralCrudService
