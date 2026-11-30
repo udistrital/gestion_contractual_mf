@@ -30,6 +30,12 @@ export const accionesPorRolYEstado: {
       'Ver Detalle',
       'Ver Historial',
     ],
+    [environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
     [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: [
       'Ver Contrato',
       'Ver Detalle',
@@ -64,6 +70,12 @@ export const accionesPorRolYEstado: {
       'Ver Historial',
     ],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: [
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
+    [environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR]: [
+      'Revisar Contrato',
       'Ver Contrato',
       'Ver Detalle',
       'Ver Historial',

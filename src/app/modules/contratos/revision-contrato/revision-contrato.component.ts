@@ -13,11 +13,14 @@ import { GestorDocumentalService } from 'src/app/services/gestor-documental.serv
 import { RolService } from 'src/app/services/rol.service';
 import { UserService } from 'src/app/services/user.service';
 import { ActivatedRoute } from '@angular/router';
+import { textosMensaje } from 'src/app/utils/rolesEstados';
 import {
-  textosMensaje,
-  flujoEstados,
-  rolPorEstado,
-} from 'src/app/utils/rolesEstados';
+  EVENTOS,
+  TransicionEstado,
+  pasosDeAprobacion,
+  resolverTransicion,
+  rolEnTurno,
+} from 'src/app/utils/maquina-estados';
 import { SubirArchivoComponent } from './cargar-archivo/cargar-archivo.component';
 import { forkJoin } from 'rxjs';
 import { ContratoGeneralMidService } from 'src/app/services/contrato-general-mid.service';
@@ -103,11 +106,7 @@ export class RevisionContratoComponent {
   }
 
   getRolPorEstado(): string {
-    const rolesEsperados = rolPorEstado[this.estadoInternoActual] || [];
-    const rolEncontrado = rolesEsperados.find((rol: any) =>
-      this.roles.includes(rol)
-    );
-    return rolEncontrado || '';
+    return rolEnTurno(this.unidad_ejecutora_id, this.estadoInternoActual, this.roles);
   }
 
   cargarDatosIniciales() {
@@ -304,11 +303,15 @@ export class RevisionContratoComponent {
   }
 
   mostrarBotonRechazo(): boolean {
-    return !(
-      this.estadoInternoAnterior ==
-        environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA &&
-      this.estadoInternoActual ==
-        environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR
+    return this.transicionDeRechazo() !== null;
+  }
+
+  private transicionDeRechazo(): TransicionEstado | null {
+    return resolverTransicion(
+      this.unidad_ejecutora_id,
+      this.estadoInternoActual,
+      EVENTOS.RECHAZAR,
+      this.getRolPorEstado()
     );
   }
 
@@ -363,6 +366,8 @@ export class RevisionContratoComponent {
 
   abrirModalRechazo(): void {
     if (this.guardando) return;
+    const transicion = this.transicionDeRechazo();
+    if (!transicion) return;
     const rol = this.getRolPorEstado();
     const dialogRef = this.dialog.open(ModalMotivosRechazoComponent, {
       width: '70vw',
@@ -370,6 +375,7 @@ export class RevisionContratoComponent {
         usuario_id: this.usuario_id,
         rol,
         contrato_general_id: this.contrato_general_id,
+        transicion,
       },
     });
 
@@ -405,36 +411,36 @@ export class RevisionContratoComponent {
       return;
     }
 
-    let estados: number[] =
-      flujoEstados[this.unidad_ejecutora_id]?.[this.estadoInternoActual];
     const rol = this.getRolPorEstado();
+    const pasos = rol
+      ? pasosDeAprobacion(this.unidad_ejecutora_id, this.estadoInternoActual, rol)
+      : [];
 
-    if (!rol || !estados?.length) {
+    if (!rol || !pasos.length) {
       this.guardando = false;
       this.mostrarBotones = true;
       return;
     }
 
-    const [estadoActual, estadoAnterior] = estados;
-
-    let estado_parametro_id = environment.ESTADOS_GENERALES.SUSCRITO;
-    if (estadoActual === environment.ESTADOS_INTERNOS.APROBADO_JEFE) {
-      estado_parametro_id = environment.ESTADOS_GENERALES.POR_SUSCRIBIR;
-    }
+    const [primero, siguiente] = pasos;
 
     const cambio: CambioEstadoContrato = {
       usuario_id: this.usuario_id,
       usuario_rol: rol,
-      estado_parametro_id,
-      estado_interno_parametro_id: estadoActual,
+      estado_parametro_id: primero.estadoGeneral,
+      estado_interno_parametro_id: primero.destino,
     };
 
-    this.crearEstadoAutomaticoContrato(cambio, estadoAnterior);
+    if (siguiente) {
+      this.crearEstadoAutomaticoContrato(cambio, siguiente);
+    } else {
+      this.crearEstadoContrato(cambio);
+    }
   }
 
   // Los dos estados se registran en el MID: al pasar a SUSCRITO asigna el número
   // de contrato y lo devuelve. El MF no lo calcula ni lo envía.
-  crearEstadoAutomaticoContrato(cambio: CambioEstadoContrato, estado: number) {
+  crearEstadoAutomaticoContrato(cambio: CambioEstadoContrato, siguiente: TransicionEstado) {
     const numeroAntes = this.numero_contrato;
     this.contratoGeneralMidService
       .postEstadoContrato(this.contrato_general_id, cambio)
@@ -444,8 +450,8 @@ export class RevisionContratoComponent {
             this.recibirNumero(response);
             const segundoCambio: CambioEstadoContrato = {
               ...cambio,
-              estado_parametro_id: environment.ESTADOS_GENERALES.SUSCRITO,
-              estado_interno_parametro_id: estado,
+              estado_parametro_id: siguiente.estadoGeneral,
+              estado_interno_parametro_id: siguiente.destino,
             };
             this.cambioPendiente = { cambio: segundoCambio, numeroAntes };
             this.crearEstadoContrato(segundoCambio, numeroAntes);

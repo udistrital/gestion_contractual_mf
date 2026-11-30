@@ -12,21 +12,6 @@ const generarEstado = (
   requiereArchivo,
 });
 
-// Configuración del rol por estado
-export const rolPorEstado: any = {
-  [environment.ESTADOS_INTERNOS.BORRADOR]: [
-    'ABOGADO_CONTRATACION_RECTOR',
-    'ABOGADO_CONTRATACION_IDEXUD',
-  ],
-  [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
-    'JEFE_CONTRATACION_RECTOR',
-    'JEFE_CONTRATACION_IDEXUD',
-  ],
-  [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: ['ORDENADOR_DEL_GASTO'],
-  [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: ['ORDENADOR_DEL_GASTO'],
-  [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: ['PROVEEDOR', 'CONTRATISTA'],
-};
-
 const textos = {
   JEFE_CONTRATACION: generarEstado(
     'Aprobar y Enviar a Ordenador',
@@ -58,6 +43,12 @@ const textos = {
     'El contrato fue enviado exitosamente',
     true
   ),
+  ABOGADO_REVISION_FIRMADO: generarEstado(
+    'Aprobar sin modificaciones',
+    '¿Confirma que el contrato firmado por las partes y la póliza no requieren modificación?',
+    'Se registraron las firmas completas del contrato',
+    false
+  ),
 };
 
 // Configuración de mensajes por rol y estado
@@ -66,8 +57,8 @@ export const textosMensaje: any = {
     JEFE_CONTRATACION_RECTOR: {
       [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: textos.JEFE_CONTRATACION,
     },
-    JEFE_CONTRATACION_IDEXUD: {
-      [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: textos.JEFE_CONTRATACION,
+    ABOGADO_CONTRATACION_RECTOR: {
+      [environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA]: textos.ABOGADO_REVISION_FIRMADO,
     },
     ORDENADOR_DEL_GASTO: {
       [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: textos.ORDENADOR,
@@ -80,11 +71,11 @@ export const textosMensaje: any = {
     },
   },
   [environment.UNIDADES_EJECUTORAS.IDEXUD]: {
-    JEFE_CONTRATACION_RECTOR: {
-      [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: textos.JEFE_CONTRATACION,
-    },
     JEFE_CONTRATACION_IDEXUD: {
       [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: textos.JEFE_CONTRATACION,
+    },
+    ABOGADO_CONTRATACION_IDEXUD: {
+      [environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR]: textos.ABOGADO_REVISION_FIRMADO,
     },
     ORDENADOR_DEL_GASTO: {
       [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]:
@@ -98,41 +89,5 @@ export const textosMensaje: any = {
     CONTRATISTA: {
       [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: textos.PROVEEDOR,
     },
-  },
-};
-
-// Configuración de estados a registrar cuando se apruebe un contrato
-export const flujoEstados: any = {
-  [environment.UNIDADES_EJECUTORAS.RECTORIA]: {
-    [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
-      environment.ESTADOS_INTERNOS.APROBADO_JEFE, //Estado automático
-      environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR,
-    ],
-    [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: [
-      environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR, //Estado automático
-      environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA,
-    ],
-    [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: [
-      environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA, //Estado automático
-      environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS,
-    ],
-  },
-  [environment.UNIDADES_EJECUTORAS.IDEXUD]: {
-    [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
-      environment.ESTADOS_INTERNOS.APROBADO_JEFE, //Estado automático
-      environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR,
-    ],
-    [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: [
-      environment.ESTADOS_INTERNOS.REVISADO_ORDENADOR, //Estado automático
-      environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA,
-    ],
-    [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: [
-      environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA, //Estado automático
-      environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR,
-    ],
-    [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: [
-      environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR, //Estado automático
-      environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS,
-    ],
   },
 };
