@@ -824,5 +824,39 @@ describe('ConsultaContratoComponent', () => {
       );
       expect(acciones).toContain('Revisar Contrato');
     });
+
+    it('habilita esRolGestion solo para JEFE y ABOGADO, y lo deshabilita para ORDENADOR y PROVEEDOR', () => {
+      for (const rol of ['ORDENADOR', 'PROVEEDOR'] as const) {
+        component.rolActivo = rol;
+        expect(component.esRolGestion).toBe(false);
+      }
+
+      for (const rol of ['JEFE', 'ABOGADO'] as const) {
+        component.rolActivo = rol;
+        expect(component.esRolGestion).toBe(true);
+      }
+    });
+
+    it('bloquea abrirModalCrearContrato y abrirModalValidarContratista para ORDENADOR y PROVEEDOR', () => {
+      mockMatDialog.open.mockClear();
+      component.rolActivo = 'ORDENADOR';
+      component.abrirModalCrearContrato();
+      component.abrirModalValidarContratista();
+
+      component.rolActivo = 'PROVEEDOR';
+      component.abrirModalCrearContrato();
+      component.abrirModalValidarContratista();
+
+      expect(mockMatDialog.open).not.toHaveBeenCalled();
+    });
+
+    it('filtra automáticamente por el documento del usuario cuando rolActivo es PROVEEDOR', () => {
+      component.rolActivo = 'PROVEEDOR';
+      component.documentoUsuario = '10203040';
+      component.form.patchValue({ contratista: '99999999' });
+
+      const params = component['prepararParametros']();
+      expect(params.contratista?.numero_documento).toBe('10203040');
+    });
   });
 });
