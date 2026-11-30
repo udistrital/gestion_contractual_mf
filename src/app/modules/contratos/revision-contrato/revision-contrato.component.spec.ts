@@ -353,6 +353,94 @@ describe('RevisionContratoComponent: estados y número de contrato desde el MID'
       expect(component.mostrarBotones).toBe(true);
     });
   });
+
+  describe('transiciones desde la máquina de estados (#416)', () => {
+    const { IDEXUD } = environment.UNIDADES_EJECUTORAS;
+    const EI = environment.ESTADOS_INTERNOS;
+
+    function enEstado(unidad: number, estado: number, roles: string[]) {
+      const component = montar({ numero_contrato: '5' });
+      mid['postEstadoContrato'].mockReturnValue(respuesta('5'));
+      component.unidad_ejecutora_id = unidad;
+      component.estadoInternoActual = estado;
+      component.roles = roles;
+      return component;
+    }
+
+    const destinosRegistrados = () =>
+      mid['postEstadoContrato'].mock.calls.map(([, cambio]) => cambio.estado_interno_parametro_id);
+
+    it('el «No» del abogado (a) de Rectoría registra solo FIRMAS_COMPLETAS', () => {
+      const component = enEstado(RECTORIA, EI.FIRMADO_CONTRATISTA, ['ABOGADO_CONTRATACION_RECTOR']);
+      expect(component.mostrarBotonRechazo()).toBe(false);
+
+      component.aprobarContrato();
+
+      expect(destinosRegistrados()).toEqual([EI.FIRMAS_COMPLETAS]);
+    });
+
+    it('el «No» del abogado (a) de IDEXUD registra solo FIRMAS_COMPLETAS', () => {
+      const component = enEstado(IDEXUD, EI.FIRMADO_ORDENADOR, ['ABOGADO_CONTRATACION_IDEXUD']);
+      expect(component.mostrarBotonRechazo()).toBe(false);
+
+      component.aprobarContrato();
+
+      expect(destinosRegistrados()).toEqual([EI.FIRMAS_COMPLETAS]);
+    });
+
+    it('la firma del contratista en Rectoría se detiene en FIRMADO_CONTRATISTA', () => {
+      const component = enEstado(RECTORIA, EI.EN_FIRMA_CONTRATISTA, ['CONTRATISTA']);
+
+      component.aprobarContrato();
+
+      expect(destinosRegistrados()).toEqual([EI.FIRMADO_CONTRATISTA]);
+    });
+
+    it('la firma del ordenador en IDEXUD se detiene en FIRMADO_ORDENADOR y no ofrece rechazo', () => {
+      const component = enEstado(IDEXUD, EI.EN_FIRMA_ORDENADOR, ['ORDENADOR_DEL_GASTO']);
+      expect(component.mostrarBotonRechazo()).toBe(false);
+
+      component.aprobarContrato();
+
+      expect(destinosRegistrados()).toEqual([EI.FIRMADO_ORDENADOR]);
+    });
+
+    it('un jefe de la otra unidad ejecutora no tiene rol ni registra estados', () => {
+      const component = enEstado(RECTORIA, EI.EN_REVISION_JEFE, ['JEFE_CONTRATACION_IDEXUD']);
+
+      component.aprobarContrato();
+
+      expect(component.getRolPorEstado()).toBe('');
+      expect(component.mostrarBotonRechazo()).toBe(false);
+      expect(mid['postEstadoContrato']).not.toHaveBeenCalled();
+    });
+
+    it('el modal de rechazo recibe la transición de la tabla', () => {
+      const component = enEstado(RECTORIA, EI.EN_FIRMA_ORDENADOR, ['ORDENADOR_DEL_GASTO']);
+      const dialogSpy = jest
+        .spyOn(TestBed.inject(MatDialog), 'open')
+        .mockReturnValue({ afterClosed: () => of(null) } as any);
+
+      component.abrirModalRechazo();
+
+      const { transicion } = (dialogSpy.mock.calls[0][1] as any).data;
+      expect(transicion).toEqual(
+        expect.objectContaining({
+          destino: EI.RECHAZADO,
+          estadoGeneral: environment.ESTADOS_GENERALES.POR_SUSCRIBIR,
+        })
+      );
+    });
+
+    it('no abre el modal de rechazo cuando la tabla no lo permite', () => {
+      const component = enEstado(IDEXUD, EI.EN_FIRMA_ORDENADOR, ['ORDENADOR_DEL_GASTO']);
+      const dialogSpy = jest.spyOn(TestBed.inject(MatDialog), 'open');
+
+      component.abrirModalRechazo();
+
+      expect(dialogSpy).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('RevisionContratoComponent: pestaña Minuta (#405)', () => {
