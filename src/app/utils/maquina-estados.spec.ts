@@ -1,12 +1,14 @@
 import { environment } from 'src/environments/environment';
-import { flujoEstados } from './rolesEstados';
 import {
   EVENTOS,
   Evento,
   ROLES,
   TRANSICIONES,
   TransicionEstado,
+  eventosDisponibles,
+  pasosDeAprobacion,
   resolverTransicion,
+  rolEnTurno,
 } from './maquina-estados';
 
 const { ESTADOS_INTERNOS: EI, ESTADOS_GENERALES: EG, UNIDADES_EJECUTORAS: UE } = environment;
@@ -176,49 +178,146 @@ describe('maquina-estados', () => {
     ).toBeNull();
   });
 
-  describe('coherencia con flujoEstados de rolesEstados.ts', () => {
-    /**
-     * flujoEstados registra [estado automático, siguiente estado] en un solo clic. En la matriz
-     * son dos filas consecutivas: la del actor y la siguiente del mismo actor o sin actor.
-     * EN_AJUSTE_CONTRATISTA no se encadena: el ajuste ocurre en ese estado.
-     */
+  describe('rolEnTurno', () => {
+    it('devuelve el rol del usuario que actúa en el estado según la unidad', () => {
+      expect(rolEnTurno(UE.RECTORIA, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA])).toBe(
+        ROLES.JEFE_RECTORIA
+      );
+      expect(rolEnTurno(UE.IDEXUD, EI.EN_REVISION_ORDENADOR, [ROLES.ORDENADOR])).toBe(
+        ROLES.ORDENADOR
+      );
+      expect(rolEnTurno(UE.RECTORIA, null, ['OTRO', ROLES.ABOGADO_RECTORIA])).toBe(
+        ROLES.ABOGADO_RECTORIA
+      );
+    });
 
-    /**
-     * Pares que flujoEstados aún registra y la tabla ya no encadena desde la corrección del
-     * 25/11/2026: la última firma ya no lleva a FIRMAS_COMPLETAS en el mismo clic, porque antes
-     * revisa el abogado (a). Se eliminan al conectar la tabla a rolesEstados.ts.
-     */
-    const SOLO_EN_FLUJO: { [unidad: number]: { [origen: number]: number[] } } = {
-      [UE.RECTORIA]: {
-        [EI.EN_FIRMA_CONTRATISTA]: [EI.FIRMADO_CONTRATISTA, EI.FIRMAS_COMPLETAS],
-      },
-      [UE.IDEXUD]: {
-        [EI.EN_FIRMA_ORDENADOR]: [EI.FIRMADO_ORDENADOR, EI.FIRMAS_COMPLETAS],
-      },
-    };
+    it('el abogado (a) de cada unidad actúa en su última firma y no en la de la otra', () => {
+      expect(rolEnTurno(UE.RECTORIA, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA])).toBe(
+        ROLES.ABOGADO_RECTORIA
+      );
+      expect(rolEnTurno(UE.IDEXUD, EI.FIRMADO_ORDENADOR, [ROLES.ABOGADO_IDEXUD])).toBe(
+        ROLES.ABOGADO_IDEXUD
+      );
+      expect(rolEnTurno(UE.RECTORIA, EI.FIRMADO_ORDENADOR, [ROLES.ABOGADO_RECTORIA])).toBe('');
+    });
 
-    UNIDADES.forEach(({ nombre, id }) => {
-      it(`los pares de ${nombre} coinciden con las filas encadenadas de la tabla`, () => {
-        const esperado: { [origen: number]: number[] } = {};
-        TRANSICIONES[id]
-          .filter((t) => t.origen[0] !== null && t.evento !== EVENTOS.RECHAZAR)
-          .filter((t) => t.evento !== EVENTOS.DECLINAR && t.evento !== EVENTOS.ENVIAR_A_JEFE)
-          .filter((t) => t.evento !== EVENTOS.SOLICITAR_AJUSTE)
-          .forEach((primera) => {
-            const siguiente = TRANSICIONES[id].find(
-              (t) =>
-                t.origen.includes(primera.destino) &&
-                (t.roles.length === 0 || t.roles.some((r) => primera.roles.includes(r)))
-            );
-            if (siguiente && primera.roles.length > 0) {
-              esperado[primera.origen[0] as number] = [primera.destino, siguiente.destino];
-            }
-          });
+    it('no da rol a un usuario de la otra unidad ejecutora', () => {
+      expect(rolEnTurno(UE.IDEXUD, EI.BORRADOR, [ROLES.ABOGADO_RECTORIA])).toBe('');
+      expect(rolEnTurno(UE.IDEXUD, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA])).toBe('');
+    });
 
-        Object.keys(SOLO_EN_FLUJO[id]).forEach((origen) =>
-          expect(esperado).not.toHaveProperty(origen)
+    it('acepta CONTRATISTA igual que PROVEEDOR en la firma del contratista', () => {
+      UNIDADES.forEach(({ id }) => {
+        expect(rolEnTurno(id, EI.EN_FIRMA_CONTRATISTA, [ROLES.CONTRATISTA])).toBe(
+          ROLES.CONTRATISTA
         );
-        expect(flujoEstados[id]).toEqual({ ...esperado, ...SOLO_EN_FLUJO[id] });
+        expect(rolEnTurno(id, EI.EN_FIRMA_CONTRATISTA, [ROLES.PROVEEDOR])).toBe(ROLES.PROVEEDOR);
+      });
+    });
+
+    it('no da rol con un estado sin id, con una unidad desconocida ni en estados finales', () => {
+      UNIDADES.forEach(({ id, abogado }) => {
+        expect(rolEnTurno(id, 0, [abogado])).toBe('');
+        expect(rolEnTurno(id, EI.FIRMAS_COMPLETAS, [abogado])).toBe('');
+        expect(rolEnTurno(id, EI.DECLINADO, [abogado])).toBe('');
+      });
+      expect(rolEnTurno(0, EI.BORRADOR, [ROLES.ABOGADO_RECTORIA])).toBe('');
+    });
+  });
+
+  describe('eventosDisponibles', () => {
+    it('el abogado (a) de la unidad puede enviar y declinar en BORRADOR y RECHAZADO', () => {
+      UNIDADES.forEach(({ id, abogado }) => {
+        [EI.BORRADOR, EI.RECHAZADO].forEach((estado) => {
+          expect(eventosDisponibles(id, estado, [abogado])).toEqual([
+            EVENTOS.ENVIAR_A_JEFE,
+            EVENTOS.DECLINAR,
+          ]);
+        });
+      });
+    });
+
+    it('no ofrece eventos a un usuario de la otra unidad ejecutora', () => {
+      expect(eventosDisponibles(UE.IDEXUD, EI.BORRADOR, [ROLES.ABOGADO_RECTORIA])).toEqual([]);
+      expect(eventosDisponibles(UE.RECTORIA, EI.EN_REVISION_JEFE, [ROLES.JEFE_IDEXUD])).toEqual(
+        []
+      );
+    });
+
+    it('en la última firma ofrece solo el «No» del abogado (a), sin el ajuste pendiente de id', () => {
+      UNIDADES.forEach(({ id, abogado, ultimaFirma }) => {
+        expect(eventosDisponibles(id, ultimaFirma, [abogado])).toEqual([EVENTOS.APROBAR]);
+      });
+    });
+
+    it('no incluye los pasos automáticos', () => {
+      TODOS_LOS_ESTADOS.forEach((estado) => {
+        expect(eventosDisponibles(UE.IDEXUD, estado, TODOS_LOS_ROLES)).not.toContain(
+          EVENTOS.AUTOMATICO
+        );
+      });
+    });
+  });
+
+  describe('pasosDeAprobacion', () => {
+    const destinos = (unidad: number, origen: number, rol: string) =>
+      pasosDeAprobacion(unidad, origen, rol).map((t) => t.destino);
+
+    it('Rectoría: encadena las filas del mismo actor y se detiene en la última firma', () => {
+      expect(destinos(UE.RECTORIA, EI.EN_REVISION_JEFE, ROLES.JEFE_RECTORIA)).toEqual([
+        EI.APROBADO_JEFE,
+        EI.EN_FIRMA_ORDENADOR,
+      ]);
+      expect(destinos(UE.RECTORIA, EI.EN_FIRMA_ORDENADOR, ROLES.ORDENADOR)).toEqual([
+        EI.FIRMADO_ORDENADOR,
+        EI.EN_FIRMA_CONTRATISTA,
+      ]);
+      expect(destinos(UE.RECTORIA, EI.EN_FIRMA_CONTRATISTA, ROLES.PROVEEDOR)).toEqual([
+        EI.FIRMADO_CONTRATISTA,
+      ]);
+      expect(destinos(UE.RECTORIA, EI.FIRMADO_CONTRATISTA, ROLES.ABOGADO_RECTORIA)).toEqual([
+        EI.FIRMAS_COMPLETAS,
+      ]);
+    });
+
+    it('IDEXUD: encadena las filas del mismo actor o sin actor y se detiene en la última firma', () => {
+      expect(destinos(UE.IDEXUD, EI.EN_REVISION_JEFE, ROLES.JEFE_IDEXUD)).toEqual([
+        EI.APROBADO_JEFE,
+        EI.EN_REVISION_ORDENADOR,
+      ]);
+      expect(destinos(UE.IDEXUD, EI.EN_REVISION_ORDENADOR, ROLES.ORDENADOR)).toEqual([
+        EI.REVISADO_ORDENADOR,
+        EI.EN_FIRMA_CONTRATISTA,
+      ]);
+      expect(destinos(UE.IDEXUD, EI.EN_FIRMA_CONTRATISTA, ROLES.CONTRATISTA)).toEqual([
+        EI.FIRMADO_CONTRATISTA,
+        EI.EN_FIRMA_ORDENADOR,
+      ]);
+      expect(destinos(UE.IDEXUD, EI.EN_FIRMA_ORDENADOR, ROLES.ORDENADOR)).toEqual([
+        EI.FIRMADO_ORDENADOR,
+      ]);
+      expect(destinos(UE.IDEXUD, EI.FIRMADO_ORDENADOR, ROLES.ABOGADO_IDEXUD)).toEqual([
+        EI.FIRMAS_COMPLETAS,
+      ]);
+    });
+
+    it('cada paso trae el estado general de su fila', () => {
+      const [aprobado, enFirma] = pasosDeAprobacion(
+        UE.RECTORIA,
+        EI.EN_REVISION_JEFE,
+        ROLES.JEFE_RECTORIA
+      );
+      expect(aprobado.estadoGeneral).toBe(EG.POR_SUSCRIBIR);
+      expect(enFirma.estadoGeneral).toBe(EG.SUSCRITO);
+    });
+
+    it('no aprueba con un rol de otro actor o de la otra unidad, ni en estados finales', () => {
+      expect(pasosDeAprobacion(UE.IDEXUD, EI.EN_REVISION_JEFE, ROLES.JEFE_RECTORIA)).toEqual([]);
+      expect(pasosDeAprobacion(UE.RECTORIA, EI.EN_FIRMA_ORDENADOR, ROLES.PROVEEDOR)).toEqual([]);
+      UNIDADES.forEach(({ id, abogado }) => {
+        expect(pasosDeAprobacion(id, EI.FIRMAS_COMPLETAS, abogado)).toEqual([]);
+        expect(pasosDeAprobacion(id, EI.BORRADOR, abogado)).toEqual([]);
+        expect(pasosDeAprobacion(id, 0, abogado)).toEqual([]);
       });
     });
   });
