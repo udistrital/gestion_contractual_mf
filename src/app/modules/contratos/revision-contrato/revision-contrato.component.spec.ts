@@ -304,6 +304,54 @@ describe('RevisionContratoComponent: estados y número de contrato desde el MID'
       expect(recargarSpy).toHaveBeenCalled();
       expect(component.mostrarBotones).toBe(false);
     });
+
+    it('si falla el segundo estado conserva cambioPendiente y al reintentar solo envía el segundo POST sin repetir el estado automático ni pedir archivo', async () => {
+      const component = montar({ numero_contrato: '' });
+      component.textos = { accion: 'Firmar y Enviar a Contratista', enviado: textos.enviado, requiereArchivo: true };
+      const dialogSpy = jest.spyOn(TestBed.inject(MatDialog), 'open');
+
+      mid['postEstadoContrato']
+        .mockReturnValueOnce(respuesta(null, 10))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })));
+
+      component.aprobarContrato();
+
+      expect(mid['postEstadoContrato']).toHaveBeenCalledTimes(2);
+      expect(component.cambioPendiente).not.toBeNull();
+      expect(component.mostrarBotones).toBe(true);
+
+      // Segundo clic: no abre modal de archivo ni repite el primer POST (estado automático)
+      mid['postEstadoContrato'].mockReturnValueOnce(respuesta('7', 11));
+      await component.ejecutarAccionAprobacion();
+
+      expect(dialogSpy).not.toHaveBeenCalled();
+      expect(mid['postEstadoContrato']).toHaveBeenCalledTimes(3);
+      expect(component.cambioPendiente).toBeNull();
+      expect(alertas['showSuccessAlert']).toHaveBeenCalledWith(
+        `${textos.enviado}. Número de contrato: 7`,
+        'CONTRATO ENVIADO'
+      );
+    });
+
+    it('muestra alerta de error cuando la respuesta del MID no trae Data.estado.id en el primer o segundo estado', () => {
+      const component = montar({ numero_contrato: '' });
+
+      // Respuesta sin Data.estado.id en el primer estado
+      mid['postEstadoContrato'].mockReturnValueOnce(of({ Data: {} }));
+      component.aprobarContrato();
+      expect(alertas['showErrorAlert']).toHaveBeenCalledWith('Error al crear estado automático');
+      expect(component.mostrarBotones).toBe(true);
+
+      // Respuesta con Data.estado.id en el primero y sin Data.estado.id en el segundo
+      alertas['showErrorAlert'].mockClear();
+      mid['postEstadoContrato']
+        .mockReturnValueOnce(respuesta(null, 10))
+        .mockReturnValueOnce(of({ Data: {} }));
+      component.aprobarContrato();
+      expect(alertas['showErrorAlert']).toHaveBeenCalledWith('Error al crear estado de contrato');
+      expect(component.cambioPendiente).not.toBeNull();
+      expect(component.mostrarBotones).toBe(true);
+    });
   });
 });
 
