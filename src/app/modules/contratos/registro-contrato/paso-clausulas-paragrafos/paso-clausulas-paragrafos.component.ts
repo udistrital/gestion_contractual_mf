@@ -11,6 +11,7 @@ import {
 } from '@angular/forms';
 import { ClausulasParagrafosService } from 'src/app/services/clausulas-paragrafos.service';
 import { ParametrosService } from 'src/app/services/parametros.service';
+import { formatearPlazo, textoPlazoPorTipo } from './plazo-clausula';
 import { CdpsService } from 'src/app/services/cdps.service';
 import { environment } from 'src/environments/environment';
 import { MatStepper } from '@angular/material/stepper';
@@ -67,6 +68,9 @@ export class PasoClausulasParagrafosComponent implements OnInit {
   indices: Indice[] = [];
   contratoId: number = 0;
   tipoContratoId: number = 1;
+  /** Nombre de la unidad del plazo (DIAS, MESES...) para la vista previa. */
+  unidadPlazoNombre: string | null = null;
+  private unidadPlazoCargadaId: number | null = null;
   reversionSaldo: boolean = false;
   aplicaPoliza: boolean = true;
   undadEjecutora: number = environment.UNIDADES_EJECUTORAS.RECTORIA;
@@ -133,6 +137,8 @@ export class PasoClausulasParagrafosComponent implements OnInit {
     if (tipoId && Number(tipoId) > 0) {
       this.tipoContratoId = Number(tipoId);
     }
+
+    this.cargarUnidadPlazo(Number(c.unidad_ejecucion_id ?? (c as any).UnidadEjecucionId));
 
     const ue = c.unidad_ejecutora_id ?? (c as any).UnidadEjecutoraId;
     if (ue && Number(ue) > 0) {
@@ -313,6 +319,22 @@ export class PasoClausulasParagrafosComponent implements OnInit {
     return this.indices.filter((indice) => {
       const idStr = indice.Id?.toString();
       return idStr === indiceActualId || !indicesOcupadosPorOtras.has(idStr);
+    });
+  }
+
+  /** Nombre de la unidad del plazo en Parámetros, para la vista previa. */
+  private cargarUnidadPlazo(unidadId: number): void {
+    if (!unidadId || unidadId <= 0 || unidadId === this.unidadPlazoCargadaId) return;
+    this.unidadPlazoCargadaId = unidadId;
+    this.parametrosService.get(`parametro/${unidadId}`).subscribe({
+      next: (response: any) => {
+        const data = response?.Data ?? response;
+        const nombre = Array.isArray(data) ? data[0]?.Nombre : data?.Nombre;
+        this.unidadPlazoNombre = typeof nombre === 'string' && nombre.trim() ? nombre.trim() : null;
+      },
+      error: () => {
+        this.unidadPlazoNombre = null;
+      },
     });
   }
 
@@ -504,7 +526,8 @@ export class PasoClausulasParagrafosComponent implements OnInit {
         _id: 'clausula-def-plazo',
         nombre: 'PLAZO DE EJECUCIÓN Y VIGENCIA',
         descripcion:
-          'El plazo de ejecución del presente contrato será de {{plazo_ejecucion}} días calendario, contados a partir del cumplimiento de los requisitos de perfeccionamiento y ejecución, y la suscripción de la correspondiente Acta de Inicio.',
+          // Texto de la plantilla oficial según el tipo de contrato (plazo-clausula.ts)
+          textoPlazoPorTipo(this.tipoContratoId),
         predeterminado: true,
         es_editable: true,
         paragrafos: [],
@@ -1951,8 +1974,10 @@ export class PasoClausulasParagrafosComponent implements OnInit {
     }
 
     // 5. Otras variables de minuta
+    // El plazo va con su unidad ("6 MESES"), igual que en la minuta
     if (this.contratoGeneral()?.plazo_ejecucion) {
-      render = render.replace(/\{\{\s*(?:plazo|plazo_ejecucion)\s*\}\}/gi, `${this.contratoGeneral()?.plazo_ejecucion}`);
+      const plazo = formatearPlazo(this.contratoGeneral()?.plazo_ejecucion, this.unidadPlazoNombre);
+      render = render.replace(/\{\{\s*(?:plazo|plazo_ejecucion)\s*\}\}/gi, plazo);
     }
 
     return this.sanitizer.bypassSecurityTrustHtml(render);
