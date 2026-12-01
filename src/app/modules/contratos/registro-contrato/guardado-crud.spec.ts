@@ -137,7 +137,7 @@ describe('Guardado de los pasos con el CRUD', () => {
     });
 
     it('en un contrato nuevo pide consecutivo, hace POST y registra el estado inicial', async () => {
-      await montar(contrato);
+      await montar({ ...contrato, unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA });
       jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
       component.guardarYContinuar();
       await new Promise((resuelto) => setTimeout(resuelto));

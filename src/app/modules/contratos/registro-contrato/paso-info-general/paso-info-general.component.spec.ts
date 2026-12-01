@@ -9,6 +9,7 @@ import { VigenciaService } from 'src/app/services/vigencia.service';
 import { RolService } from 'src/app/services/rol.service';
 import { UserService } from 'src/app/services/user.service';
 import { of, throwError } from 'rxjs';
+import { environment } from 'src/environments/environment';
 
 describe('PasoInfoGeneralComponent', () => {
   let component: PasoInfoGeneralComponent;
@@ -52,12 +53,14 @@ describe('PasoInfoGeneralComponent: guardado', () => {
   let crud: Record<string, jest.Mock>;
   let mid: Record<string, jest.Mock>;
   let vigencias: Record<string, jest.Mock>;
+  let alertas: Record<string, jest.Mock>;
 
   const respuesta = (Status: number) => of({ Success: true, Status, Data: { id: 42 } });
 
   const existente = { id: 42, unidad_ejecutora_id: 1 };
 
-  async function montar(datos?: any) {
+  async function montar(datos?: any, roles = ['ABOGADO_CONTRATACION_RECTOR']) {
+    alertas = { showErrorAlert: jest.fn(), showSuccessAlert: jest.fn() };
     mid = { postConsecutivo: jest.fn().mockReturnValue(of({ Success: true, Status: 200, Data: '27' })) };
     vigencias = { vigenciaActualId: jest.fn().mockReturnValue(of(9001)) };
     crud = {
@@ -68,8 +71,8 @@ describe('PasoInfoGeneralComponent: guardado', () => {
     TestBed.configureTestingModule({
       declarations: [PasoInfoGeneralComponent],
       providers: [
-        { provide: AlertService, useValue: { showErrorAlert: jest.fn(), showSuccessAlert: jest.fn() } },
-        { provide: RolService, useValue: { getRol: () => ['ABOGADO_CONTRATACION_RECTOR'] } },
+        { provide: AlertService, useValue: alertas },
+        { provide: RolService, useValue: { getRol: () => roles } },
         {
           provide: ParametrosService,
           useValue: {
@@ -105,6 +108,25 @@ describe('PasoInfoGeneralComponent: guardado', () => {
     expect(crud['post']).toHaveBeenCalledWith(expect.objectContaining({ consecutivo_elaboracion: '27' }));
     expect(crud['put']).not.toHaveBeenCalled();
     expect(crud['postEstadoContrato']).toHaveBeenCalledTimes(1);
+    expect(crud['postEstadoContrato']).toHaveBeenCalledWith(
+      expect.objectContaining({
+        usuario_rol: 'ABOGADO_CONTRATACION_RECTOR',
+        estado_parametro_id: environment.ESTADOS_GENERALES.POR_SUSCRIBIR,
+        estado_interno_parametro_id: environment.ESTADOS_INTERNOS.BORRADOR,
+      })
+    );
+  });
+
+  it('sin el rol de abogado(a) de la unidad no pide consecutivo ni crea el contrato', async () => {
+    await montar(undefined, ['JEFE_CONTRATACION_RECTOR']);
+    await guardar();
+    expect(mid['postConsecutivo']).not.toHaveBeenCalled();
+    expect(crud['post']).not.toHaveBeenCalled();
+    expect(crud['postEstadoContrato']).not.toHaveBeenCalled();
+    expect(alertas['showErrorAlert']).toHaveBeenCalledWith(
+      'Solo el abogado(a) de la unidad ejecutora puede registrar contratos'
+    );
+    expect(component.guardando()).toBe(false);
   });
 
   it('en un contrato existente hace PUT al mismo id, sin consecutivo, sin POST y sin otro estado', async () => {
