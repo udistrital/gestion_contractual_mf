@@ -81,6 +81,24 @@ describe('ModalSeleccionarUeComponent', () => {
     expect(component.sinUnidadPermitida).toBe(false);
   });
 
+  it.each(['JEFE_CONTRATACION_RECTOR', 'JEFE_CONTRATACION_IDEXUD'])(
+    'con el rol %s ofrece cualquier unidad del catálogo',
+    async (rol) => {
+      roles = [rol];
+      mockParametrosService.getParametrosPorTipo.mockResolvedValueOnce({
+        [environment.UNIDAD_EJECUTORA_ID]: [
+          { Id: 6818, Nombre: 'Rectoría' },
+          { Id: 6819, Nombre: 'IDEXUD' },
+          { Id: 7001, Nombre: 'Nueva Unidad Ejecutora' },
+        ],
+      });
+      await component.ngOnInit();
+
+      expect(component.unidades.map((u) => u.id)).toEqual([6818, 6819, 7001]);
+      expect(component.sinUnidadPermitida).toBe(false);
+    }
+  );
+
   it('sin unidad permitida no ofrece el catálogo, avisa y no deja continuar', async () => {
     roles = ['ADMIN_ARGO'];
     await component.ngOnInit();

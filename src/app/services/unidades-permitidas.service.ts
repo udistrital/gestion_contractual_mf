@@ -3,17 +3,24 @@ import { environment } from 'src/environments/environment';
 import { RolService } from './rol.service';
 
 /**
- * Unidad ejecutora que corresponde a cada sufijo de rol.
- *
- * Regla provisional (#415): la pertenencia del usuario a una unidad se deduce
- * del sufijo de su rol (_RECTOR → Rectoría, _IDEXUD → IDEXUD). Se aplica igual
- * a abogados y a jefes de contratación; la regla del jefe está pendiente de
- * definir con el analista. Si la pertenencia pasa a consultarse en un servicio
- * (vinculación), solo cambia este archivo.
+ * Regla de unidades ejecutoras para registrar (definida por el líder técnico
+ * en udistrital/argo_documentacion#418):
+ * - Jefe de contratación (Rectoría o IDEXUD): puede elegir cualquier unidad.
+ * - Abogado de contratación: solo la unidad de su rol; si tiene los dos roles,
+ *   las dos.
+ * - Sin ninguno de esos roles: ninguna unidad (no puede registrar).
+ * Si la pertenencia pasa a consultarse en un servicio, solo cambia este archivo.
  */
-const UNIDAD_POR_SUFIJO_ROL: ReadonlyArray<{ sufijo: string; unidadId: number }> = [
-  { sufijo: '_RECTOR', unidadId: environment.UNIDADES_EJECUTORAS.RECTORIA },
-  { sufijo: '_IDEXUD', unidadId: environment.UNIDADES_EJECUTORAS.IDEXUD },
+const ROLES_JEFE: ReadonlyArray<string> = ['JEFE_CONTRATACION_RECTOR', 'JEFE_CONTRATACION_IDEXUD'];
+
+const UNIDAD_POR_ROL_ABOGADO: ReadonlyArray<{ rol: string; unidadId: number }> = [
+  { rol: 'ABOGADO_CONTRATACION_RECTOR', unidadId: environment.UNIDADES_EJECUTORAS.RECTORIA },
+  { rol: 'ABOGADO_CONTRATACION_IDEXUD', unidadId: environment.UNIDADES_EJECUTORAS.IDEXUD },
+];
+
+const TODAS_LAS_UNIDADES: ReadonlyArray<number> = [
+  environment.UNIDADES_EJECUTORAS.RECTORIA,
+  environment.UNIDADES_EJECUTORAS.IDEXUD,
 ];
 
 export const MENSAJE_SIN_UNIDAD_PERMITIDA =
@@ -27,16 +34,25 @@ export const MENSAJE_SIN_UNIDAD_PERMITIDA =
 export class UnidadesPermitidasService {
   private readonly rolService = inject(RolService);
 
-  /** Ids de Parámetros de las unidades permitidas, sin repetir. */
-  async obtenerIds(): Promise<number[]> {
+  /** true si el usuario es jefe de contratación (elige cualquier unidad). */
+  esJefe(): boolean {
     const roles = this.rolService.getRol() ?? [];
-    return UNIDAD_POR_SUFIJO_ROL.filter(({ sufijo }) =>
-      roles.some((rol) => rol.endsWith(sufijo))
-    ).map(({ unidadId }) => unidadId);
+    return roles.some((rol) => ROLES_JEFE.includes(rol));
   }
 
-  /** Deja del catálogo solo las unidades permitidas, en el orden del catálogo. */
+  /** Ids de Parámetros de las unidades permitidas, sin repetir. */
+  async obtenerIds(): Promise<number[]> {
+    if (this.esJefe()) return [...TODAS_LAS_UNIDADES];
+    const roles = this.rolService.getRol() ?? [];
+    return UNIDAD_POR_ROL_ABOGADO.filter(({ rol }) => roles.includes(rol)).map(({ unidadId }) => unidadId);
+  }
+
+  /**
+   * Deja del catálogo solo las unidades permitidas, en el orden del catálogo.
+   * Al jefe se le deja el catálogo completo.
+   */
   async filtrar<T>(catalogo: T[], idDe: (item: T) => number): Promise<T[]> {
+    if (this.esJefe()) return [...catalogo];
     const permitidas = new Set(await this.obtenerIds());
     return catalogo.filter((item) => permitidas.has(Number(idDe(item))));
   }

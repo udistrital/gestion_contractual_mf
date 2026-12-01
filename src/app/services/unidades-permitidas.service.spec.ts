@@ -21,14 +21,32 @@ describe('UnidadesPermitidasService', () => {
     [['ABOGADO_CONTRATACION_RECTOR'], [RECTORIA]],
     [['ABOGADO_CONTRATACION_IDEXUD'], [IDEXUD]],
     [['ABOGADO_CONTRATACION_IDEXUD', 'ABOGADO_CONTRATACION_RECTOR'], [RECTORIA, IDEXUD]],
-    [['JEFE_CONTRATACION_RECTOR'], [RECTORIA]],
-    [['ABOGADO_CONTRATACION_RECTOR', 'JEFE_CONTRATACION_RECTOR'], [RECTORIA]],
+    [['JEFE_CONTRATACION_RECTOR'], [RECTORIA, IDEXUD]],
+    [['JEFE_CONTRATACION_IDEXUD'], [RECTORIA, IDEXUD]],
+    [['ABOGADO_CONTRATACION_RECTOR', 'JEFE_CONTRATACION_IDEXUD'], [RECTORIA, IDEXUD]],
     [['ADMIN_ARGO'], []],
     [['ORDENADOR_DEL_GASTO'], []],
+    [['PROVEEDOR'], []],
     [[], []],
   ])('con los roles %j permite %j', async (rolesUsuario, esperado) => {
     roles = rolesUsuario;
     expect(await service.obtenerIds()).toEqual(esperado);
+  });
+
+  it.each([
+    [['JEFE_CONTRATACION_RECTOR'], true],
+    [['JEFE_CONTRATACION_IDEXUD'], true],
+    [['ABOGADO_CONTRATACION_RECTOR'], false],
+    [['ADMIN_ARGO'], false],
+  ])('con los roles %j esJefe es %p', (rolesUsuario, esperado) => {
+    roles = rolesUsuario;
+    expect(service.esJefe()).toBe(esperado);
+  });
+
+  it('al jefe le deja el catálogo completo, también unidades que no conoce el MF', async () => {
+    roles = ['JEFE_CONTRATACION_RECTOR'];
+    const catalogo = [{ Id: IDEXUD }, { Id: 7001 }, { Id: RECTORIA }];
+    expect(await service.filtrar(catalogo, (u) => u.Id)).toEqual(catalogo);
   });
 
   it('no permite unidades si no hay roles cargados', async () => {

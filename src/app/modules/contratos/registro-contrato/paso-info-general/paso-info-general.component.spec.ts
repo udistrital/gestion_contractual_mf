@@ -369,6 +369,16 @@ describe('PasoInfoGeneralComponent: unidades ejecutoras permitidas', () => {
     expect(component.sinUnidadPermitida).toBe(false);
   });
 
+  it.each(['JEFE_CONTRATACION_RECTOR', 'JEFE_CONTRATACION_IDEXUD'])(
+    'con el rol %s ofrece todas las unidades y preselecciona la que llega del modal',
+    async (rol) => {
+      await montar([rol], { ueNavegacion: IDEXUD });
+      expect(ids()).toEqual([RECTORIA, IDEXUD, 7001]);
+      expect(component.formInfoGeneral.value.unidadEjecutoraId).toBe(IDEXUD);
+      expect(component.sinUnidadPermitida).toBe(false);
+    }
+  );
+
   it('no agrega la unidad que llega del modal si el usuario no la tiene permitida', async () => {
     await montar(['ABOGADO_CONTRATACION_RECTOR'], { ueNavegacion: IDEXUD });
     expect(ids()).toEqual([RECTORIA]);
