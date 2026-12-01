@@ -286,6 +286,54 @@ describe('PasoClausulasParagrafosComponent', () => {
     });
   });
 
+  describe('cláusula de plazo según la plantilla del tipo de contrato (#418)', () => {
+    const textoRenderizado = (tipo: number) => {
+      component.tipoContratoId = tipo;
+      fixture.componentRef.setInput('contratoGeneral', { plazo_ejecucion: 6, unidad_ejecutora_id: 6818 });
+      component.unidadPlazoNombre = 'MESES';
+      const plazo = (component as any)
+        .obtenerClausulasPredeterminadasInstitucionales()
+        .find((c: any) => c._id === 'clausula-def-plazo');
+      const html: any = component.renderizarDescripcionClausula(plazo.descripcion);
+      return html.changingThisBreaksApplicationSecurity || html.toString();
+    };
+
+    it.each([6539, 6544])('grupo a (tipo %d): "6 MESES calendario" contados desde la legalización', (tipo) => {
+      expect(textoRenderizado(tipo)).toBe(
+        'El plazo de ejecución del Contrato será de 6 MESES calendario contados a partir de la legalización del contrato y firma del acta de inicio.'
+      );
+    });
+
+    it.each([6537, 6538])('grupo b (tipo %d): contado desde la aprobación de las pólizas, con parágrafo', (tipo) => {
+      expect(textoRenderizado(tipo)).toBe(
+        'El plazo de ejecución del Contrato será de 6 MESES contado a partir de la fecha de aprobación de las respectivas pólizas. PARÁGRAFO. En el evento de la terminación del Contrato por cumplimiento del plazo pactado o por terminación bilateral EL CONTRATISTA está obligado a entregar a LA UNIVERSIDAD los documentos y demás elementos recibidos y producidos para el cumplimiento del objeto contractual.'
+      );
+    });
+
+    it.each([6543, 6545, 6546])('grupo c (tipo %d): contado desde los requisitos de ejecución', (tipo) => {
+      expect(textoRenderizado(tipo)).toBe(
+        'El plazo de ejecución del Contrato es 6 MESES contado a partir del cumplimiento de los requisitos de ejecución.'
+      );
+    });
+
+    it('sin unidad cargada la vista previa muestra solo el número', () => {
+      fixture.componentRef.setInput('contratoGeneral', { plazo_ejecucion: 6 });
+      component.unidadPlazoNombre = null;
+      const html: any = component.renderizarDescripcionClausula('Plazo: {{plazo_ejecucion}}.');
+      expect(html.changingThisBreaksApplicationSecurity).toBe('Plazo: 6.');
+    });
+
+    it('carga una sola vez el nombre de la unidad del plazo desde Parámetros', () => {
+      const parametros = TestBed.inject(ParametrosService) as any;
+      const get = jest.spyOn(parametros, 'get').mockReturnValue(of({ Data: { Id: 210, Nombre: 'MESES' } }));
+      (component as any).cargarUnidadPlazo(210);
+      (component as any).cargarUnidadPlazo(210);
+      expect(get).toHaveBeenCalledTimes(1);
+      expect(get).toHaveBeenCalledWith('parametro/210');
+      expect(component.unidadPlazoNombre).toBe('MESES');
+    });
+  });
+
   describe('renderizarDescripcionClausula', () => {
     it('debe interpolar el objeto y las actividades del contrato', () => {
       fixture.componentRef.setInput('contratoGeneral', {
