@@ -27,9 +27,30 @@ import { SelectionModel } from '@angular/cdk/collections';
 import { MatDialog } from '@angular/material/dialog';
 import { ContratoGeneral, EstadoContrato, ParametroResponse } from 'src/app/types/types';
 import { accionesPorRolYEstado } from 'src/app/utils/accionesPorRolYEstado';
+import {
+  EVENTOS,
+  Evento,
+  TransicionEstado,
+  eventosDisponibles,
+  pasosDeAprobacion,
+  resolverTransicion,
+  rolEnTurno,
+} from 'src/app/utils/maquina-estados';
+import { ModalMotivosRechazoComponent } from '../revision-contrato/modal-motivos-rechazo/modal-motivos-rechazo.component';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
 import { UserService } from 'src/app/services/user.service';
-import { Observable, catchError, forkJoin, map, switchMap, throwError } from 'rxjs';
+import {
+  Observable,
+  catchError,
+  concatMap,
+  forkJoin,
+  from,
+  map,
+  of,
+  switchMap,
+  throwError,
+  toArray,
+} from 'rxjs';
 import { MinutaDocumentoService } from 'src/app/services/minuta-documento.service';
 import { mensajeDeErrorMinuta } from 'src/app/services/minuta-mid.service';
 import { MENSAJES_MINUTA } from 'src/app/core/constants/mensajes-minuta';
@@ -43,6 +64,14 @@ import {
   MAT_DATE_LOCALE,
 } from '@angular/material/core';
 import { AlertService } from 'src/app/services/alert.service';
+
+/** Eventos que se ejecutan desde la revisión del contrato («Revisar Contrato»). */
+const EVENTOS_DE_REVISION: Evento[] = [
+  EVENTOS.APROBAR,
+  EVENTOS.REVISAR,
+  EVENTOS.FIRMAR,
+  EVENTOS.RECHAZAR,
+];
 
 export const FORMATO_LOCAL_FECHA = {
   parse: {
@@ -531,7 +560,18 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   get contratosPorAprobarVisibles(): ContratoGeneral[] {
-    return (this.dataSource.data || []).filter((c) => this.esContratoPorAprobar(c));
+    return (this.dataSource.data || []).filter(
+      (c) =>
+        this.esContratoPorAprobar(c) &&
+        eventosDisponibles(this.unidadDe(c), this.getEstadoInternoId(c) ?? 0, this.roles || []).includes(
+          EVENTOS.APROBAR
+        )
+    );
+  }
+
+  /** Unidad ejecutora del contrato, como la lee la tabla del listado. */
+  private unidadDe(contrato: ContratoGeneral): number {
+    return Number(contrato.unidad_ejecutora_id ?? (contrato as any).unidadEjecutora) || 0;
   }
 
   estanTodosSeleccionados(): boolean {
@@ -695,6 +735,16 @@ export class ConsultaContratoComponent implements OnInit {
       accionesSet.add('Ver Historial');
     }
 
+    // Las acciones que cambian el estado solo se ofrecen si la tabla las permite para la
+    // unidad ejecutora del contrato y los roles reales del usuario.
+    const eventos = eventosDisponibles(this.unidadDe(contrato), estado, this.roles || []);
+    if (!eventos.includes(EVENTOS.ENVIAR_A_JEFE)) accionesSet.delete('Enviar Aprobación Jefe OC');
+    if (!eventos.includes(EVENTOS.DECLINAR)) accionesSet.delete('Declinar');
+    if (accionesSet.has('Revisar Contrato') && !EVENTOS_DE_REVISION.some((e) => eventos.includes(e))) {
+      accionesSet.delete('Revisar Contrato');
+      accionesSet.add('Ver Documentos');
+    }
+
     // Fallback por defecto si no vienen configuradas por rol
     if (accionesSet.size === 0) {
       accionesSet.add('Ver Contrato');
@@ -751,11 +801,51 @@ export class ConsultaContratoComponent implements OnInit {
         this.openModalObservaciones(contrato.id!);
         break;
       case 'Declinar':
-        this.alertService.showErrorAlert('Trámite de contrato declinado');
+        this.abrirModalDeclinar(contrato);
         break;
       default:
         break;
     }
+  }
+
+  /** Declinar (C3/E3): registra DECLINADO con motivo obligatorio si la tabla lo permite. */
+  abrirModalDeclinar(contrato: ContratoGeneral): void {
+    const unidad = this.unidadDe(contrato);
+    const estado = this.getEstadoInternoId(contrato) ?? environment.ESTADOS_INTERNOS.BORRADOR;
+    const rol = rolEnTurno(unidad, estado, this.roles || []);
+    const transicion = resolverTransicion(unidad, estado, EVENTOS.DECLINAR, rol);
+    if (!transicion) {
+      this.alertService.showErrorAlert('No tiene permiso para declinar este contrato.');
+      return;
+    }
+
+    const dialogRef = this.dialog.open(ModalMotivosRechazoComponent, {
+      width: '70vw',
+      data: {
+        usuario_id: this.usuarioId,
+        rol,
+        contrato_general_id: contrato.id,
+        transicion,
+        textos: {
+          etiqueta: 'Motivo de la declinación',
+          boton: 'Declinar',
+          confirmacion: '¿Está seguro(a) de declinar el contrato?',
+        },
+      },
+    });
+
+    dialogRef.afterClosed().subscribe((result) => {
+      if (!result) return;
+      if (!result.rechazado) {
+        this.alertService.showErrorAlert('Error al declinar el contrato', 'Por favor, intente de nuevo');
+        return;
+      }
+      if (!contrato.estados) contrato.estados = {};
+      contrato.estados.estado_interno_parametro_id = transicion.destino;
+      contrato.estados.estado_parametro_id = transicion.estadoGeneral;
+      this.actualizarMetricasYAlertas();
+      this.alertService.showSuccessAlert('El contrato fue declinado.');
+    });
   }
 
   /**
@@ -801,21 +891,23 @@ export class ConsultaContratoComponent implements OnInit {
    */
   enviarAprobacionJefe(contrato: ContratoGeneral, observacion: string): Observable<void> {
     const contratoId = contrato.id as number;
-    const rolUsuario =
-      (this.roles || []).find((r) => r.includes('ABOGADO')) ||
-      (this.rolActivo === 'ABOGADO'
-        ? 'ABOGADO_CONTRATACION_RECTOR'
-        : 'JEFE_CONTRATACION_RECTOR');
+    const unidad = this.unidadDe(contrato);
+    const estado = this.getEstadoInternoId(contrato) ?? environment.ESTADOS_INTERNOS.BORRADOR;
+    const rolUsuario = rolEnTurno(unidad, estado, this.roles || []);
+    const transicion = resolverTransicion(unidad, estado, EVENTOS.ENVIAR_A_JEFE, rolUsuario);
+    if (!transicion) {
+      return throwError(() => ({
+        mensaje: 'Solo el abogado(a) de la unidad ejecutora puede enviar este contrato a aprobación.',
+      }));
+    }
     const usuarioId = this.usuarioId || 1;
 
     const nuevoEstado: EstadoContrato = {
       contrato_general_id: { id: contratoId },
       usuario_id: usuarioId,
       usuario_rol: rolUsuario,
-      estado_parametro_id:
-        environment.ESTADOS_GENERALES?.POR_SUSCRIBIR || 6773,
-      estado_interno_parametro_id:
-        environment.ESTADOS_INTERNOS.EN_REVISION_JEFE,
+      estado_parametro_id: transicion.estadoGeneral,
+      estado_interno_parametro_id: transicion.destino,
       motivo: observacion || 'Envío a revisión y aprobación de Jefatura',
     };
 
@@ -853,55 +945,94 @@ export class ConsultaContratoComponent implements OnInit {
     });
 
     dialogRef.afterClosed().subscribe((res: ModalAprobacionMasivaResultado) => {
-      if (res && res.confirmado) {
-        const rolUsuario =
-          (this.roles || []).find((r) => r.includes('JEFE')) ||
-          'JEFE_CONTRATACION_RECTOR';
+      if (!res?.confirmado) return;
+      const motivo = res.observacion || 'Aprobación oficial con VoBo de Jefatura';
 
-        const peticiones = seleccionados.map((c) => {
-          const nuevoEstado: EstadoContrato = {
-            contrato_general_id: { id: c.id as number },
-            usuario_id: this.usuarioId || 1,
-            usuario_rol: rolUsuario,
-            estado_parametro_id:
-              environment.ESTADOS_GENERALES?.POR_SUSCRIBIR || 6773,
-            estado_interno_parametro_id:
-              environment.ESTADOS_INTERNOS.APROBADO_JEFE,
-            motivo: res.observacion || 'Aprobación oficial con VoBo de Jefatura',
-          };
-          return this.contratoGeneralCrudService.postEstadoContrato(nuevoEstado);
-        });
+      const permitidos = seleccionados
+        .map((c) => {
+          const unidad = this.unidadDe(c);
+          const estado = this.getEstadoInternoId(c) ?? 0;
+          const rol = rolEnTurno(unidad, estado, this.roles || []);
+          return { c, rol, pasos: rol ? pasosDeAprobacion(unidad, estado, rol) : [] };
+        })
+        .filter(({ pasos }) => pasos.length > 0);
+      const excluidos = seleccionados.length - permitidos.length;
 
-        forkJoin(peticiones).subscribe({
-          next: () => {
-            seleccionados.forEach((c) => {
-              if (!c.estados) c.estados = {};
-              c.estados.estado_interno_parametro_id =
-                environment.ESTADOS_INTERNOS.APROBADO_JEFE;
-              c.estados.nombre_estado = 'VoBo Jefatura';
-              (c as any).fecha_aprobado = new Date();
-              if (res.observacion) {
-                c.observaciones = res.observacion;
-              }
-            });
-
-            this.seleccionContratos.clear();
-            this.actualizarMetricasYAlertas();
-            this.alertService.showSuccessAlert(
-              `Se ha registrado el VoBo oficial para ${seleccionados.length} contrato(s) satisfactoriamente.`
-            );
-            this.consultar(false);
-          },
-          error: (err) => {
-            console.error('Error al persistir aprobación masiva:', err);
-            this.alertService.showErrorAlert(
-              'Ocurrió un error al registrar la aprobación masiva de contratos.'
-            );
-            this.consultar(false);
-          },
-        });
+      if (!permitidos.length) {
+        this.alertService.showErrorAlert(
+          'Ninguno de los contratos seleccionados se puede aprobar con su rol en su estado actual.'
+        );
+        return;
       }
+
+      // Cada contrato registra sus pasos en el MID (al pasar a SUSCRITO asigna el número),
+      // uno tras otro; si un paso falla, ese contrato no sigue y los demás sí.
+      from(permitidos)
+        .pipe(
+          concatMap(({ c, rol, pasos }) =>
+            this.registrarPasos(c.id as number, rol, pasos, motivo).pipe(
+              map(() => true),
+              catchError((err) => {
+                console.error(`Error al aprobar el contrato ${c.id}:`, err);
+                return of(false);
+              })
+            )
+          ),
+          toArray()
+        )
+        .subscribe((resultados) => {
+          const aprobados = resultados.filter(Boolean).length;
+          const fallidos = resultados.length - aprobados;
+          this.seleccionContratos.clear();
+          if (!fallidos && !excluidos) {
+            this.alertService.showSuccessAlert(
+              `Se ha registrado el VoBo oficial para ${aprobados} contrato(s) satisfactoriamente.`
+            );
+          } else {
+            this.alertService.showErrorAlert(
+              [
+                `Se registró el VoBo de ${aprobados} de ${seleccionados.length} contrato(s).`,
+                fallidos ? `${fallidos} no se pudieron registrar.` : '',
+                excluidos ? `${excluidos} no se pueden aprobar con su rol en su estado actual.` : '',
+              ]
+                .filter(Boolean)
+                .join(' '),
+              'Aprobación masiva'
+            );
+          }
+          this.consultar(false);
+        });
     });
+  }
+
+  /** Registra en el MID, en orden, los estados de una aprobación; el motivo va en el primero. */
+  private registrarPasos(
+    contratoId: number,
+    rol: string,
+    pasos: TransicionEstado[],
+    motivo: string
+  ): Observable<unknown> {
+    return from(pasos).pipe(
+      concatMap((paso, i) =>
+        this.contratoMidService
+          .postEstadoContrato(contratoId, {
+            usuario_id: this.usuarioId || 1,
+            usuario_rol: rol,
+            estado_parametro_id: paso.estadoGeneral,
+            estado_interno_parametro_id: paso.destino,
+            ...(i === 0 ? { motivo } : {}),
+          })
+          .pipe(
+            map((respuesta: any) => {
+              if (!respuesta?.Data?.estado?.id) {
+                throw new Error('El MID no registró el estado');
+              }
+              return respuesta;
+            })
+          )
+      ),
+      toArray()
+    );
   }
 
   abrirModalRechazoMasivo(): void {
@@ -917,11 +1048,27 @@ export class ConsultaContratoComponent implements OnInit {
 
     dialogRef.afterClosed().subscribe((res: ModalRechazoMasivoResultado) => {
       if (res && res.confirmado) {
-        const rolUsuario =
-          (this.roles || []).find((r) => r.includes('JEFE')) ||
-          'JEFE_CONTRATACION_RECTOR';
+        const permitidos = seleccionados
+          .map((c) => {
+            const unidad = this.unidadDe(c);
+            const estado = this.getEstadoInternoId(c) ?? 0;
+            const rol = rolEnTurno(unidad, estado, this.roles || []);
+            return { c, rol, transicion: resolverTransicion(unidad, estado, EVENTOS.RECHAZAR, rol) };
+          })
+          .filter(
+            (p): p is { c: ContratoGeneral; rol: string; transicion: TransicionEstado } =>
+              p.transicion !== null
+          );
+        const excluidos = seleccionados.length - permitidos.length;
 
-        const peticiones = seleccionados.map((c) => {
+        if (!permitidos.length) {
+          this.alertService.showErrorAlert(
+            'Ninguno de los contratos seleccionados se puede rechazar con su rol en su estado actual.'
+          );
+          return;
+        }
+
+        const peticiones = permitidos.map(({ c, rol, transicion }) => {
           const motivoContrato =
             (res.tipoObservacion === 'individual' &&
               res.motivosPorContrato &&
@@ -934,11 +1081,9 @@ export class ConsultaContratoComponent implements OnInit {
           const nuevoEstado: EstadoContrato = {
             contrato_general_id: { id: c.id as number },
             usuario_id: this.usuarioId || 1,
-            usuario_rol: rolUsuario,
-            estado_parametro_id:
-              environment.ESTADOS_GENERALES?.POR_SUSCRIBIR || 6773,
-            estado_interno_parametro_id:
-              environment.ESTADOS_INTERNOS.RECHAZADO,
+            usuario_rol: rol,
+            estado_parametro_id: transicion.estadoGeneral,
+            estado_interno_parametro_id: transicion.destino,
             motivo: motivoContrato,
           };
           return this.contratoGeneralCrudService.postEstadoContrato(nuevoEstado);
@@ -946,10 +1091,9 @@ export class ConsultaContratoComponent implements OnInit {
 
         forkJoin(peticiones).subscribe({
           next: () => {
-            seleccionados.forEach((c) => {
+            permitidos.forEach(({ c, transicion }) => {
               if (!c.estados) c.estados = {};
-              c.estados.estado_interno_parametro_id =
-                environment.ESTADOS_INTERNOS.RECHAZADO;
+              c.estados.estado_interno_parametro_id = transicion.destino;
               c.estados.nombre_estado = 'Rechazado';
               const motivoContrato =
                 (res.tipoObservacion === 'individual' &&
@@ -964,9 +1108,15 @@ export class ConsultaContratoComponent implements OnInit {
 
             this.seleccionContratos.clear();
             this.actualizarMetricasYAlertas();
-            this.alertService.showSuccessAlert(
-              `Se devolvieron ${seleccionados.length} contrato(s) con las observaciones de rechazo.`
-            );
+            const devueltos = `Se devolvieron ${permitidos.length} contrato(s) con las observaciones de rechazo.`;
+            if (excluidos) {
+              this.alertService.showErrorAlert(
+                `${devueltos} ${excluidos} no se pueden rechazar con su rol en su estado actual.`,
+                'Rechazo masivo'
+              );
+            } else {
+              this.alertService.showSuccessAlert(devueltos);
+            }
             this.consultar(false);
           },
           error: (err) => {
