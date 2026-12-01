@@ -129,7 +129,7 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
 
       // Diligenciar todos los campos obligatorios para que el formulario sea genuinamente válido
       component.formInfoGeneral.patchValue({
-        unidadEjecutoraId: 1,
+        unidadEjecutoraId: environment.UNIDADES_EJECUTORAS.RECTORIA,
         tipoCompromisoId: 1,
         tipoContratoId: 2,
         modalidadSeleccionId: 3,
@@ -147,13 +147,16 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
       await new Promise((resuelto) => setTimeout(resuelto));
 
       expect(midServiceMock.postConsecutivo).toHaveBeenCalledWith(
-        expect.objectContaining({ unidad_ejecutora_id: 1, vigencia_id: VIGENCIA_PARAM_ID })
+        expect.objectContaining({
+          unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA,
+          vigencia_id: VIGENCIA_PARAM_ID,
+        })
       );
       expect(crudServiceMock.post).toHaveBeenCalledWith(
         expect.objectContaining({
           consecutivo_elaboracion: 'CT-2026-101',
           vigencia_id: VIGENCIA_PARAM_ID,
-          unidad_ejecutora_id: 1,
+          unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA,
         })
       );
       expect(crudServiceMock.postEstadoContrato).toHaveBeenCalled();
@@ -344,7 +347,7 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
       component.rolActivo = 'ABOGADO';
       const contratoBorrador: ContratoGeneral = {
         id: 1,
-        unidad_ejecutora_id: 1,
+        unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA,
         estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.BORRADOR },
       };
       const accionesBorrador = component.getAccionesPorRolYEstado(contratoBorrador);
@@ -354,7 +357,7 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
 
       const contratoRechazado: ContratoGeneral = {
         id: 2,
-        unidad_ejecutora_id: 1,
+        unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA,
         estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.RECHAZADO },
       };
       const accionesRechazado = component.getAccionesPorRolYEstado(contratoRechazado);
@@ -363,10 +366,11 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
     });
 
     it('el rol JEFE dispone de "Revisar Contrato" para contratos en revisión y habilita selección múltiple', () => {
+      component.roles = ['JEFE_CONTRATACION_RECTOR'];
       component.cambiarRolPruebas('JEFE');
       const contratoEnRevision: ContratoGeneral = {
         id: 3,
-        unidad_ejecutora_id: 1,
+        unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA,
         estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.EN_REVISION_JEFE },
       };
       const accionesJefe = component.getAccionesPorRolYEstado(contratoEnRevision);
@@ -411,6 +415,19 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
       };
       const accionesJefeIdexud = component.getAccionesPorRolYEstado(contratoRevisionIdexud);
       expect(accionesJefeIdexud).toContain('Revisar Contrato');
+
+      // Jefe de Rectoría ante un contrato en revisión de IDEXUD: no lo revisa
+      component.roles = ['JEFE_CONTRATACION_RECTOR'];
+      const accionesJefeRector = component.getAccionesPorRolYEstado(contratoRevisionIdexud);
+      expect(accionesJefeRector).not.toContain('Revisar Contrato');
+      expect(accionesJefeRector).toContain('Ver Documentos');
+
+      // Abogado de Rectoría ante un borrador de IDEXUD: no lo envía ni lo declina
+      component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
+      component.rolActivo = 'ABOGADO';
+      const accionesAbogadoRector = component.getAccionesPorRolYEstado(contratoIdexud);
+      expect(accionesAbogadoRector).not.toContain('Enviar Aprobación Jefe OC');
+      expect(accionesAbogadoRector).not.toContain('Declinar');
     });
 
     it('al seleccionar una unidad ejecutora en los filtros, se envía a los parámetros de consulta del MID', () => {
