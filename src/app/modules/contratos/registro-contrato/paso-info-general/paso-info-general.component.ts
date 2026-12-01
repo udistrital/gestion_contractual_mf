@@ -25,6 +25,7 @@ import {
   ParametroResponse,
   SimpleItem,
 } from 'src/app/types/types';
+import { EVENTOS, resolverTransicion, rolEnTurno } from 'src/app/utils/maquina-estados';
 
 @Component({
     selector: 'app-paso-info-general',
@@ -163,10 +164,6 @@ export class PasoInfoGeneralComponent implements OnInit {
   // convenio
   vigenciasConvenio: ParametroResponse[] = [];
   convenios: ParametroResponse[] = [];
-
-  //Estado
-  estado_id: number | null = environment.ESTADOS_GENERALES.POR_SUSCRIBIR;
-  estado_interno_id: number | null = environment.ESTADOS_INTERNOS.BORRADOR;
 
   constructor() {
     effect(() => {
@@ -555,6 +552,15 @@ export class PasoInfoGeneralComponent implements OnInit {
       return;
     }
 
+    // Se valida antes de pedir el consecutivo para no dejar un contrato sin estado.
+    if (!this.transicionDeRegistro(parseInt(unidad_ejecutora_id, 10))) {
+      this.guardando.set(false);
+      this.alertService.showErrorAlert(
+        'Solo el abogado(a) de la unidad ejecutora puede registrar contratos'
+      );
+      return;
+    }
+
     const vigenciaId = formData.vigenciaId ?? this.formInfoGeneral.getRawValue().vigenciaId;
     if (vigenciaId) {
       this.pedirConsecutivo(parseInt(unidad_ejecutora_id, 10), Number(vigenciaId));
@@ -658,7 +664,7 @@ export class PasoInfoGeneralComponent implements OnInit {
       next: async (response: ApiResponse<any>) => {
         // El estado inicial solo se registra al crear: editar no cambia el estado del contrato.
         if (!contratoId) {
-          await this.guardarEstado(response.Data.id);
+          await this.guardarEstado(response.Data.id, unidad_ejecutora_id);
         }
 
         this.alertService.showSuccessAlert(
@@ -696,18 +702,24 @@ export class PasoInfoGeneralComponent implements OnInit {
     });
   }
 
-  private async guardarEstado(contratoId: number) {
-    if (this.estado_id === null || this.estado_interno_id === null) return;
+  /** Registro del contrato (C1/E1): rol y transición de la tabla para la unidad ejecutora. */
+  private transicionDeRegistro(unidad: number) {
+    const rol = rolEnTurno(unidad, null, this.roles);
+    const transicion = resolverTransicion(unidad, null, EVENTOS.REGISTRAR, rol);
+    return transicion ? { rol, transicion } : null;
+  }
 
-    const rol =
-      this.roles.find((item) => item.includes('ABOGADO')) || 'ABOGADO';
+  private async guardarEstado(contratoId: number, unidad: number) {
+    const registro = this.transicionDeRegistro(unidad);
+    if (!registro) return;
+
     const usuarioId = await this.userService.getPersonaId().catch(() => 1);
     const estado: EstadoContrato = {
       contrato_general_id: { id: contratoId },
       usuario_id: usuarioId,
-      usuario_rol: rol,
-      estado_parametro_id: this.estado_id,
-      estado_interno_parametro_id: this.estado_interno_id,
+      usuario_rol: registro.rol,
+      estado_parametro_id: registro.transicion.estadoGeneral,
+      estado_interno_parametro_id: registro.transicion.destino,
     };
 
     this.contratoGeneralCrudService.postEstadoContrato(estado).subscribe({
