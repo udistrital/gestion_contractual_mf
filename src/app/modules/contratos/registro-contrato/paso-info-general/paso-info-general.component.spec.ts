@@ -33,6 +33,7 @@ describe('PasoInfoGeneralComponent', () => {
             showSuccessAlert: jest.fn(),
           },
         },
+        { provide: RolService, useValue: { getRol: () => [], cargarRol: jest.fn().mockResolvedValue(undefined) } },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     });

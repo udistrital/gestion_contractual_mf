@@ -7,12 +7,14 @@ const { RECTORIA, IDEXUD } = environment.UNIDADES_EJECUTORAS;
 
 describe('UnidadesPermitidasService', () => {
   let roles: string[];
+  let cargarRol: jest.Mock;
   let service: UnidadesPermitidasService;
 
   beforeEach(() => {
     roles = [];
+    cargarRol = jest.fn().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
-      providers: [{ provide: RolService, useValue: { getRol: () => roles } }],
+      providers: [{ provide: RolService, useValue: { getRol: () => roles, cargarRol } }],
     });
     service = TestBed.inject(UnidadesPermitidasService);
   });
@@ -64,5 +66,51 @@ describe('UnidadesPermitidasService', () => {
     roles = ['ABOGADO_CONTRATACION_RECTOR'];
     const catalogo = [{ Id: String(RECTORIA) }, { Id: String(IDEXUD) }];
     expect(await service.filtrar(catalogo, (u) => Number(u.Id))).toEqual([{ Id: String(RECTORIA) }]);
+  });
+
+  describe('si los roles aún no están cargados (F5 directo en /contratos/registrar)', () => {
+    it('obtenerIds los carga antes de decidir', async () => {
+      cargarRol.mockImplementation(async () => {
+        roles = ['ABOGADO_CONTRATACION_IDEXUD'];
+      });
+      expect(await service.obtenerIds()).toEqual([IDEXUD]);
+      expect(cargarRol).toHaveBeenCalledTimes(1);
+    });
+
+    it('filtrar los carga antes de decidir', async () => {
+      cargarRol.mockImplementation(async () => {
+        roles = ['JEFE_CONTRATACION_IDEXUD'];
+      });
+      const catalogo = [{ Id: RECTORIA }, { Id: IDEXUD }];
+      expect(await service.filtrar(catalogo, (u) => u.Id)).toEqual(catalogo);
+      expect(cargarRol).toHaveBeenCalledTimes(1);
+    });
+
+    it('al jefe le deja el catálogo completo aunque los roles se carguen en ese momento', async () => {
+      cargarRol.mockImplementation(async () => {
+        roles = ['JEFE_CONTRATACION_RECTOR'];
+      });
+      const catalogo = [{ Id: IDEXUD }, { Id: 7001 }, { Id: RECTORIA }];
+      expect(await service.filtrar(catalogo, (u) => u.Id)).toEqual(catalogo);
+    });
+
+    it('si la carga falla, filtrar la intenta una sola vez', async () => {
+      cargarRol.mockRejectedValue(new Error('sin sesión'));
+      expect(await service.filtrar([{ Id: RECTORIA }], (u) => u.Id)).toEqual([]);
+      expect(cargarRol).toHaveBeenCalledTimes(1);
+    });
+
+    it('no vuelve a cargarlos si ya están', async () => {
+      roles = ['ABOGADO_CONTRATACION_RECTOR'];
+      await service.obtenerIds();
+      await service.filtrar([{ Id: RECTORIA }], (u) => u.Id);
+      expect(cargarRol).not.toHaveBeenCalled();
+    });
+
+    it('si la carga falla no permite ninguna unidad', async () => {
+      cargarRol.mockRejectedValue(new Error('sin sesión'));
+      expect(await service.obtenerIds()).toEqual([]);
+      expect(await service.filtrar([{ Id: RECTORIA }], (u) => u.Id)).toEqual([]);
+    });
   });
 });

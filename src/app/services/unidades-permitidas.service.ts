@@ -42,6 +42,7 @@ export class UnidadesPermitidasService {
 
   /** Ids de Parámetros de las unidades permitidas, sin repetir. */
   async obtenerIds(): Promise<number[]> {
+    await this.asegurarRoles();
     if (this.esJefe()) return [...TODAS_LAS_UNIDADES];
     const roles = this.rolService.getRol() ?? [];
     return UNIDAD_POR_ROL_ABOGADO.filter(({ rol }) => roles.includes(rol)).map(({ unidadId }) => unidadId);
@@ -52,8 +53,23 @@ export class UnidadesPermitidasService {
    * Al jefe se le deja el catálogo completo.
    */
   async filtrar<T>(catalogo: T[], idDe: (item: T) => number): Promise<T[]> {
-    if (this.esJefe()) return [...catalogo];
+    // obtenerIds() carga los roles si faltan; por eso va antes de esJefe().
     const permitidas = new Set(await this.obtenerIds());
+    if (this.esJefe()) return [...catalogo];
     return catalogo.filter((item) => permitidas.has(Number(idDe(item))));
+  }
+
+  /**
+   * Carga los roles si todavía no están (por ejemplo, al recargar con F5 directo
+   * en /contratos/registrar antes de que AppComponent termine cargarRol()), igual
+   * que ConsultaContratoComponent. Si la carga falla, no hay unidades permitidas.
+   */
+  private async asegurarRoles(): Promise<void> {
+    if ((this.rolService.getRol() ?? []).length) return;
+    try {
+      await this.rolService.cargarRol();
+    } catch {
+      // Sin roles no se permite ninguna unidad.
+    }
   }
 }
