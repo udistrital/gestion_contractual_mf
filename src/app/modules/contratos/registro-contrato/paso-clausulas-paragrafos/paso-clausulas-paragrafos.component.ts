@@ -331,9 +331,13 @@ export class PasoClausulasParagrafosComponent implements OnInit {
         const data = response?.Data ?? response;
         const nombre = Array.isArray(data) ? data[0]?.Nombre : data?.Nombre;
         this.unidadPlazoNombre = typeof nombre === 'string' && nombre.trim() ? nombre.trim() : null;
+        // La vista previa se refresca apenas responde Parámetros
+        this.cdr.detectChanges();
       },
       error: () => {
         this.unidadPlazoNombre = null;
+        // Permite reintentar la consulta si esta falla
+        this.unidadPlazoCargadaId = null;
       },
     });
   }

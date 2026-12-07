@@ -332,6 +332,24 @@ describe('PasoClausulasParagrafosComponent', () => {
       expect(get).toHaveBeenCalledWith('parametro/210');
       expect(component.unidadPlazoNombre).toBe('MESES');
     });
+
+    it('refresca la vista apenas llega la unidad y permite reintentar si la consulta falla', () => {
+      const parametros = TestBed.inject(ParametrosService) as any;
+      const detectChanges = jest.spyOn((component as any).cdr, 'detectChanges');
+      const get = jest
+        .spyOn(parametros, 'get')
+        .mockReturnValueOnce(throwError(() => new Error('caído')))
+        .mockReturnValueOnce(of({ Data: { Id: 210, Nombre: 'MESES' } }));
+
+      (component as any).cargarUnidadPlazo(210);
+      expect(component.unidadPlazoNombre).toBeNull();
+      expect((component as any).unidadPlazoCargadaId).toBeNull();
+
+      (component as any).cargarUnidadPlazo(210);
+      expect(get).toHaveBeenCalledTimes(2);
+      expect(component.unidadPlazoNombre).toBe('MESES');
+      expect(detectChanges).toHaveBeenCalled();
+    });
   });
 
   describe('renderizarDescripcionClausula', () => {
