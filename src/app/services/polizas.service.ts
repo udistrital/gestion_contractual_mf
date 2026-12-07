@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, Optional } from '@angular/core';
 import { RequestManager } from '../managers/requestManager';
 import { Observable } from 'rxjs';
 import { GestorDocumentalService } from './gestor-documental.service';
@@ -20,7 +20,7 @@ import { RECURSOS_CRUD } from '../core/constants/recursos-crud';
 export class PolizasService {
   constructor(
     private requestManager: RequestManager,
-    private gestorDocumentalService: GestorDocumentalService
+    @Optional() private gestorDocumentalService?: GestorDocumentalService
   ) {}
 
   // --- amparos-polizas (gestion_contractual_mid) ---
@@ -131,11 +131,17 @@ export class PolizasService {
 
   /** Contenido (base64) de un documento del gestor documental. */
   getDocumentoGestor(documentoEnlace: string): Observable<any> {
+    if (!this.gestorDocumentalService) {
+      throw new Error('GestorDocumentalService no disponible');
+    }
     return this.gestorDocumentalService.getDocumento(documentoEnlace);
   }
 
   /** Sube el PDF (base64) al gestor documental. */
   subirActa(contratoGeneralId: number, base64: string): Observable<any> {
+    if (!this.gestorDocumentalService) {
+      throw new Error('GestorDocumentalService no disponible');
+    }
     const data = [
       {
         IdTipoDocumento:
