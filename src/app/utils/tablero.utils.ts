@@ -35,7 +35,7 @@ export function diasAlerta(estado: EstadoClave): number {
 // y el abogado (los propios). Cualquier otro rol no ve el tablero.
 export function rolTablero(roles: string[]): RolTablero | null {
   if (roles.some((r) => r.startsWith('JEFE_CONTRATACION'))) return 'JEFE';
-  if (roles.some((r) => r.startsWith('ABOGADO_CONTRATACION'))) return 'ABOGADO';
+  if (roles.some((r) => r.startsWith('ABOGADO_CONTRATACION') || r.startsWith('ABOGADO_UND_'))) return 'ABOGADO';
   return null;
 }
 

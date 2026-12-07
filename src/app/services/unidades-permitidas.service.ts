@@ -15,7 +15,9 @@ const ROLES_JEFE: ReadonlyArray<string> = ['JEFE_CONTRATACION_RECTOR', 'JEFE_CON
 
 const UNIDAD_POR_ROL_ABOGADO: ReadonlyArray<{ rol: string; unidadId: number }> = [
   { rol: 'ABOGADO_CONTRATACION_RECTOR', unidadId: environment.UNIDADES_EJECUTORAS.RECTORIA },
+  { rol: 'ABOGADO_UND_01', unidadId: environment.UNIDADES_EJECUTORAS.RECTORIA },
   { rol: 'ABOGADO_CONTRATACION_IDEXUD', unidadId: environment.UNIDADES_EJECUTORAS.IDEXUD },
+  { rol: 'ABOGADO_UND_02', unidadId: environment.UNIDADES_EJECUTORAS.IDEXUD },
 ];
 
 const TODAS_LAS_UNIDADES: ReadonlyArray<number> = [
@@ -45,7 +47,11 @@ export class UnidadesPermitidasService {
     await this.asegurarRoles();
     if (this.esJefe()) return [...TODAS_LAS_UNIDADES];
     const roles = this.rolService.getRol() ?? [];
-    return UNIDAD_POR_ROL_ABOGADO.filter(({ rol }) => roles.includes(rol)).map(({ unidadId }) => unidadId);
+    return Array.from(
+      new Set(
+        UNIDAD_POR_ROL_ABOGADO.filter(({ rol }) => roles.includes(rol)).map(({ unidadId }) => unidadId)
+      )
+    );
   }
 
   /**

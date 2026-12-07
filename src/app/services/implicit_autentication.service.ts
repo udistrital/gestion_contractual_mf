@@ -41,15 +41,15 @@ export class ImplicitAutenticationService {
   }
 
   public getRole() {
-    const rolePromise = new Promise((resolve, reject) => {
+    const rolePromise = new Promise((resolve) => {
       this.user$.subscribe((data: any) => {
-        const { user, userService } = data;
-        const roleUser = typeof user.role !== 'undefined' ? user.role : [];
-        const roleUserService =
-          typeof userService.role !== 'undefined' ? userService.role : [];
+        const roleUser = Array.isArray(data?.user?.role) ? data.user.role : [];
+        const roleUserService = Array.isArray(data?.userService?.role)
+          ? data.userService.role
+          : [];
         const roles = roleUser
           .concat(roleUserService)
-          .filter((data: any) => data.indexOf('/') === -1);
+          .filter((item: any) => typeof item === 'string' && item.indexOf('/') === -1);
         resolve(roles);
       });
     });
