@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { PasoContratistasComponent } from './paso-contratistas.component';
+import { esNombreContratistaUnico, PasoContratistasComponent } from './paso-contratistas.component';
 import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -180,6 +180,43 @@ describe('PasoContratistasComponent', () => {
       fixture.detectChanges();
       await tick();
       expect(component.form.get('claseContratista')?.value).toBe(UNICO);
+    });
+  });
+
+  describe('nombre de Contratista Único en Parámetros (#418, H6)', () => {
+    async function crearCon(clases: { Id: number; Nombre: string }[]) {
+      mockParametrosService.getParametrosPorTipo.mockReturnValueOnce(
+        Promise.resolve({ [environment.CLASE_CONTRATISTA_ID]: clases })
+      );
+      fixture = TestBed.createComponent(PasoContratistasComponent);
+      component = fixture.componentInstance;
+      fixture.detectChanges();
+      await tick();
+      fixture.detectChanges();
+    }
+
+    it('reconoce "Único Contratista" (nombre de pruebas) y lo preselecciona sin error', async () => {
+      await crearCon([
+        { Id: 6615, Nombre: 'Único Contratista' },
+        { Id: 6616, Nombre: 'Sociedad Temporal' },
+      ]);
+      expect(component.claseContratistaUnicoId).toBe(6615);
+      expect(component.form.get('claseContratista')?.value).toBe(6615);
+      expect(component.errorClases).toBeFalsy();
+    });
+
+    it.each([
+      ['Contratista Único', true],
+      ['Único Contratista', true],
+      ['CONTRATISTA UNICO', true],
+      ['  unico   contratista ', true],
+      ['único-contratista', true],
+      ['Sociedad Temporal', false],
+      ['Contratista', false],
+      ['Contratista Único Temporal', false],
+      [undefined, false],
+    ])('esNombreContratistaUnico(%p) = %p', (nombre, esperado) => {
+      expect(esNombreContratistaUnico(nombre as string | undefined)).toBe(esperado);
     });
   });
 
