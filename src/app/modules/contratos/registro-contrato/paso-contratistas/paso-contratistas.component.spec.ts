@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { esNombreContratistaUnico, PasoContratistasComponent } from './paso-contratistas.component';
+import { esClaseContratistaUnico, esNombreContratistaUnico, PasoContratistasComponent } from './paso-contratistas.component';
 import { FormBuilder, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -195,14 +195,24 @@ describe('PasoContratistasComponent', () => {
       fixture.detectChanges();
     }
 
-    it('reconoce "Único Contratista" (nombre de pruebas) y lo preselecciona sin error', async () => {
+    it('reconoce "Único Contratista" de pruebas por su código UC y lo preselecciona sin error', async () => {
       await crearCon([
-        { Id: 6615, Nombre: 'Único Contratista' },
-        { Id: 6616, Nombre: 'Sociedad Temporal' },
+        { Id: 6615, Nombre: 'Único Contratista', CodigoAbreviacion: 'UC' } as any,
+        { Id: 6616, Nombre: 'Sociedad Temporal', CodigoAbreviacion: 'ST' } as any,
       ]);
       expect(component.claseContratistaUnicoId).toBe(6615);
       expect(component.form.get('claseContratista')?.value).toBe(6615);
       expect(component.errorClases).toBeFalsy();
+    });
+
+    it.each([
+      [{ Nombre: 'Otro nombre', CodigoAbreviacion: 'UC' }, true],
+      [{ Nombre: 'Único Contratista', CodigoAbreviacion: 'uc ' }, true],
+      [{ Nombre: 'Único Contratista', CodigoAbreviacion: 'ST' }, false],
+      [{ Nombre: 'Único Contratista' }, true],
+      [{ Nombre: 'Sociedad Temporal', CodigoAbreviacion: '' }, false],
+    ])('esClaseContratistaUnico(%j) = %p', (clase, esperado) => {
+      expect(esClaseContratistaUnico(clase)).toBe(esperado);
     });
 
     it.each([
