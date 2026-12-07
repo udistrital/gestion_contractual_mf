@@ -362,7 +362,9 @@ describe('PasoInfoGeneralComponent: unidades ejecutoras permitidas', () => {
 
   it.each([
     ['ABOGADO_CONTRATACION_RECTOR', RECTORIA],
+    ['ABOGADO_UND_01', RECTORIA],
     ['ABOGADO_CONTRATACION_IDEXUD', IDEXUD],
+    ['ABOGADO_UND_02', IDEXUD],
   ])('con el rol %s solo ofrece su unidad y la deja seleccionada', async (rol, unidad) => {
     await montar([rol]);
     expect(ids()).toEqual([unidad]);
@@ -426,5 +428,50 @@ describe('PasoInfoGeneralComponent: unidades ejecutoras permitidas', () => {
     await montar([], { contrato: { id: 42, unidad_ejecutora_id: RECTORIA }, visualizacion: true });
     expect(ids()).toEqual([RECTORIA]);
     expect(component.sinUnidadPermitida).toBe(false);
+  });
+
+  it('conserva y envía unidad_ejecutora_id incluso si SearchableSelect deshabilitó el control al haber una sola unidad (#430)', async () => {
+    await montar(['ABOGADO_UND_01']);
+    component.formInfoGeneral.get('unidadEjecutoraId')?.disable({ emitEvent: false });
+    jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
+
+    component.guardarYContinuar();
+    await new Promise((resuelto) => setTimeout(resuelto));
+
+    expect(crud['post']).toHaveBeenCalledWith(
+      expect.objectContaining({ unidad_ejecutora_id: RECTORIA })
+    );
+  });
+
+  it('impide guardar si se manipula unidadEjecutoraId hacia una unidad no autorizada y muestra error ante un 403 del servidor (#430)', async () => {
+    await montar(['ABOGADO_UND_01']);
+    jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
+    component.formInfoGeneral.patchValue({ unidadEjecutoraId: IDEXUD });
+
+    component.guardarYContinuar();
+    await new Promise((resuelto) => setTimeout(resuelto));
+
+    expect(crud['post']).not.toHaveBeenCalled();
+    expect(alertas['showErrorAlert']).toHaveBeenCalledWith(
+      expect.stringContaining('No tiene permisos'),
+      'Unidad ejecutora no autorizada'
+    );
+
+    alertas['showErrorAlert'].mockClear();
+    component.formInfoGeneral.patchValue({ unidadEjecutoraId: RECTORIA });
+    crud['post'].mockReturnValue(
+      throwError(() => ({
+        status: 403,
+        details: 'No tiene permisos para operar contratos en la unidad ejecutora indicada',
+      }))
+    );
+
+    component.guardarYContinuar();
+    await new Promise((resuelto) => setTimeout(resuelto));
+
+    expect(alertas['showErrorAlert']).toHaveBeenCalledWith(
+      expect.stringContaining('No tiene permisos'),
+      'Unidad ejecutora no autorizada'
+    );
   });
 });

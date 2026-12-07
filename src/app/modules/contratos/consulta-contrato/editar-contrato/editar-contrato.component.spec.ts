@@ -9,6 +9,7 @@ import { ContratosRoutingModule } from '../../contratos-routing.module';
 import { RegistroContratoComponent } from '../../registro-contrato/registro-contrato.component';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
 import { AlertService } from 'src/app/services/alert.service';
+import { RolService } from 'src/app/services/rol.service';
 
 // El guard depende del menú de permisos del core; aquí solo interesa la ruta.
 jest.mock('src/_guards/auth.guard', () => ({ authGuard: () => true }));
@@ -29,6 +30,7 @@ describe('EditarContratoComponent', () => {
         provideRouter([]),
         { provide: ContratoGeneralCrudService, useValue: contratoGeneralCrudService },
         { provide: AlertService, useValue: { showErrorAlert: jest.fn() } },
+        { provide: RolService, useValue: { getRol: () => ['ABOGADO_CONTRATACION_RECTOR'] } },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     });

@@ -4,6 +4,7 @@ import { ActivatedRouteSnapshot, CanActivateFn, Router, RouterOutlet, RouterStat
 import { RouterTestingHarness } from '@angular/router/testing';
 import { authGuard } from './auth.guard';
 import { AlertService } from 'src/app/services/alert.service';
+import { RolService } from 'src/app/services/rol.service';
 import { CONTRATOS_ROUTES } from 'src/app/modules/contratos/contratos-routing.module';
 
 @Component({
@@ -272,13 +273,19 @@ describe('authGuard', () => {
     const REGISTRAR = '/gestion-contractual/contratos/registrar';
 
     let harness: RouterTestingHarness | undefined;
+    let rolesActuales: string[];
 
     beforeEach(() => {
       harness = undefined;
+      rolesActuales = ['ABOGADO_CONTRATACION_RECTOR'];
       TestBed.resetTestingModule();
       TestBed.configureTestingModule({
         imports: [DummyVistaComponent],
-        providers: [provideRouter(rutasApp), { provide: AlertService, useValue: mockAlertService }],
+        providers: [
+          provideRouter(rutasApp),
+          { provide: AlertService, useValue: mockAlertService },
+          { provide: RolService, useValue: { getRol: () => rolesActuales, cargarRol: jest.fn().mockResolvedValue(undefined) } },
+        ],
       });
       localStorage.clear();
     });
@@ -331,6 +338,36 @@ describe('authGuard', () => {
       expect(await navegar([CONSULTAR], '/contratos/detalle/44')).toBe(true);
       expect(await navegar(['/contratos/consultar'], '/contratos/editar/5')).toBe(true);
       expect(await navegar(['/contratos/registrar'], '/contratos/detalle/45')).toBe(false);
+    });
+
+    it.each([
+      ['ORDENADOR_DEL_GASTO'],
+      ['PROVEEDOR'],
+      ['ADMIN_ARGO'],
+    ])('bloquea el acceso directo por URL a registrar y editar para el rol sin unidad %s (#430)', async (rolSinUnidad) => {
+      rolesActuales = [rolSinUnidad];
+      expect(await navegar([CONSULTAR], REGISTRAR)).toBe(false);
+      expect(mockAlertService.showErrorAlert).toHaveBeenCalledWith(
+        expect.stringContaining('no tiene una unidad ejecutora autorizada'),
+        'Acceso prohibido'
+      );
+
+      (mockAlertService.showErrorAlert as jest.Mock).mockClear();
+      expect(await navegar([CONSULTAR], '/gestion-contractual/contratos/editar/15')).toBe(false);
+      expect(mockAlertService.showErrorAlert).toHaveBeenCalledWith(
+        expect.stringContaining('no tiene una unidad ejecutora autorizada'),
+        'Acceso prohibido'
+      );
+    });
+
+    it.each([
+      ['ABOGADO_UND_01'],
+      ['ABOGADO_UND_02'],
+      ['JEFE_CONTRATACION_RECTOR'],
+    ])('permite el acceso a registrar y editar para el rol con unidad autorizada %s (#430)', async (rolValido) => {
+      rolesActuales = [rolValido];
+      expect(await navegar([CONSULTAR], REGISTRAR)).toBe(true);
+      expect(await navegar([CONSULTAR], '/gestion-contractual/contratos/editar/18')).toBe(true);
     });
   });
 });
