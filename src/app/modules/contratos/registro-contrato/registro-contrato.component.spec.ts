@@ -348,6 +348,7 @@ describe('RegistroContratoComponent', () => {
       const paso = pasoFixture.componentInstance;
       pasoFixture.detectChanges();
       await pasoFixture.whenStable();
+      await new Promise((r) => setTimeout(r));
 
       const polizaSpy = jest.spyOn(paso.aplicaPolizaChange, 'emit');
 
