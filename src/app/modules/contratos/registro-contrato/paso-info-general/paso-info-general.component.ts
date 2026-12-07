@@ -18,6 +18,8 @@ import { VigenciaService } from 'src/app/services/vigencia.service';
 import { RolService } from 'src/app/services/rol.service';
 import { AlertService } from 'src/app/services/alert.service';
 import { UserService } from 'src/app/services/user.service';
+import { PolizasService } from 'src/app/services/polizas.service';
+import { firstValueFrom } from 'rxjs';
 import {
   ApiResponse,
   ContratoGeneral,
@@ -105,6 +107,7 @@ export class PasoInfoGeneralComponent implements OnInit {
   private readonly vigenciaService = inject(VigenciaService);
   private readonly cdRef = inject(ChangeDetectorRef);
   private readonly userService = inject(UserService);
+  private readonly polizasService = inject(PolizasService);
 
   formInfoGeneral = this.fb.group({
     unidadEjecutoraId: [0, Validators.required],
@@ -659,6 +662,8 @@ export class PasoInfoGeneralComponent implements OnInit {
         // El estado inicial solo se registra al crear: editar no cambia el estado del contrato.
         if (!contratoId) {
           await this.guardarEstado(response.Data.id);
+        } else if (formParsed.aplica_poliza === false) {
+          await this.desactivarAmparosSiExisten(contratoId);
         }
 
         this.alertService.showSuccessAlert(
@@ -694,6 +699,29 @@ export class PasoInfoGeneralComponent implements OnInit {
         );
       },
     });
+  }
+
+  private async desactivarAmparosSiExisten(contratoId: number): Promise<void> {
+    try {
+      const res = await firstValueFrom(
+        this.polizasService.getAmparos({
+          query: `contrato_general_id.id:${contratoId},activo:true`,
+          sortby: 'id',
+          order: 'asc',
+          limit: 0,
+        })
+      );
+      const amparos: Array<{ id?: number }> = Array.isArray(res?.Data) ? res.Data : [];
+      if (amparos.length === 0) return;
+
+      await Promise.all(
+        amparos
+          .filter((a): a is { id: number } => typeof a.id === 'number' && a.id > 0)
+          .map((a) => firstValueFrom(this.polizasService.deleteAmparo(a.id)))
+      );
+    } catch (err) {
+      console.error('Error al desactivar amparos que dejaron de aplicar:', err);
+    }
   }
 
   private async guardarEstado(contratoId: number) {

@@ -8,6 +8,7 @@ import { ContratoGeneralMidService } from 'src/app/services/contrato-general-mid
 import { VigenciaService } from 'src/app/services/vigencia.service';
 import { RolService } from 'src/app/services/rol.service';
 import { UserService } from 'src/app/services/user.service';
+import { PolizasService } from 'src/app/services/polizas.service';
 import { of, throwError } from 'rxjs';
 
 describe('PasoInfoGeneralComponent', () => {
@@ -52,6 +53,7 @@ describe('PasoInfoGeneralComponent: guardado', () => {
   let crud: Record<string, jest.Mock>;
   let mid: Record<string, jest.Mock>;
   let vigencias: Record<string, jest.Mock>;
+  let polizas: Record<string, jest.Mock>;
 
   const respuesta = (Status: number) => of({ Success: true, Status, Data: { id: 42 } });
 
@@ -60,6 +62,10 @@ describe('PasoInfoGeneralComponent: guardado', () => {
   async function montar(datos?: any) {
     mid = { postConsecutivo: jest.fn().mockReturnValue(of({ Success: true, Status: 200, Data: '27' })) };
     vigencias = { vigenciaActualId: jest.fn().mockReturnValue(of(9001)) };
+    polizas = {
+      getAmparos: jest.fn().mockReturnValue(of({ Success: true, Data: [] })),
+      deleteAmparo: jest.fn().mockReturnValue(of({ Success: true })),
+    };
     crud = {
       post: jest.fn().mockReturnValue(respuesta(201)),
       put: jest.fn().mockReturnValue(respuesta(200)),
@@ -81,6 +87,7 @@ describe('PasoInfoGeneralComponent: guardado', () => {
         { provide: ContratoGeneralMidService, useValue: mid },
         { provide: UserService, useValue: { getPersonaId: jest.fn().mockResolvedValue(1) } },
         { provide: VigenciaService, useValue: vigencias },
+        { provide: PolizasService, useValue: polizas },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     });
@@ -290,5 +297,37 @@ describe('PasoInfoGeneralComponent: guardado', () => {
   it('deshabilita el selector de vigencia cuando el contrato ya existe', async () => {
     await montar(existente);
     expect(component.formInfoGeneral.get('vigenciaId')?.disabled).toBe(true);
+  });
+
+  it('al editar con aplica_poliza en No (0) desactiva los amparos activos del contrato', async () => {
+    await montar(existente);
+    polizas['getAmparos'].mockReturnValue(
+      of({ Success: true, Data: [{ id: 101 }, { id: 102 }] })
+    );
+    component.formInfoGeneral.get('aplicaPoliza')?.enable();
+    component.formInfoGeneral.get('aplicaPoliza')?.setValue('0');
+
+    await guardar();
+
+    expect(polizas['getAmparos']).toHaveBeenCalledWith(
+      expect.objectContaining({ query: 'contrato_general_id.id:42,activo:true' })
+    );
+    expect(polizas['deleteAmparo']).toHaveBeenCalledTimes(2);
+    expect(polizas['deleteAmparo']).toHaveBeenCalledWith(101);
+    expect(polizas['deleteAmparo']).toHaveBeenCalledWith(102);
+  });
+
+  it('al editar con aplica_poliza en Sí (1) no desactiva amparos existentes', async () => {
+    await montar(existente);
+    polizas['getAmparos'].mockReturnValue(
+      of({ Success: true, Data: [{ id: 101 }] })
+    );
+    component.formInfoGeneral.get('aplicaPoliza')?.enable();
+    component.formInfoGeneral.get('aplicaPoliza')?.setValue('1');
+
+    await guardar();
+
+    expect(polizas['getAmparos']).not.toHaveBeenCalled();
+    expect(polizas['deleteAmparo']).not.toHaveBeenCalled();
   });
 });
