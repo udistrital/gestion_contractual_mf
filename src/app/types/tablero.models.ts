@@ -9,6 +9,15 @@ export type EstadoClave =
 
 export type RolTablero = 'JEFE' | 'ABOGADO';
 
+// Únicos roles con tablero: el jefe ve todos los contratos de su unidad ejecutora y el
+// abogado los propios. Cada unidad (contrato_general.unidad_ejecutora_id) ve solo los suyos.
+export const ROLES_TABLERO: Record<string, { rol: RolTablero; unidad: number }> = {
+  JEFE_CONTRATACION_RECTOR: { rol: 'JEFE', unidad: environment.UNIDADES_EJECUTORAS.RECTORIA },
+  JEFE_CONTRATACION_IDEXUD: { rol: 'JEFE', unidad: environment.UNIDADES_EJECUTORAS.IDEXUD },
+  ABOGADO_CONTRATACION_RECTOR: { rol: 'ABOGADO', unidad: environment.UNIDADES_EJECUTORAS.RECTORIA },
+  ABOGADO_CONTRATACION_IDEXUD: { rol: 'ABOGADO', unidad: environment.UNIDADES_EJECUTORAS.IDEXUD },
+};
+
 export interface EstadoTablero {
   clave: EstadoClave;
   id: number;
