@@ -10,6 +10,7 @@ import {
   estadoPorId,
   porcentaje,
   rolTablero,
+  unidadesTablero,
 } from './tablero.utils';
 
 describe('tablero.utils', () => {
@@ -42,6 +43,22 @@ describe('tablero.utils', () => {
     expect(rolTablero(['ADMIN_ARGO'])).toBeNull();
     expect(rolTablero(['ORDENADOR_DEL_GASTO'])).toBeNull();
     expect(rolTablero([])).toBeNull();
+    // Solo los cuatro roles exactos, no cualquier rol con el mismo prefijo
+    expect(rolTablero(['CONTRATISTA'])).toBeNull();
+    expect(rolTablero(['JEFE_CONTRATACION'])).toBeNull();
+    expect(rolTablero(['ABOGADO_CONTRATACION_OTRA'])).toBeNull();
+  });
+
+  it('cada rol del tablero ve solo su unidad ejecutora', () => {
+    expect(unidadesTablero(['JEFE_CONTRATACION_RECTOR'])).toEqual([6818]);
+    expect(unidadesTablero(['JEFE_CONTRATACION_IDEXUD'])).toEqual([6819]);
+    expect(unidadesTablero(['ABOGADO_CONTRATACION_RECTOR'])).toEqual([6818]);
+    expect(unidadesTablero(['ABOGADO_CONTRATACION_IDEXUD', 'CONTRATISTA'])).toEqual([6819]);
+    expect(unidadesTablero(['JEFE_CONTRATACION_RECTOR', 'JEFE_CONTRATACION_IDEXUD'])).toEqual([6818, 6819]);
+    // La vista de jefe usa las unidades de sus roles de jefe, no las de abogado
+    expect(unidadesTablero(['JEFE_CONTRATACION_RECTOR', 'ABOGADO_CONTRATACION_IDEXUD'])).toEqual([6818]);
+    expect(unidadesTablero(['CONTRATISTA'])).toEqual([]);
+    expect(unidadesTablero([])).toEqual([]);
   });
 
   it('cuenta contratos por estado e ignora los que no tienen estado', () => {
