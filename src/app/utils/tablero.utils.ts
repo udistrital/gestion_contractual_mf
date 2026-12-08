@@ -8,6 +8,7 @@ import {
   ESTADOS_TABLERO,
   EstadoClave,
   GrupoContratos,
+  ROLES_TABLERO,
   RolTablero,
   TipoAlerta,
 } from '../types/tablero.models';
@@ -32,11 +33,17 @@ export function diasAlerta(estado: EstadoClave): number {
 }
 
 // El tablero de inicio es solo para el jefe de contratación (todos los contratos)
-// y el abogado (los propios). Cualquier otro rol no ve el tablero.
+// y el abogado (los propios), con los roles de ROLES_TABLERO. Cualquier otro rol no ve el tablero.
 export function rolTablero(roles: string[]): RolTablero | null {
-  if (roles.some((r) => r.startsWith('JEFE_CONTRATACION'))) return 'JEFE';
-  if (roles.some((r) => r.startsWith('ABOGADO_CONTRATACION'))) return 'ABOGADO';
+  if (roles.some((r) => ROLES_TABLERO[r]?.rol === 'JEFE')) return 'JEFE';
+  if (roles.some((r) => ROLES_TABLERO[r]?.rol === 'ABOGADO')) return 'ABOGADO';
   return null;
+}
+
+// Unidades ejecutoras que ve el usuario: las de sus roles de la vista del tablero.
+export function unidadesTablero(roles: string[]): number[] {
+  const rol = rolTablero(roles);
+  return [...new Set(roles.filter((r) => rol && ROLES_TABLERO[r]?.rol === rol).map((r) => ROLES_TABLERO[r].unidad))];
 }
 
 export function conteoVacio(): ConteoEstados {

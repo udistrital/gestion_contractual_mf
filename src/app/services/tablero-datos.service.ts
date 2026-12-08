@@ -17,6 +17,7 @@ interface ContratoTableroCrud {
   vigencia_id: number | null;
   fecha_final: string | null;
   dependencia_solicitante_id: number | null;
+  unidad_ejecutora_id: number;
   estado_parametro_id: number | null;
   fecha_estado: string | null;
   abogado_id: number | null;
@@ -32,17 +33,19 @@ export class TableroDatosService {
   private readonly tercerosService = inject(TercerosCrudService);
   private readonly vigenciaService = inject(VigenciaService);
 
-  // Contratos activos de la vigencia (año; vacía = todas) con su estado actual,
+  // Contratos activos de la vigencia (año; vacía = todas) y de las unidades ejecutoras
+  // del usuario, en uno de los estados del tablero, con su estado actual,
   // dependencia solicitante y abogado que los registró.
   cargarContratos(
     vigencia: string,
+    unidades: number[],
     hoy: Date = new Date()
   ): Observable<ContratoTablero[]> {
     return this.vigenciaService.vigenciaId(vigencia).pipe(
       switchMap((vigenciaId) => {
-        // Año sin parámetro de vigencia: ningún contrato puede tenerlo
-        if (vigenciaId === null) return of([] as ContratoTableroCrud[]);
-        const filtro = vigenciaId ? `?vigencia_id=${vigenciaId}` : '';
+        // Año sin parámetro de vigencia o sin unidad ejecutora: ningún contrato le corresponde
+        if (vigenciaId === null || !unidades.length) return of([] as ContratoTableroCrud[]);
+        const filtro = `?unidad_ejecutora_id=${unidades.join(',')}` + (vigenciaId ? `&vigencia_id=${vigenciaId}` : '');
         this.requestManager.setPath('GESTION_CONTRACTUAL_MID_SERVICE');
         return this.requestManager
           .get<any>(`tableros/contratos${filtro}`)
@@ -50,11 +53,13 @@ export class TableroDatosService {
             map((res) => {
               // Sin contratos el MID responde Data: []; otra forma es una falla, no un tablero vacío
               if (!Array.isArray(res?.Data)) throw new Error('Respuesta inválida de tableros/contratos');
-              return res.Data as ContratoTableroCrud[];
+              // Solo los de las unidades del usuario, aunque el servicio respondiera otros
+              return (res.Data as ContratoTableroCrud[]).filter((c) => unidades.includes(Number(c.unidad_ejecutora_id)));
             })
           );
       }),
-      map((data) => data.map((c) => this.mapear(c, vigencia, hoy))),
+      // Sin estado del tablero (sin estado general o con uno distinto a los cinco) no se cuenta
+      map((data) => data.map((c) => this.mapear(c, vigencia, hoy)).filter((c) => c.estado !== null)),
       switchMap((contratos) =>
         forkJoin({
           dependencias: this.nombresDependencias(contratos),
