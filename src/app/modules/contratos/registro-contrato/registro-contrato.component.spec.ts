@@ -5,6 +5,7 @@ import { of, throwError } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
 import { ParametrosService } from 'src/app/services/parametros.service';
+import { RolService } from 'src/app/services/rol.service';
 import { AlertService } from 'src/app/services/alert.service';
 import { PasoInfoGeneralComponent } from './paso-info-general/paso-info-general.component';
 import { RegistroContratoComponent } from './registro-contrato.component';
@@ -341,6 +342,7 @@ describe('RegistroContratoComponent', () => {
             provide: AlertService,
             useValue: { showErrorAlert: jest.fn(), showSuccessAlert: jest.fn() },
           },
+          { provide: RolService, useValue: { getRol: () => [], cargarRol: jest.fn().mockResolvedValue(undefined) } },
         ],
         schemas: [NO_ERRORS_SCHEMA],
       });
