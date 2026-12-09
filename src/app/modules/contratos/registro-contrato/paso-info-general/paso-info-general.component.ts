@@ -39,6 +39,24 @@ import {
     standalone: false
 })
 export class PasoInfoGeneralComponent implements OnInit {
+  /**
+   * Controles que se muestran con app-searchable-select. Ese selector deshabilita el
+   * control cuando la lista tiene una sola opción (por ejemplo, la unidad ejecutora de
+   * un usuario con una sola unidad permitida) y `formInfoGeneral.value` omite los
+   * controles deshabilitados, así que estos se leen con getRawValue(). Los demás
+   * siguen saliendo de `.value`: los que no aplican se deshabilitan a propósito.
+   */
+  private static readonly CONTROLES_SELECTOR = [
+    'unidadEjecutoraId',
+    'vigenciaId',
+    'tipoCompromisoId',
+    'tipoContratoId',
+    'modalidadSeleccionId',
+    'regimenContratacionId',
+    'tipologiaEspecificaId',
+    'procedimientoId',
+  ] as const;
+
   contratoGeneral = input<ContratoGeneral>();
   viewMode = input<boolean>(false);
   stepCompleted = output<boolean>();
@@ -535,7 +553,7 @@ export class PasoInfoGeneralComponent implements OnInit {
       return;
     }
 
-    const formData = this.formInfoGeneral.value;
+    const formData = this.valoresFormulario();
     const unidad_ejecutora_id = String(formData.unidadEjecutoraId);
 
     // Un contrato existente ya tiene consecutivo: no se pide otro.
@@ -544,7 +562,7 @@ export class PasoInfoGeneralComponent implements OnInit {
       return;
     }
 
-    const vigenciaId = formData.vigenciaId ?? this.formInfoGeneral.getRawValue().vigenciaId;
+    const vigenciaId = formData.vigenciaId;
     if (vigenciaId) {
       this.pedirConsecutivo(parseInt(unidad_ejecutora_id, 10), Number(vigenciaId));
     } else {
@@ -598,6 +616,16 @@ export class PasoInfoGeneralComponent implements OnInit {
       });
   }
 
+  /** Valores del formulario, incluidos los selectores deshabilitados por tener una sola opción. */
+  private valoresFormulario() {
+    const crudos = this.formInfoGeneral.getRawValue();
+    const valores = { ...this.formInfoGeneral.value };
+    for (const control of PasoInfoGeneralComponent.CONTROLES_SELECTOR) {
+      valores[control] = crudos[control];
+    }
+    return valores;
+  }
+
   guardarContrato(
     consecutivo: string | null,
     unidad_ejecutora_id: number,
@@ -610,7 +638,7 @@ export class PasoInfoGeneralComponent implements OnInit {
       return;
     }
 
-    const formData = this.formInfoGeneral.value;
+    const formData = this.valoresFormulario();
 
     const formParsed = {
       tipo_compromiso_id: formData.tipoCompromisoId,
@@ -634,7 +662,7 @@ export class PasoInfoGeneralComponent implements OnInit {
     };
 
     const contratoId = this.contratoGeneral()?.id;
-    const vigenciaParaCrear = vigenciaId ?? (Number(formData.vigenciaId ?? this.formInfoGeneral.getRawValue().vigenciaId) || null);
+    const vigenciaParaCrear = vigenciaId ?? (Number(formData.vigenciaId) || null);
     const saveOperation = contratoId
       ? this.contratoGeneralCrudService.put(contratoId, formParsed)
       : this.contratoGeneralCrudService.post({
