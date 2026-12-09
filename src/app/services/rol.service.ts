@@ -17,6 +17,7 @@ export class RolService {
       'ABOGADO_CONTRATACION_IDEXUD',
       'ORDENADOR_DEL_GASTO',
       'PROVEEDOR',
+      'CONTRATISTA',
       'ADMIN_ARGO',
     ];
     const rolesObtenidos: any = await this.autenticationService.getRole();
