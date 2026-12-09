@@ -37,7 +37,8 @@ export class OrdenadoresSupervisoresContratacionMidService {
   getSupervisoresDependencia(dependenciaId: string): Observable<SupervisorResponse> {
     this.requestManager.setPath('ORDENADORES_SUPERVISORES_CONTRATACION_MID_SERVICE');
     return this.requestManager
-      .get(`supervisores/dependencia?dependenciaId=${dependenciaId}&fecha=2023-10-01`)
+      // Supervisor vigente hoy (antes iba una fecha fija, 2023-10-01)
+      .get(`supervisores/dependencia?dependenciaId=${dependenciaId}&fecha=${fechaHoy()}`)
       .pipe(
         tap(response => console.log('Respuesta original:', response)),
         map((response: any) => {
@@ -47,4 +48,11 @@ export class OrdenadoresSupervisoresContratacionMidService {
         })
       );
   }
+}
+
+/** Fecha local de hoy en aaaa-mm-dd, como la espera ordenador_supervisor_mid. */
+export function fechaHoy(hoy: Date = new Date()): string {
+  const mes = String(hoy.getMonth() + 1).padStart(2, '0');
+  const dia = String(hoy.getDate()).padStart(2, '0');
+  return `${hoy.getFullYear()}-${mes}-${dia}`;
 }

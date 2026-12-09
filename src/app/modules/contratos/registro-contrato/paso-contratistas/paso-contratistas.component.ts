@@ -131,7 +131,7 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
         this.tiposContratista = parametros?.[environment.CLASE_CONTRATISTA_ID] ?? [];
         // El Id de "Contratista Único" se toma por nombre: cambia entre ambientes.
         this.claseContratistaUnicoId =
-          this.tiposContratista.find((clase) => normalizar(clase.Nombre) === 'contratista unico')?.Id ?? null;
+          this.tiposContratista.find((clase) => esClaseContratistaUnico(clase))?.Id ?? null;
       })
       .catch((error) => {
         console.error('Error al cargar las clases de contratista:', error);
@@ -468,4 +468,27 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
 /** Minúsculas y sin tildes, para comparar nombres de Parámetros. */
 function normalizar(texto: string | undefined): string {
   return (texto ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+}
+
+/**
+ * true si el nombre de la clase es "Contratista Único" en cualquier orden, con o
+ * sin tildes y mayúsculas ("Único Contratista" en pruebas). Se usa si la clase
+ * no trae CodigoAbreviacion; el Id cambia entre ambientes.
+ */
+/** Código de Parámetros (CodigoAbreviacion) de "Único Contratista" en pruebas. */
+export const CODIGO_CONTRATISTA_UNICO = 'UC';
+
+/**
+ * true si la clase es Contratista Único: primero por su código estable (UC);
+ * si la clase no trae código, por el nombre (sin importar orden ni tildes).
+ */
+export function esClaseContratistaUnico(clase: { Nombre?: string; CodigoAbreviacion?: string }): boolean {
+  const codigo = (clase?.CodigoAbreviacion ?? '').trim().toUpperCase();
+  if (codigo) return codigo === CODIGO_CONTRATISTA_UNICO;
+  return esNombreContratistaUnico(clase?.Nombre);
+}
+
+export function esNombreContratistaUnico(nombre: string | undefined): boolean {
+  const palabras = normalizar(nombre).split(/[^a-z0-9]+/).filter(Boolean);
+  return palabras.length === 2 && palabras.includes('contratista') && palabras.includes('unico');
 }
