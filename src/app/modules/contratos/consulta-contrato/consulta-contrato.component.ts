@@ -265,10 +265,10 @@ export class ConsultaContratoComponent implements OnInit {
       this.rolActivo = 'JEFE';
     } else if (algun('ORDENADOR_DEL_GASTO')) {
       this.rolActivo = 'ORDENADOR';
-    } else if (algun('PROVEEDOR', 'CONTRATISTA')) {
-      this.rolActivo = 'PROVEEDOR';
     } else if (algun('ABOGADO_CONTRATACION_RECTOR', 'ABOGADO_CONTRATACION_IDEXUD')) {
       this.rolActivo = 'ABOGADO';
+    } else if (algun('PROVEEDOR', 'CONTRATISTA')) {
+      this.rolActivo = 'PROVEEDOR';
     } else {
       this.rolActivo = null;
     }

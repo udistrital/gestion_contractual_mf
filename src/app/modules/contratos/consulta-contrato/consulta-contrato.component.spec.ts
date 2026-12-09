@@ -894,7 +894,7 @@ describe('ConsultaContratoComponent', () => {
       expect(nativo.textContent).toContain('no cuenta con un rol autorizado');
     });
 
-    it('mantiene la prioridad exacta de roles (JEFE > ORDENADOR > PROVEEDOR/CONTRATISTA > ABOGADO)', () => {
+    it('mantiene la prioridad exacta de roles (JEFE > ORDENADOR > ABOGADO > PROVEEDOR/CONTRATISTA)', () => {
       component.roles = ['ABOGADO_CONTRATACION_RECTOR', 'ORDENADOR_DEL_GASTO'];
       component.determinarRolInicial();
       expect(component.rolActivo).toBe('ORDENADOR');
@@ -903,7 +903,20 @@ describe('ConsultaContratoComponent', () => {
       component.determinarRolInicial();
       expect(component.rolActivo).toBe('JEFE');
 
+      // H8 (#418): usuarios como utest01 con rol de abogado y proveedor deben entrar como ABOGADO
+      component.roles = ['ABOGADO_CONTRATACION_RECTOR', 'PROVEEDOR'];
+      component.determinarRolInicial();
+      expect(component.rolActivo).toBe('ABOGADO');
+
       component.roles = ['ABOGADO_CONTRATACION_IDEXUD', 'CONTRATISTA'];
+      component.determinarRolInicial();
+      expect(component.rolActivo).toBe('ABOGADO');
+
+      component.roles = ['PROVEEDOR'];
+      component.determinarRolInicial();
+      expect(component.rolActivo).toBe('PROVEEDOR');
+
+      component.roles = ['CONTRATISTA'];
       component.determinarRolInicial();
       expect(component.rolActivo).toBe('PROVEEDOR');
     });
