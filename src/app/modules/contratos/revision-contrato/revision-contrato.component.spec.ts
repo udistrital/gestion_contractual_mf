@@ -245,6 +245,7 @@ describe('RevisionContratoComponent: estados y número de contrato desde el MID'
   });
 
   describe('ejecución de acciones según el BPMN (#412)', () => {
+    const E = environment.ESTADOS_INTERNOS;
     it('el Jefe de Contratación aprueba directamente con confirmación sin requerir subida de archivo', async () => {
       const component = montar({ numero_contrato: '' });
       component.textos = { accion: 'Aprobar y Enviar a Ordenador', confirmacion: '¿Confirmar?', requiereArchivo: false };
@@ -351,6 +352,121 @@ describe('RevisionContratoComponent: estados y número de contrato desde el MID'
       expect(alertas['showErrorAlert']).toHaveBeenCalledWith('Error al crear estado de contrato');
       expect(component.cambioPendiente).not.toBeNull();
       expect(component.mostrarBotones).toBe(true);
+    });
+
+    it('al recargar la página después de un fallo parcial reconstruye cambioPendiente desde el estado automático en BD y reintenta solo el segundo POST', async () => {
+      // Simula recarga en frío: en BD el estado actual quedó en FIRMADO_ORDENADOR (6808) tras fallar EN_FIRMA_CONTRATISTA (6802)
+      const component = montar({ numero_contrato: '' });
+      crud['getEstados']
+        .mockReturnValueOnce(
+          of({
+            Data: [
+              { estado_interno_parametro_id: E.FIRMADO_ORDENADOR },
+              { estado_interno_parametro_id: E.EN_FIRMA_ORDENADOR },
+              { estado_interno_parametro_id: E.APROBADO_JEFE },
+            ],
+          })
+        )
+        .mockReturnValueOnce(
+          of({
+            Data: [
+              { estado_interno_parametro_id: E.EN_FIRMA_CONTRATISTA },
+              { estado_interno_parametro_id: E.FIRMADO_ORDENADOR },
+            ],
+          })
+        );
+      await new Promise((resuelto) => setTimeout(resuelto));
+
+      component.cargarDatosIniciales();
+
+      expect(component.mostrarBotones).toBe(true);
+      expect(component.cambioPendiente).not.toBeNull();
+      expect(component.cambioPendiente?.cambio.estado_interno_parametro_id).toBe(E.EN_FIRMA_CONTRATISTA);
+
+      const dialogSpy = jest.spyOn(TestBed.inject(MatDialog), 'open');
+      mid['postEstadoContrato'].mockClear();
+      mid['postEstadoContrato'].mockReturnValueOnce(respuesta('12', 99));
+
+      await component.ejecutarAccionAprobacion();
+
+      expect(dialogSpy).not.toHaveBeenCalled();
+      expect(mid['postEstadoContrato']).toHaveBeenCalledTimes(1);
+      expect(mid['postEstadoContrato']).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({
+          usuario_id: 9,
+          usuario_rol: 'ORDENADOR_DEL_GASTO',
+          estado_parametro_id: SUSCRITO,
+          estado_interno_parametro_id: E.EN_FIRMA_CONTRATISTA,
+        })
+      );
+      expect(component.cambioPendiente).toBeNull();
+    });
+
+    it('en IDEXUD conserva oculto el botón de rechazo al recargar tras fallo parcial en la firma final del ordenador', () => {
+      const component = montar({
+        unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.IDEXUD,
+        numero_contrato: '',
+      });
+      crud['get'].mockReturnValue(
+        of({ Data: { unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.IDEXUD, numero_contrato: '' } })
+      );
+      crud['getEstados'].mockReturnValue(
+        of({
+          Data: [
+            { estado_interno_parametro_id: E.FIRMADO_ORDENADOR },
+            { estado_interno_parametro_id: E.EN_FIRMA_ORDENADOR },
+            { estado_interno_parametro_id: E.FIRMADO_CONTRATISTA },
+          ],
+        })
+      );
+
+      component.cargarDatosIniciales();
+
+      expect(component.mostrarBotones).toBe(true);
+      expect(component.mostrarBotonRechazo()).toBe(false);
+      expect(component.cambioPendiente?.cambio.estado_interno_parametro_id).toBe(E.FIRMAS_COMPLETAS);
+    });
+
+    it('limpia cambioPendiente al rechazar con éxito y en cargarDatosIniciales para no reutilizarlo en aprobaciones posteriores', () => {
+      const component = montar({ numero_contrato: '' });
+
+      // 1) Se genera un fallo parcial que deja cambioPendiente activo
+      mid['postEstadoContrato']
+        .mockReturnValueOnce(respuesta(null, 10))
+        .mockReturnValueOnce(throwError(() => ({ status: 500 })));
+      component.aprobarContrato();
+      expect(component.cambioPendiente).not.toBeNull();
+
+      // 2) El usuario rechaza el contrato y luego el contrato vuelve a un estado normal
+      crud['getEstados'].mockReturnValue(
+        of({ Data: [{ estado_interno_parametro_id: E.RECHAZADO }] })
+      );
+      jest.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({
+        afterClosed: () => of({ rechazado: true }),
+      } as any);
+
+      component.abrirModalRechazo();
+      expect(component.cambioPendiente).toBeNull();
+
+      // 3) En la misma sesión vuelve a cargarse en estado normal EN_FIRMA_ORDENADOR y aprueba
+      crud['getEstados'].mockReturnValue(
+        of({ Data: [{ estado_interno_parametro_id: E.EN_FIRMA_ORDENADOR }] })
+      );
+      component.cargarDatosIniciales();
+      component.textos = textos;
+      expect(component.cambioPendiente).toBeNull();
+
+      mid['postEstadoContrato'].mockClear();
+      mid['postEstadoContrato']
+        .mockReturnValueOnce(respuesta(null, 20))
+        .mockReturnValueOnce(respuesta('8', 21));
+
+      component.aprobarContrato();
+      // Ejecuta el flujo completo de 2 pasos (automático + destino), no un cambioPendiente viejo
+      expect(mid['postEstadoContrato']).toHaveBeenCalledTimes(2);
+      expect(mid['postEstadoContrato'].mock.calls[0][1].estado_interno_parametro_id).toBe(E.FIRMADO_ORDENADOR);
+      expect(mid['postEstadoContrato'].mock.calls[1][1].estado_interno_parametro_id).toBe(E.EN_FIRMA_CONTRATISTA);
     });
   });
 });

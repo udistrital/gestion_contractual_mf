@@ -21,8 +21,8 @@
       </div>
 
       <div class="header-actions">
-        <!-- Switch de Rol (Visible únicamente en entorno de pruebas/desarrollo) -->
-        <div class="test-role-wrap" *ngIf="!isProduction" title="Selector de rol para pruebas. En producción se detecta automáticamente por el token de usuario.">
+        <!-- Switch de Rol (Visible únicamente cuando MOSTRAR_SELECTOR_ROL está activo en local) -->
+        <div class="test-role-wrap" *ngIf="mostrarSelectorRol" title="Selector de rol para pruebas locales. En pruebas y producción se detecta automáticamente por el token de usuario.">
           <span class="test-tag">
             <mat-icon>science</mat-icon>
             Pruebas:
@@ -50,25 +50,27 @@
         </div>
 
         <!-- Selector de Vigencia -->
-        <div class="vigencia-picker-box">
-          <mat-icon class="vigencia-icon">calendar_month</mat-icon>
-          <span class="vigencia-label">Vigencia:</span>
-          <select
-            class="vigencia-select-native"
-            [ngModel]="vigenciaSeleccionada"
-            (ngModelChange)="onVigenciaChange($event)"
-          >
-            <option value="">Todas las vigencias</option>
-            @for (v of vigencia; track v.Id || v.Nombre) {
-              <option [value]="v.Nombre">{{ v.Nombre }}</option>
-            }
-            @if (vigencia.length === 0) {
-              <option value="2026">2026</option>
-              <option value="2025">2025</option>
-              <option value="2024">2024</option>
-            }
-          </select>
-        </div>
+        @if (rolActivo) {
+          <div class="vigencia-picker-box">
+            <mat-icon class="vigencia-icon">calendar_month</mat-icon>
+            <span class="vigencia-label">Vigencia:</span>
+            <select
+              class="vigencia-select-native"
+              [ngModel]="vigenciaSeleccionada"
+              (ngModelChange)="onVigenciaChange($event)"
+            >
+              <option value="">Todas las vigencias</option>
+              @for (v of vigencia; track v.Id || v.Nombre) {
+                <option [value]="v.Nombre">{{ v.Nombre }}</option>
+              }
+              @if (vigencia.length === 0) {
+                <option value="2026">2026</option>
+                <option value="2025">2025</option>
+                <option value="2024">2024</option>
+              }
+            </select>
+          </div>
+        }
 
         <!-- Botón Validar Contratista (Ágora) - Solo Jefe y Abogado -->
         @if (esRolGestion) {
@@ -108,6 +110,7 @@
       ></app-panel-consulta>
     }
 
+    @if (rolActivo) {
     <!-- Panel Superior Colapsable de Filtros de Búsqueda -->
     <section class="filtros-collapsible-card">
       <div class="filtros-card-header" (click)="toggleFiltros()">
@@ -568,5 +571,11 @@
         </div>
 
       </section>
+    } @else {
+      <div class="empty-results-box" role="alert">
+        <mat-icon class="empty-icon">lock</mat-icon>
+        <p>Su usuario no cuenta con un rol autorizado para consultar contratos.</p>
+      </div>
+    }
   </div>
 </ng-template>
