@@ -19,6 +19,7 @@ export const ROLES = {
   JEFE_IDEXUD: 'JEFE_CONTRATACION_IDEXUD',
   ORDENADOR: 'ORDENADOR_DEL_GASTO',
   PROVEEDOR: 'PROVEEDOR',
+  CONTRATISTA: 'CONTRATISTA',
 } as const;
 
 export const EVENTOS = {
@@ -134,7 +135,7 @@ const TRANSICIONES_RECTORIA: TransicionEstado[] = [
     origen: [EI.EN_FIRMA_CONTRATISTA],
     evento: EVENTOS.FIRMAR,
     actividad: 'Revisar Contrato · Firmar Contrato y adjuntar póliza',
-    roles: [ROLES.PROVEEDOR],
+    roles: [ROLES.PROVEEDOR, ROLES.CONTRATISTA],
     destino: EI.FIRMADO_CONTRATISTA,
     estadoGeneral: EG.SUSCRITO,
   },
@@ -142,7 +143,7 @@ const TRANSICIONES_RECTORIA: TransicionEstado[] = [
     origen: [EI.EN_FIRMA_CONTRATISTA],
     evento: EVENTOS.RECHAZAR,
     actividad: 'Revisar Contrato',
-    roles: [ROLES.PROVEEDOR],
+    roles: [ROLES.PROVEEDOR, ROLES.CONTRATISTA],
     destino: EI.RECHAZADO,
     estadoGeneral: EG.POR_SUSCRIBIR,
   },
@@ -254,7 +255,7 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
     origen: [EI.EN_FIRMA_CONTRATISTA],
     evento: EVENTOS.FIRMAR,
     actividad: 'Revisar Contrato · Firmar Contrato y adjuntar póliza',
-    roles: [ROLES.PROVEEDOR],
+    roles: [ROLES.PROVEEDOR, ROLES.CONTRATISTA],
     destino: EI.FIRMADO_CONTRATISTA,
     estadoGeneral: EG.SUSCRITO,
   },
@@ -262,7 +263,7 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
     origen: [EI.EN_FIRMA_CONTRATISTA],
     evento: EVENTOS.RECHAZAR,
     actividad: 'Revisar Contrato',
-    roles: [ROLES.PROVEEDOR],
+    roles: [ROLES.PROVEEDOR, ROLES.CONTRATISTA],
     destino: EI.RECHAZADO,
     estadoGeneral: EG.POR_SUSCRIBIR,
   },
@@ -338,4 +339,89 @@ export function resolverTransicion(
         (t.roles.length === 0 || (rol !== undefined && t.roles.includes(rol)))
     ) ?? null
   );
+}
+
+/** Id de un estado que Parámetros aún no ha creado (p. ej. EN_AJUSTE_CONTRATISTA en 0). */
+const SIN_ID = 0;
+
+/** Una fila que pasa por un estado sin id no se conecta al flujo hasta que exista el parámetro. */
+function filaActiva(t: TransicionEstado): boolean {
+  return t.destino !== SIN_ID && !t.origen.includes(SIN_ID);
+}
+
+function filasActivasDesde(unidadEjecutora: number, origen: number | null): TransicionEstado[] {
+  return (TRANSICIONES[unidadEjecutora] ?? []).filter(
+    (t) => filaActiva(t) && t.origen.includes(origen)
+  );
+}
+
+/**
+ * Rol con el que el usuario actúa sobre un contrato de la unidad ejecutora en el estado
+ * interno `origen`: el primero de sus roles que figura en una fila activa con ese origen.
+ * Devuelve `''` si ninguno figura.
+ */
+export function rolEnTurno(
+  unidadEjecutora: number,
+  origen: number | null,
+  rolesUsuario: string[]
+): string {
+  const filas = filasActivasDesde(unidadEjecutora, origen);
+  return rolesUsuario.find((rol) => filas.some((t) => t.roles.includes(rol))) ?? '';
+}
+
+/** Eventos que el usuario puede disparar sobre un contrato de la unidad en el estado `origen`. */
+export function eventosDisponibles(
+  unidadEjecutora: number,
+  origen: number | null,
+  rolesUsuario: string[]
+): Evento[] {
+  const eventos = filasActivasDesde(unidadEjecutora, origen)
+    .filter((t) => t.roles.some((rol) => rolesUsuario.includes(rol)))
+    .map((t) => t.evento);
+  return [...new Set(eventos)];
+}
+
+const EVENTOS_DE_APROBACION: Evento[] = [EVENTOS.APROBAR, EVENTOS.REVISAR, EVENTOS.FIRMAR];
+const EVENTOS_ENCADENADOS: Evento[] = [
+  EVENTOS.ENVIAR_A_ORDENADOR,
+  EVENTOS.ENVIAR_A_CONTRATISTA,
+  EVENTOS.AUTOMATICO,
+];
+
+/**
+ * Transiciones que registra la aprobación del actor en turno, en orden: la de aprobar,
+ * revisar o firmar y, si desde su destino sigue un envío o un paso automático del mismo
+ * actor (o sin actor), también esa (un clic, dos estados). Si en ese estado el actor solo
+ * puede enviar (retorno desde EN_AJUSTE_CONTRATISTA, C14/E16), ese envío es el paso.
+ * Devuelve `[]` si no está permitida.
+ */
+export function pasosDeAprobacion(
+  unidadEjecutora: number,
+  origen: number | null,
+  rol: string
+): TransicionEstado[] {
+  const filas = filasActivasDesde(unidadEjecutora, origen).filter((t) => t.roles.includes(rol));
+  const primera =
+    filas.find((t) => EVENTOS_DE_APROBACION.includes(t.evento)) ??
+    filas.find((t) => EVENTOS_ENCADENADOS.includes(t.evento));
+  if (!primera) return [];
+  const siguiente = filasActivasDesde(unidadEjecutora, primera.destino).find(
+    (t) =>
+      EVENTOS_ENCADENADOS.includes(t.evento) && (t.roles.length === 0 || t.roles.includes(rol))
+  );
+  return siguiente ? [primera, siguiente] : [primera];
+}
+
+/**
+ * Transición de un evento sin encadenar (enviar, rechazar, declinar, registrar) para el actor
+ * en turno. Igual que `resolverTransicion`, pero ignora las filas que pasan por un estado sin id.
+ */
+export function transicionActiva(
+  unidadEjecutora: number,
+  origen: number | null,
+  evento: Evento,
+  rol?: string
+): TransicionEstado | null {
+  const t = resolverTransicion(unidadEjecutora, origen, evento, rol);
+  return t && filaActiva(t) ? t : null;
 }
