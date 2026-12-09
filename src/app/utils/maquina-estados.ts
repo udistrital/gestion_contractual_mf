@@ -19,7 +19,6 @@ export const ROLES = {
   JEFE_IDEXUD: 'JEFE_CONTRATACION_IDEXUD',
   ORDENADOR: 'ORDENADOR_DEL_GASTO',
   PROVEEDOR: 'PROVEEDOR',
-  CONTRATISTA: 'CONTRATISTA',
 } as const;
 
 export const EVENTOS = {
@@ -135,7 +134,7 @@ const TRANSICIONES_RECTORIA: TransicionEstado[] = [
     origen: [EI.EN_FIRMA_CONTRATISTA],
     evento: EVENTOS.FIRMAR,
     actividad: 'Revisar Contrato · Firmar Contrato y adjuntar póliza',
-    roles: [ROLES.PROVEEDOR, ROLES.CONTRATISTA],
+    roles: [ROLES.PROVEEDOR],
     destino: EI.FIRMADO_CONTRATISTA,
     estadoGeneral: EG.SUSCRITO,
   },
@@ -143,7 +142,7 @@ const TRANSICIONES_RECTORIA: TransicionEstado[] = [
     origen: [EI.EN_FIRMA_CONTRATISTA],
     evento: EVENTOS.RECHAZAR,
     actividad: 'Revisar Contrato',
-    roles: [ROLES.PROVEEDOR, ROLES.CONTRATISTA],
+    roles: [ROLES.PROVEEDOR],
     destino: EI.RECHAZADO,
     estadoGeneral: EG.POR_SUSCRIBIR,
   },
@@ -255,7 +254,7 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
     origen: [EI.EN_FIRMA_CONTRATISTA],
     evento: EVENTOS.FIRMAR,
     actividad: 'Revisar Contrato · Firmar Contrato y adjuntar póliza',
-    roles: [ROLES.PROVEEDOR, ROLES.CONTRATISTA],
+    roles: [ROLES.PROVEEDOR],
     destino: EI.FIRMADO_CONTRATISTA,
     estadoGeneral: EG.SUSCRITO,
   },
@@ -263,7 +262,7 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
     origen: [EI.EN_FIRMA_CONTRATISTA],
     evento: EVENTOS.RECHAZAR,
     actividad: 'Revisar Contrato',
-    roles: [ROLES.PROVEEDOR, ROLES.CONTRATISTA],
+    roles: [ROLES.PROVEEDOR],
     destino: EI.RECHAZADO,
     estadoGeneral: EG.POR_SUSCRIBIR,
   },
