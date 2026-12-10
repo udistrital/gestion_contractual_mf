@@ -149,27 +149,37 @@ describe('ConsultaContratoComponent', () => {
     expect(compAbogado.rolActivo).toBe('ABOGADO');
   });
 
-  it.each([
-    [['JEFE_CONTRATACION_RECTOR'], 'JEFE', [environment.UNIDADES_EJECUTORAS.RECTORIA]],
-    [['JEFE_CONTRATACION_IDEXUD'], 'JEFE', [environment.UNIDADES_EJECUTORAS.IDEXUD]],
-    [['ABOGADO_CONTRATACION_RECTOR'], 'ABOGADO', [environment.UNIDADES_EJECUTORAS.RECTORIA]],
-    [['ABOGADO_CONTRATACION_IDEXUD'], 'ABOGADO', [environment.UNIDADES_EJECUTORAS.IDEXUD]],
-  ])('roles %p: muestra el resumen de estados con la vista %s y solo su unidad ejecutora', async (roles, vista, unidades) => {
-    mockRolService.getRol.mockReturnValue(roles);
-    await component.ngOnInit();
-    expect(component.rolPanel).toBe(vista);
-    expect(component.unidadesPanel).toEqual(unidades);
+  it('debe inicializar rol ORDENADOR si el usuario tiene rol de ordenador', () => {
+    component.roles = ['ORDENADOR_DEL_GASTO'];
+    component.determinarRolInicial();
+    expect(component.rolActivo).toBe('ORDENADOR');
   });
 
-  it.each([[['CONTRATISTA']], [['ADMIN_ARGO']], [['ORDENADOR_DEL_GASTO']], [[]]])(
-    'roles %p sin tablero: no muestra el resumen ni el gráfico de estados',
-    async (roles) => {
-      mockRolService.getRol.mockReturnValue(roles);
-      await component.ngOnInit();
-      expect(component.rolPanel).toBeNull();
-      expect(component.unidadesPanel).toEqual([]);
-    }
-  );
+  it('debe inicializar rol PROVEEDOR si el usuario tiene rol de proveedor o contratista', () => {
+    component.roles = ['PROVEEDOR'];
+    component.determinarRolInicial();
+    expect(component.rolActivo).toBe('PROVEEDOR');
+
+    component.roles = ['CONTRATISTA'];
+    component.determinarRolInicial();
+    expect(component.rolActivo).toBe('PROVEEDOR');
+  });
+
+  it('debe pasar al resumen de estados solo la unidad ejecutora del rol del tablero', () => {
+    expect(component.unidadesPanel).toEqual([6818]);
+  });
+
+  it.each([
+    [['JEFE_CONTRATACION_IDEXUD'], [6819]],
+    [['ABOGADO_CONTRATACION_RECTOR'], [6818]],
+    [['ADMIN_ARGO'], []],
+    [['CONTRATISTA'], []],
+  ])('roles %p: el resumen de estados consulta las unidades %p', async (roles, unidades) => {
+    mockRolService.getRol.mockReturnValue(roles);
+    const comp = TestBed.createComponent(ConsultaContratoComponent).componentInstance;
+    await comp.ngOnInit();
+    expect(comp.unidadesPanel).toEqual(unidades);
+  });
 
   it('debe permitir cambiar de rol en modo pruebas', () => {
     component.cambiarRolPruebas('ABOGADO');
@@ -397,6 +407,13 @@ describe('ConsultaContratoComponent', () => {
 
     it('no debe incluir la columna "select" en columnasVisibles cuando el rol activo es ABOGADO', () => {
       component.rolActivo = 'ABOGADO';
+      expect(component.columnasVisibles).not.toContain('select');
+    });
+
+    it('no debe incluir la columna "select" en columnasVisibles cuando el rol activo es ORDENADOR o PROVEEDOR', () => {
+      component.rolActivo = 'ORDENADOR';
+      expect(component.columnasVisibles).not.toContain('select');
+      component.rolActivo = 'PROVEEDOR';
       expect(component.columnasVisibles).not.toContain('select');
     });
 
@@ -799,6 +816,63 @@ describe('ConsultaContratoComponent', () => {
       expect(mockRouter.navigate).toHaveBeenLastCalledWith(['/contratos/documentos', 55]);
       component.realizarAccion({ id: 55 } as any, 'Editar Contrato');
       expect(mockRouter.navigate).toHaveBeenLastCalledWith(['/contratos/editar', 55]);
+    });
+
+    it('el Ordenador del Gasto ve "Revisar Contrato" en estados de revisión o firma', () => {
+      component.rolActivo = 'ORDENADOR';
+      component.roles = ['ORDENADOR_DEL_GASTO'];
+      const accionesRevision = component.getAccionesPorRolYEstado(
+        contratoEn(environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR)
+      );
+      expect(accionesRevision).toContain('Revisar Contrato');
+
+      const accionesFirma = component.getAccionesPorRolYEstado(
+        contratoEn(environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR)
+      );
+      expect(accionesFirma).toContain('Revisar Contrato');
+    });
+
+    it('el Proveedor o Contratista ve "Revisar Contrato" en EN_FIRMA_CONTRATISTA', () => {
+      component.rolActivo = 'PROVEEDOR';
+      component.roles = ['PROVEEDOR'];
+      const acciones = component.getAccionesPorRolYEstado(
+        contratoEn(environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA)
+      );
+      expect(acciones).toContain('Revisar Contrato');
+    });
+
+    it('habilita esRolGestion solo para JEFE y ABOGADO, y lo deshabilita para ORDENADOR y PROVEEDOR', () => {
+      for (const rol of ['ORDENADOR', 'PROVEEDOR'] as const) {
+        component.rolActivo = rol;
+        expect(component.esRolGestion).toBe(false);
+      }
+
+      for (const rol of ['JEFE', 'ABOGADO'] as const) {
+        component.rolActivo = rol;
+        expect(component.esRolGestion).toBe(true);
+      }
+    });
+
+    it('bloquea abrirModalCrearContrato y abrirModalValidarContratista para ORDENADOR y PROVEEDOR', () => {
+      mockMatDialog.open.mockClear();
+      component.rolActivo = 'ORDENADOR';
+      component.abrirModalCrearContrato();
+      component.abrirModalValidarContratista();
+
+      component.rolActivo = 'PROVEEDOR';
+      component.abrirModalCrearContrato();
+      component.abrirModalValidarContratista();
+
+      expect(mockMatDialog.open).not.toHaveBeenCalled();
+    });
+
+    it('filtra automáticamente por el documento del usuario cuando rolActivo es PROVEEDOR', () => {
+      component.rolActivo = 'PROVEEDOR';
+      component.documentoUsuario = '10203040';
+      component.form.patchValue({ contratista: '99999999' });
+
+      const params = component['prepararParametros']();
+      expect(params.contratista?.numero_documento).toBe('10203040');
     });
   });
 });

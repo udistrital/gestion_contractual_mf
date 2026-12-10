@@ -33,8 +33,7 @@ import { Observable, catchError, forkJoin, map, switchMap, throwError } from 'rx
 import { MinutaDocumentoService } from 'src/app/services/minuta-documento.service';
 import { mensajeDeErrorMinuta } from 'src/app/services/minuta-mid.service';
 import { MENSAJES_MINUTA } from 'src/app/core/constants/mensajes-minuta';
-import { RolTablero } from 'src/app/types/tablero.models';
-import { rolTablero, unidadesTablero } from 'src/app/utils/tablero.utils';
+import { unidadesTablero } from 'src/app/utils/tablero.utils';
 import {
   MomentDateAdapter,
   MAT_MOMENT_DATE_ADAPTER_OPTIONS,
@@ -89,14 +88,18 @@ export class ConsultaContratoComponent implements OnInit {
   paginaActual = 0;
   roles: string[] = [];
   usuarioId: number = 1;
+  documentoUsuario: string = '';
 
   // Control de Rol y Modo Pruebas
-  rolActivo: 'JEFE' | 'ABOGADO' = 'JEFE';
+  rolActivo: 'JEFE' | 'ABOGADO' | 'ORDENADOR' | 'PROVEEDOR' = 'JEFE';
   isProduction: boolean = environment.production;
 
-  // Resumen de estados (tablero): solo para los roles del tablero, con las unidades ejecutoras de sus roles
-  rolPanel: RolTablero | null = null;
+  // Unidades ejecutoras de los roles del tablero: el resumen de estados solo consulta las suyas
   unidadesPanel: number[] = [];
+
+  get esRolGestion(): boolean {
+    return this.rolActivo === 'JEFE' || this.rolActivo === 'ABOGADO';
+  }
 
   // Selector de Vigencia (Por defecto el año de la vigencia presente)
   vigenciaSeleccionada: string = new Date().getFullYear().toString();
@@ -217,14 +220,18 @@ export class ConsultaContratoComponent implements OnInit {
       // Ignorar fallback en pruebas
     }
     try {
-      this.userService.getPersonaId().then((id) => {
-        if (id) this.usuarioId = id;
-      });
+      const id = await this.userService.getPersonaId();
+      if (id) this.usuarioId = id;
+    } catch {
+      // Ignorar fallback en pruebas
+    }
+    try {
+      const doc = await this.userService.getUserDocument();
+      if (doc) this.documentoUsuario = String(doc).trim();
     } catch {
       // Ignorar fallback en pruebas
     }
     this.roles = this.rolService.getRol();
-    this.rolPanel = rolTablero(this.roles || []);
     this.unidadesPanel = unidadesTablero(this.roles || []);
     this.determinarRolInicial();
     await this.loadInitialData();
@@ -256,12 +263,18 @@ export class ConsultaContratoComponent implements OnInit {
 
   determinarRolInicial(): void {
     if (Array.isArray(this.roles) && this.roles.length > 0) {
-      const esJefe = this.roles.some((r) =>
-        r.includes('JEFE') || r === 'ADMIN_ARGO' || r.includes('ORDENADOR')
-      );
-      const esAbogado = this.roles.some((r) => r.includes('ABOGADO'));
-      if (esAbogado && !esJefe) {
+      const tieneRol = (cadena: string) => this.roles.some((r) => r.includes(cadena));
+      const esJefe = tieneRol('JEFE') || this.roles.includes('ADMIN_ARGO');
+      const esAbogado = tieneRol('ABOGADO');
+      const esOrdenador = tieneRol('ORDENADOR');
+      const esProveedor = tieneRol('PROVEEDOR') || tieneRol('CONTRATISTA');
+
+      if (esAbogado && !esJefe && !esOrdenador && !esProveedor) {
         this.rolActivo = 'ABOGADO';
+      } else if (esOrdenador && !esJefe) {
+        this.rolActivo = 'ORDENADOR';
+      } else if (esProveedor && !esJefe) {
+        this.rolActivo = 'PROVEEDOR';
       } else {
         this.rolActivo = 'JEFE';
       }
@@ -270,7 +283,7 @@ export class ConsultaContratoComponent implements OnInit {
     }
   }
 
-  cambiarRolPruebas(nuevoRol: 'JEFE' | 'ABOGADO'): void {
+  cambiarRolPruebas(nuevoRol: 'JEFE' | 'ABOGADO' | 'ORDENADOR' | 'PROVEEDOR'): void {
     this.rolActivo = nuevoRol;
     this.seleccionContratos.clear();
     this.actualizarMetricasYAlertas();
@@ -290,6 +303,7 @@ export class ConsultaContratoComponent implements OnInit {
 
   // Modales interactivas
   abrirModalCrearContrato(): void {
+    if (!this.esRolGestion) return;
     const dialogRef = this.dialog.open(ModalSeleccionarUeComponent, {
       width: '560px',
       maxWidth: '92vw',
@@ -325,6 +339,7 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   abrirModalValidarContratista(): void {
+    if (!this.esRolGestion) return;
     const dialogRef = this.dialog.open(ModalValidarContratistaComponent, {
       width: '740px',
       maxWidth: '92vw',
@@ -643,9 +658,13 @@ export class ConsultaContratoComponent implements OnInit {
     if (this.rolActivo === 'ABOGADO') {
       const rolesAbogado = (this.roles || []).filter((r) => r.includes('ABOGADO'));
       rolesAEvaluar = rolesAbogado.length > 0 ? rolesAbogado : ['ABOGADO_CONTRATACION_RECTOR'];
+    } else if (this.rolActivo === 'ORDENADOR') {
+      rolesAEvaluar = ['ORDENADOR_DEL_GASTO'];
+    } else if (this.rolActivo === 'PROVEEDOR') {
+      rolesAEvaluar = ['PROVEEDOR', 'CONTRATISTA'];
     } else {
       const rolesJefe = (this.roles || []).filter(
-        (r) => r.includes('JEFE') || r === 'ADMIN_ARGO' || r.includes('ORDENADOR')
+        (r) => r.includes('JEFE') || r === 'ADMIN_ARGO'
       );
       rolesAEvaluar = rolesJefe.length > 0 ? rolesJefe : ['JEFE_CONTRATACION_RECTOR'];
     }
@@ -1142,6 +1161,10 @@ export class ConsultaContratoComponent implements OnInit {
     if (formValues.contratista && formValues.contratista.toString().trim() !== '') {
       params.contratista = params.contratista || {};
       params.contratista.numero_documento = formValues.contratista;
+    }
+    if (this.rolActivo === 'PROVEEDOR' && this.documentoUsuario) {
+      params.contratista = params.contratista || {};
+      params.contratista.numero_documento = this.documentoUsuario;
     }
     if (formValues.numeroElaboracion && formValues.numeroElaboracion.toString().trim() !== '') {
       params.numeroElaboracion = formValues.numeroElaboracion;
