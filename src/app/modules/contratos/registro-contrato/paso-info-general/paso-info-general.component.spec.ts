@@ -181,6 +181,60 @@ describe('PasoInfoGeneralComponent: guardado', () => {
     expect(crud['post']).toHaveBeenCalledWith(expect.objectContaining({ vigencia_id: 9001 }));
   });
 
+  describe('selectores deshabilitados por tener una sola opción', () => {
+    // app-searchable-select deshabilita el control cuando la lista trae una sola opción
+    // (la unidad ejecutora de un abogado con una sola unidad permitida).
+    const UNIDAD = 6818;
+
+    function unaSolaOpcion(control: string, valor: number) {
+      const ctrl = component.formInfoGeneral.get(control)!;
+      ctrl.setValue(valor);
+      ctrl.disable({ emitEvent: false });
+    }
+
+    it('el consecutivo y el POST envían la unidad ejecutora', async () => {
+      await montar();
+      unaSolaOpcion('unidadEjecutoraId', UNIDAD);
+      await guardar();
+      expect(mid['postConsecutivo']).toHaveBeenCalledWith({ unidad_ejecutora_id: UNIDAD, vigencia_id: 9001 });
+      expect(crud['post']).toHaveBeenCalledWith(
+        expect.objectContaining({ unidad_ejecutora_id: UNIDAD, consecutivo_elaboracion: '27' })
+      );
+    });
+
+    it('el POST envía los demás selectores de una sola opción', async () => {
+      await montar();
+      unaSolaOpcion('unidadEjecutoraId', UNIDAD);
+      unaSolaOpcion('tipologiaEspecificaId', 31);
+      unaSolaOpcion('procedimientoId', 6);
+      await guardar();
+      expect(crud['post']).toHaveBeenCalledWith(
+        expect.objectContaining({ tipologia_especifica_id: 31, procedimiento_id: 6 })
+      );
+    });
+
+    it('al editar, el PUT envía la unidad y los selectores deshabilitados', async () => {
+      await montar(existente);
+      unaSolaOpcion('unidadEjecutoraId', UNIDAD);
+      unaSolaOpcion('modalidadSeleccionId', 5);
+      await guardar();
+      expect(crud['put']).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({ unidad_ejecutora_id: UNIDAD, modalidad_seleccion_id: 5 })
+      );
+    });
+
+    it('un campo que no aplica (deshabilitado a propósito) se sigue enviando como null', async () => {
+      await montar();
+      unaSolaOpcion('unidadEjecutoraId', UNIDAD);
+      const perfil = component.formInfoGeneral.get('perfilContratistaId')!;
+      perfil.setValue(7);
+      perfil.disable({ emitEvent: false });
+      await guardar();
+      expect(crud['post']).toHaveBeenCalledWith(expect.objectContaining({ perfil_contratista_id: null }));
+    });
+  });
+
   it.each([
     ['no trae la vigencia', () => of(null)],
     ['falla', () => throwError(() => new Error('falló'))],

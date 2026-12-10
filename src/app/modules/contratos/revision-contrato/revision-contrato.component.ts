@@ -17,6 +17,7 @@ import {
   textosMensaje,
   flujoEstados,
   rolPorEstado,
+  resolverTransicionPendiente,
 } from 'src/app/utils/rolesEstados';
 import { SubirArchivoComponent } from './cargar-archivo/cargar-archivo.component';
 import { forkJoin } from 'rxjs';
@@ -54,6 +55,7 @@ export class RevisionContratoComponent {
   roles: string[] = [];
   estadoInternoActual: number = 0;
   estadoInternoAnterior: number = 0;
+  estadoPrevioTransicion: number = 0;
   mostrarBotones: boolean = false;
   guardando: boolean = false;
   cambioPendiente: { cambio: CambioEstadoContrato; numeroAntes: string } | null = null;
@@ -73,7 +75,16 @@ export class RevisionContratoComponent {
   ) {}
 
   ngOnInit(): void {
-    this.roles = this.rolService.getRol();
+    this.roles = this.rolService.getRol() || [];
+    if (this.roles.length === 0 && typeof this.rolService.cargarRol === 'function') {
+      this.rolService
+        .cargarRol()
+        .then(() => {
+          this.roles = this.rolService.getRol() || [];
+          this.getTextosMensajes();
+        })
+        .catch(() => undefined);
+    }
     this.getIdContratoUrl();
     this.getIdUsuario();
     this.getDocumentosPrecontractuales();
@@ -103,14 +114,21 @@ export class RevisionContratoComponent {
   }
 
   getRolPorEstado(): string {
-    const rolesEsperados = rolPorEstado[this.estadoInternoActual] || [];
-    const rolEncontrado = rolesEsperados.find((rol: any) =>
+    const pendiente = resolverTransicionPendiente(
+      this.unidad_ejecutora_id,
+      this.estadoInternoActual
+    );
+    const estadoEvaluado = pendiente ? pendiente.estadoOrigen : this.estadoInternoActual;
+    const rolesEsperados = rolPorEstado[estadoEvaluado] || [];
+    const rolEncontrado = rolesEsperados.find((rol: string) =>
       this.roles.includes(rol)
     );
     return rolEncontrado || '';
   }
 
   cargarDatosIniciales() {
+    this.cambioPendiente = null;
+    this.mostrarBotones = false;
     if (!this.contrato_general_id) {
       this.estadoMinuta = { tipo: 'sin-documento' };
       return;
@@ -126,6 +144,8 @@ export class RevisionContratoComponent {
       }),
     }).subscribe({
       next: ({ contrato, estadosContrato }: any) => {
+        this.cambioPendiente = null;
+        this.mostrarBotones = false;
         const contratoData = contrato?.Data;
         if (contratoData) {
           this.unidad_ejecutora_id = contratoData.unidad_ejecutora_id || 0;
@@ -139,6 +159,8 @@ export class RevisionContratoComponent {
             estados[0].estado_interno_parametro_id || 0;
           this.estadoInternoAnterior =
             estados[1]?.estado_interno_parametro_id || 0;
+          this.estadoPrevioTransicion =
+            estados[2]?.estado_interno_parametro_id || 0;
         }
 
         this.getTextosMensajes();
@@ -153,13 +175,30 @@ export class RevisionContratoComponent {
   }
 
   private getTextosMensajes() {
+    const pendiente = resolverTransicionPendiente(
+      this.unidad_ejecutora_id,
+      this.estadoInternoActual
+    );
+    const estadoEvaluado = pendiente ? pendiente.estadoOrigen : this.estadoInternoActual;
     const rol = this.getRolPorEstado();
     this.textos =
-      textosMensaje[this.unidad_ejecutora_id]?.[rol]?.[
-        this.estadoInternoActual
-      ];
+      textosMensaje[this.unidad_ejecutora_id]?.[rol]?.[estadoEvaluado];
     if (this.textos) {
       this.mostrarBotones = true;
+      if (pendiente && rol) {
+        this.cambioPendiente = {
+          cambio: {
+            usuario_id: this.usuario_id,
+            usuario_rol: rol,
+            estado_parametro_id: environment.ESTADOS_GENERALES.SUSCRITO,
+            estado_interno_parametro_id: pendiente.estadoDestino,
+          },
+          numeroAntes: this.numero_contrato,
+        };
+      }
+    } else {
+      this.mostrarBotones = false;
+      this.cambioPendiente = null;
     }
   }
 
@@ -304,11 +343,16 @@ export class RevisionContratoComponent {
   }
 
   mostrarBotonRechazo(): boolean {
+    const pendiente = resolverTransicionPendiente(
+      this.unidad_ejecutora_id,
+      this.estadoInternoActual
+    );
+    const actual = pendiente ? pendiente.estadoOrigen : this.estadoInternoActual;
+    const anterior = pendiente ? this.estadoPrevioTransicion : this.estadoInternoAnterior;
+
     return !(
-      this.estadoInternoAnterior ==
-        environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA &&
-      this.estadoInternoActual ==
-        environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR
+      anterior == environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA &&
+      actual == environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR
     );
   }
 
@@ -376,6 +420,7 @@ export class RevisionContratoComponent {
     dialogRef.afterClosed().subscribe((result) => {
       if (result) {
         if (result?.rechazado) {
+          this.cambioPendiente = null;
           this.guardando = false;
           this.mostrarBotones = false;
           this.alertService.showSuccessAlert(
@@ -401,7 +446,10 @@ export class RevisionContratoComponent {
 
     if (this.cambioPendiente) {
       const { cambio, numeroAntes } = this.cambioPendiente;
-      this.crearEstadoContrato(cambio, numeroAntes);
+      this.crearEstadoContrato(
+        { ...cambio, usuario_id: cambio.usuario_id || this.usuario_id },
+        numeroAntes
+      );
       return;
     }
 

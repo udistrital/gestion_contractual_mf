@@ -19,6 +19,7 @@ export class RolService {
       'ABOGADO_UND_02',
       'ORDENADOR_DEL_GASTO',
       'PROVEEDOR',
+      'CONTRATISTA',
       'ADMIN_ARGO',
     ];
     const rolesObtenidos: any = await this.autenticationService.getRole();

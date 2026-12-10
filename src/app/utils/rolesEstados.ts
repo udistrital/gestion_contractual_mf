@@ -138,3 +138,35 @@ export const flujoEstados: any = {
     ],
   },
 };
+
+export interface TransicionAutomaticaPendiente {
+  estadoOrigen: number;
+  estadoAutomatico: number;
+  estadoDestino: number;
+}
+
+/**
+ * Si el contrato quedó en un estado automático intermedio (por ejemplo, tras
+ * recargar la página cuando el primer POST registró el estado automático y el
+ * segundo POST falló), devuelve el estado origen que inició el paso y el
+ * segundo estado pendiente por registrar.
+ */
+export function resolverTransicionPendiente(
+  unidadEjecutoraId: number,
+  estadoInternoActual: number
+): TransicionAutomaticaPendiente | null {
+  const flujosUnidad = flujoEstados[unidadEjecutoraId];
+  if (!flujosUnidad || !estadoInternoActual) return null;
+
+  for (const [origenKey, par] of Object.entries(flujosUnidad)) {
+    const [estadoAutomatico, estadoDestino] = par as [number, number];
+    if (estadoAutomatico === Number(estadoInternoActual)) {
+      return {
+        estadoOrigen: Number(origenKey),
+        estadoAutomatico,
+        estadoDestino,
+      };
+    }
+  }
+  return null;
+}
