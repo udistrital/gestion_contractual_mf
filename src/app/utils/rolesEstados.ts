@@ -112,3 +112,40 @@ export const textosMensaje: any = {
     },
   },
 };
+
+// Orden de las etapas internas por unidad para el tablero (#427). El flujo de aprobación
+// (quién actúa y a qué estado pasa) sale de la máquina de estados (maquina-estados.ts).
+export const flujoEstados: any = {
+  [environment.UNIDADES_EJECUTORAS.RECTORIA]: {
+    [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
+      environment.ESTADOS_INTERNOS.APROBADO_JEFE, //Estado automático
+      environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR,
+    ],
+    [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: [
+      environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR, //Estado automático
+      environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA,
+    ],
+    [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: [
+      environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA, //Estado automático
+      environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS,
+    ],
+  },
+  [environment.UNIDADES_EJECUTORAS.IDEXUD]: {
+    [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
+      environment.ESTADOS_INTERNOS.APROBADO_JEFE, //Estado automático
+      environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR,
+    ],
+    [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: [
+      environment.ESTADOS_INTERNOS.REVISADO_ORDENADOR, //Estado automático
+      environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA,
+    ],
+    [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: [
+      environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA, //Estado automático
+      environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR,
+    ],
+    [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: [
+      environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR, //Estado automático
+      environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS,
+    ],
+  },
+};

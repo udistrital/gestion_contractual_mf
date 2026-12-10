@@ -1,6 +1,8 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { AlertaContrato, TipoAlerta } from '../../../types/tablero.models';
-import { TIPOS } from '../alertas-gestion/alertas-gestion.component';
+import { TIPOS, abrirModalEtapas } from '../alertas-gestion/alertas-gestion.component';
+import { etapasDelEstado } from '../../../utils/tablero.utils';
 
 // Semáforo de la página de inicio: prioridades, tipos de alerta y lista con scroll
 @Component({
@@ -33,5 +35,16 @@ export class SemaforoGestionComponent {
 
   formato(n: number): string {
     return n.toLocaleString('es-CO');
+  }
+
+  private readonly dialog = inject(MatDialog);
+
+  // Solo los estados con etapas internas (Por suscribir y Suscrito) abren el detalle
+  tieneEtapas(a: AlertaContrato): boolean {
+    return etapasDelEstado(a.contrato.unidadId, a.contrato.estado).length > 0;
+  }
+
+  abrirEtapas(a: AlertaContrato): void {
+    if (this.tieneEtapas(a)) abrirModalEtapas(this.dialog, a);
   }
 }

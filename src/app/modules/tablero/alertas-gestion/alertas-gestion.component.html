@@ -34,7 +34,15 @@
     } @else {
       <ul class="lista" [class.completa]="todasVisibles()">
         @for (a of visibles(); track a.contrato.id) {
-          <li class="item">
+          <li
+            class="item"
+            [class.con-etapas]="tieneEtapas(a)"
+            [attr.role]="tieneEtapas(a) ? 'button' : null"
+            [attr.tabindex]="tieneEtapas(a) ? 0 : null"
+            [attr.title]="tieneEtapas(a) ? 'Ver las etapas internas del contrato' : null"
+            (click)="abrirEtapas(a)"
+            (keydown.enter)="abrirEtapas(a)"
+          >
             <span class="item-icono" [class.alta]="a.prioridad === 'alta'">
               <mat-icon>{{ iconos[a.tipo] }}</mat-icon>
             </span>

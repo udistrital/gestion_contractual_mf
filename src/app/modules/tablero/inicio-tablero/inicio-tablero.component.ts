@@ -9,7 +9,7 @@ import { UserService } from 'src/app/services/user.service';
 import { environment } from 'src/environments/environment';
 import { TableroDatosService } from '../../../services/tablero-datos.service';
 import { ContratoTablero, RolTablero } from '../../../types/tablero.models';
-import { agruparPor, calcularAlertas, contarPorEstado, rolTablero } from '../../../utils/tablero.utils';
+import { agruparPor, calcularAlertas, contarPorEstado, rolTablero, unidadesTablero } from '../../../utils/tablero.utils';
 
 // Página de inicio de ARGO: estadísticas de contratación según el rol del usuario
 @Component({
@@ -30,6 +30,8 @@ export class InicioTableroComponent implements OnInit {
 
   // undefined mientras se cargan los roles; null si el rol no tiene tablero
   readonly rol = signal<RolTablero | null | undefined>(undefined);
+  // Unidades ejecutoras de los roles del usuario: cada una ve solo sus contratos
+  readonly unidades = signal<number[]>([]);
   readonly vigencia = signal(this.anioActual);
   readonly vigencias = signal<string[]>(this.vigenciasPorDefecto());
   readonly dependenciaSeleccionada = signal<string | null>(null);
@@ -48,7 +50,7 @@ export class InicioTableroComponent implements OnInit {
         this.dependenciaSeleccionada.set(null);
       }),
       switchMap((vigencia) =>
-        this.datos.cargarContratos(vigencia).pipe(
+        this.datos.cargarContratos(vigencia, this.unidades()).pipe(
           catchError(() => {
             this.error.set(true);
             return of([] as ContratoTablero[]);
@@ -127,7 +129,10 @@ export class InicioTableroComponent implements OnInit {
         }),
         catchError(() => of([] as string[]))
       )
-      .subscribe((roles) => this.rol.set(rolTablero(roles)));
+      .subscribe((roles) => {
+        this.unidades.set(unidadesTablero(roles));
+        this.rol.set(rolTablero(roles));
+      });
 
     this.parametrosService
       .get(

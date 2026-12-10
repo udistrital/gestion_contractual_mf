@@ -17,6 +17,8 @@ import { calcularAlertas, contarPorEstado } from '../../../utils/tablero.utils';
 export class PanelConsultaComponent {
   readonly vigencia = input<string>('');
   readonly rol = input.required<RolTablero>();
+  // Unidades ejecutoras de los roles del usuario: cada una ve solo sus contratos
+  readonly unidades = input.required<number[]>();
   readonly estadoActivo = input<string | null>(null);
   readonly seleccionarEstado = output<string>();
 
@@ -34,7 +36,7 @@ export class PanelConsultaComponent {
         this.error.set(false);
       }),
       switchMap((vigencia) =>
-        this.datos.cargarContratos(vigencia).pipe(
+        this.datos.cargarContratos(vigencia, this.unidades()).pipe(
           catchError(() => {
             this.error.set(true);
             return of([] as ContratoTablero[]);

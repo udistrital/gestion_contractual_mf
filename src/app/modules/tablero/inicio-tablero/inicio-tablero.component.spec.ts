@@ -125,7 +125,7 @@ describe('InicioTableroComponent', () => {
     await crear(['JEFE_CONTRATACION_RECTOR']);
     expect(component.rol()).toBe('JEFE');
     expect(component.vigencia()).toBe(anio);
-    expect(datos.cargarContratos).toHaveBeenCalledWith(anio);
+    expect(datos.cargarContratos).toHaveBeenCalledWith(anio, [6818]);
     expect(component.conteo().total).toBe(4);
     expect(component.gruposDependencias().map((g) => g.nombre)).toEqual([
       'Ingeniería',
@@ -142,7 +142,7 @@ describe('InicioTableroComponent', () => {
     expect(component.detalleTotal()).toBe(`Vigencia ${anio} · asignados a mí`);
   });
 
-  it.each([['PROVEEDOR'], ['ADMIN_ARGO'], ['ORDENADOR_DEL_GASTO']])(
+  it.each([['PROVEEDOR'], ['ADMIN_ARGO'], ['ORDENADOR_DEL_GASTO'], ['CONTRATISTA']])(
     'sin rol de jefe de contratación ni de abogado (%s) no consulta ni muestra nada',
     async (rol) => {
       await crear([rol]);
@@ -152,6 +152,12 @@ describe('InicioTableroComponent', () => {
       expect(fixture.nativeElement.textContent.trim()).toBe('');
     }
   );
+
+  it('jefe de IDEXUD: consulta solo los contratos de su unidad ejecutora', async () => {
+    await crear(['JEFE_CONTRATACION_IDEXUD']);
+    expect(component.unidades()).toEqual([6819]);
+    expect(datos.cargarContratos).toHaveBeenCalledWith(anio, [6819]);
+  });
 
   it('con rol de tablero muestra el contenedor del tablero', async () => {
     await crear(['ABOGADO_CONTRATACION_IDEXUD']);
@@ -185,7 +191,7 @@ describe('InicioTableroComponent', () => {
     component.cambiarVigencia('2025');
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(datos.cargarContratos).toHaveBeenLastCalledWith('2025');
+    expect(datos.cargarContratos).toHaveBeenLastCalledWith('2025', [6818]);
     expect(component.dependenciaSeleccionada()).toBeNull();
   });
 

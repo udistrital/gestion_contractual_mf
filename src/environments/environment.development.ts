@@ -1,5 +1,6 @@
 export const environment = {
   production: false,
+  MOSTRAR_SELECTOR_ROL: false,
   PARAMETROS_SERVICE:
     'https://autenticacion.portaloas.udistrital.edu.co/apioas/parametros/v1/',
   UBICACION_SERVICE:

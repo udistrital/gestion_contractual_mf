@@ -228,6 +228,60 @@ describe('PasoInfoGeneralComponent: guardado', () => {
     expect(crud['post']).toHaveBeenCalledWith(expect.objectContaining({ vigencia_id: 9001 }));
   });
 
+  describe('selectores deshabilitados por tener una sola opción', () => {
+    // app-searchable-select deshabilita el control cuando la lista trae una sola opción
+    // (la unidad ejecutora de un abogado con una sola unidad permitida).
+    const UNIDAD = 6818;
+
+    function unaSolaOpcion(control: string, valor: number) {
+      const ctrl = component.formInfoGeneral.get(control)!;
+      ctrl.setValue(valor);
+      ctrl.disable({ emitEvent: false });
+    }
+
+    it('el consecutivo y el POST envían la unidad ejecutora', async () => {
+      await montar();
+      unaSolaOpcion('unidadEjecutoraId', UNIDAD);
+      await guardar();
+      expect(mid['postConsecutivo']).toHaveBeenCalledWith({ unidad_ejecutora_id: UNIDAD, vigencia_id: 9001 });
+      expect(crud['post']).toHaveBeenCalledWith(
+        expect.objectContaining({ unidad_ejecutora_id: UNIDAD, consecutivo_elaboracion: '27' })
+      );
+    });
+
+    it('el POST envía los demás selectores de una sola opción', async () => {
+      await montar();
+      unaSolaOpcion('unidadEjecutoraId', UNIDAD);
+      unaSolaOpcion('tipologiaEspecificaId', 31);
+      unaSolaOpcion('procedimientoId', 6);
+      await guardar();
+      expect(crud['post']).toHaveBeenCalledWith(
+        expect.objectContaining({ tipologia_especifica_id: 31, procedimiento_id: 6 })
+      );
+    });
+
+    it('al editar, el PUT envía la unidad y los selectores deshabilitados', async () => {
+      await montar(existente);
+      unaSolaOpcion('unidadEjecutoraId', UNIDAD);
+      unaSolaOpcion('modalidadSeleccionId', 5);
+      await guardar();
+      expect(crud['put']).toHaveBeenCalledWith(
+        42,
+        expect.objectContaining({ unidad_ejecutora_id: UNIDAD, modalidad_seleccion_id: 5 })
+      );
+    });
+
+    it('un campo que no aplica (deshabilitado a propósito) se sigue enviando como null', async () => {
+      await montar();
+      unaSolaOpcion('unidadEjecutoraId', UNIDAD);
+      const perfil = component.formInfoGeneral.get('perfilContratistaId')!;
+      perfil.setValue(7);
+      perfil.disable({ emitEvent: false });
+      await guardar();
+      expect(crud['post']).toHaveBeenCalledWith(expect.objectContaining({ perfil_contratista_id: null }));
+    });
+  });
+
   it.each([
     ['no trae la vigencia', () => of(null)],
     ['falla', () => throwError(() => new Error('falló'))],
@@ -512,5 +566,50 @@ describe('PasoInfoGeneralComponent: unidades ejecutoras permitidas', () => {
     await montar([], { contrato: { id: 42, unidad_ejecutora_id: RECTORIA }, visualizacion: true });
     expect(ids()).toEqual([RECTORIA]);
     expect(component.sinUnidadPermitida).toBe(false);
+  });
+
+  it('conserva y envía unidad_ejecutora_id incluso si SearchableSelect deshabilitó el control al haber una sola unidad (#430)', async () => {
+    await montar(['ABOGADO_CONTRATACION_RECTOR']);
+    component.formInfoGeneral.get('unidadEjecutoraId')?.disable({ emitEvent: false });
+    jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
+
+    component.guardarYContinuar();
+    await new Promise((resuelto) => setTimeout(resuelto));
+
+    expect(crud['post']).toHaveBeenCalledWith(
+      expect.objectContaining({ unidad_ejecutora_id: RECTORIA })
+    );
+  });
+
+  it('impide guardar si se manipula unidadEjecutoraId hacia una unidad no autorizada y muestra error ante un 403 del servidor (#430)', async () => {
+    await montar(['ABOGADO_CONTRATACION_RECTOR']);
+    jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
+    component.formInfoGeneral.patchValue({ unidadEjecutoraId: IDEXUD });
+
+    component.guardarYContinuar();
+    await new Promise((resuelto) => setTimeout(resuelto));
+
+    expect(crud['post']).not.toHaveBeenCalled();
+    expect(alertas['showErrorAlert']).toHaveBeenCalledWith(
+      expect.stringContaining('No tiene permisos'),
+      'Unidad ejecutora no autorizada'
+    );
+
+    alertas['showErrorAlert'].mockClear();
+    component.formInfoGeneral.patchValue({ unidadEjecutoraId: RECTORIA });
+    crud['post'].mockReturnValue(
+      throwError(() => ({
+        status: 403,
+        details: 'No tiene permisos para operar contratos en la unidad ejecutora indicada',
+      }))
+    );
+
+    component.guardarYContinuar();
+    await new Promise((resuelto) => setTimeout(resuelto));
+
+    expect(alertas['showErrorAlert']).toHaveBeenCalledWith(
+      expect.stringContaining('No tiene permisos'),
+      'Unidad ejecutora no autorizada'
+    );
   });
 });

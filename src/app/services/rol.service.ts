@@ -7,7 +7,7 @@ import { ImplicitAutenticationService } from './implicit_autentication.service';
 export class RolService {
   private roles: string[] = [];
 
-  constructor(private autenticationService: ImplicitAutenticationService) {}
+  constructor(private autenticationService: ImplicitAutenticationService) { }
 
   async cargarRol() {
     const rolesValidos = [
@@ -17,6 +17,7 @@ export class RolService {
       'ABOGADO_CONTRATACION_IDEXUD',
       'ORDENADOR_DEL_GASTO',
       'PROVEEDOR',
+      'CONTRATISTA',
       'ADMIN_ARGO',
     ];
     const rolesObtenidos: any = await this.autenticationService.getRole();

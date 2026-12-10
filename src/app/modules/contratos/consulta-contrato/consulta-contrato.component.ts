@@ -57,6 +57,7 @@ import {
 import { MinutaDocumentoService } from 'src/app/services/minuta-documento.service';
 import { mensajeDeErrorMinuta } from 'src/app/services/minuta-mid.service';
 import { MENSAJES_MINUTA } from 'src/app/core/constants/mensajes-minuta';
+import { unidadesTablero } from 'src/app/utils/tablero.utils';
 import {
   MomentDateAdapter,
   MAT_MOMENT_DATE_ADAPTER_OPTIONS,
@@ -86,6 +87,8 @@ export interface PestanaEstado {
   count: number;
 }
 
+export type RolConsulta = 'JEFE' | 'ABOGADO' | 'ORDENADOR' | 'PROVEEDOR';
+
 @Component({
   selector: 'app-consulta-contrato',
   templateUrl: './consulta-contrato.component.html',
@@ -114,8 +117,11 @@ export class ConsultaContratoComponent implements OnInit {
   documentoUsuario: string = '';
 
   // Control de Rol y Modo Pruebas
-  rolActivo: 'JEFE' | 'ABOGADO' | 'ORDENADOR' | 'PROVEEDOR' = 'JEFE';
-  isProduction: boolean = environment.production;
+  rolActivo: RolConsulta | null = null;
+  mostrarSelectorRol: boolean = Boolean(environment.MOSTRAR_SELECTOR_ROL);
+
+  // Unidades ejecutoras de los roles del tablero: el resumen de estados solo consulta las suyas
+  unidadesPanel: number[] = [];
 
   get esRolGestion(): boolean {
     return this.rolActivo === 'JEFE' || this.rolActivo === 'ABOGADO';
@@ -251,6 +257,7 @@ export class ConsultaContratoComponent implements OnInit {
       // Ignorar fallback en pruebas
     }
     this.roles = this.rolService.getRol();
+    this.unidadesPanel = unidadesTablero(this.roles || []);
     this.determinarRolInicial();
     await this.loadInitialData();
 
@@ -280,31 +287,29 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   determinarRolInicial(): void {
-    if (Array.isArray(this.roles) && this.roles.length > 0) {
-      const tieneRol = (cadena: string) => this.roles.some((r) => r.includes(cadena));
-      const esJefe = tieneRol('JEFE') || this.roles.includes('ADMIN_ARGO');
-      const esAbogado = tieneRol('ABOGADO');
-      const esOrdenador = tieneRol('ORDENADOR');
-      const esProveedor = tieneRol('PROVEEDOR') || tieneRol('CONTRATISTA');
-
-      if (esAbogado && !esJefe && !esOrdenador && !esProveedor) {
-        this.rolActivo = 'ABOGADO';
-      } else if (esOrdenador && !esJefe) {
-        this.rolActivo = 'ORDENADOR';
-      } else if (esProveedor && !esJefe) {
-        this.rolActivo = 'PROVEEDOR';
-      } else {
-        this.rolActivo = 'JEFE';
-      }
-    } else {
+    const r = new Set(this.roles || []);
+    const algun = (...nombres: string[]) => nombres.some((x) => r.has(x));
+    if (algun('JEFE_CONTRATACION_RECTOR', 'JEFE_CONTRATACION_IDEXUD')) {
       this.rolActivo = 'JEFE';
+    } else if (algun('ORDENADOR_DEL_GASTO')) {
+      this.rolActivo = 'ORDENADOR';
+    } else if (algun('ABOGADO_CONTRATACION_RECTOR', 'ABOGADO_CONTRATACION_IDEXUD')) {
+      this.rolActivo = 'ABOGADO';
+    } else if (algun('PROVEEDOR', 'CONTRATISTA')) {
+      this.rolActivo = 'PROVEEDOR';
+    } else {
+      this.rolActivo = null;
     }
   }
 
-  cambiarRolPruebas(nuevoRol: 'JEFE' | 'ABOGADO' | 'ORDENADOR' | 'PROVEEDOR'): void {
+  cambiarRolPruebas(nuevoRol: RolConsulta): void {
+    const sinRolPrevio = this.rolActivo === null;
     this.rolActivo = nuevoRol;
     this.seleccionContratos.clear();
     this.actualizarMetricasYAlertas();
+    if (sinRolPrevio) {
+      this.consultar();
+    }
   }
 
   onVigenciaChange(nuevaVigencia: string): void {
@@ -668,21 +673,26 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   getAccionesPorRolYEstado(contrato: ContratoGeneral): string[] {
+    if (!this.rolActivo) {
+      return [];
+    }
     const estado = this.getEstadoInternoId(contrato) ?? environment.ESTADOS_INTERNOS.BORRADOR;
     const accionesSet = new Set<string>();
 
     let rolesAEvaluar: string[] = [];
 
     if (this.rolActivo === 'ABOGADO') {
-      const rolesAbogado = (this.roles || []).filter((r) => r.includes('ABOGADO'));
+      const rolesAbogado = (this.roles || []).filter((r) =>
+        ['ABOGADO_CONTRATACION_RECTOR', 'ABOGADO_CONTRATACION_IDEXUD'].includes(r)
+      );
       rolesAEvaluar = rolesAbogado.length > 0 ? rolesAbogado : ['ABOGADO_CONTRATACION_RECTOR'];
     } else if (this.rolActivo === 'ORDENADOR') {
       rolesAEvaluar = ['ORDENADOR_DEL_GASTO'];
     } else if (this.rolActivo === 'PROVEEDOR') {
       rolesAEvaluar = ['PROVEEDOR', 'CONTRATISTA'];
-    } else {
-      const rolesJefe = (this.roles || []).filter(
-        (r) => r.includes('JEFE') || r === 'ADMIN_ARGO'
+    } else if (this.rolActivo === 'JEFE') {
+      const rolesJefe = (this.roles || []).filter((r) =>
+        ['JEFE_CONTRATACION_RECTOR', 'JEFE_CONTRATACION_IDEXUD'].includes(r)
       );
       rolesAEvaluar = rolesJefe.length > 0 ? rolesJefe : ['JEFE_CONTRATACION_RECTOR'];
     }
@@ -985,6 +995,7 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   abrirModalAprobacionMasiva(): void {
+    if (this.rolActivo !== 'JEFE') return;
     const seleccionados = [...this.seleccionContratos.selected];
     if (seleccionados.length === 0) return;
 
@@ -1014,6 +1025,7 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   abrirModalRechazoMasivo(): void {
+    if (this.rolActivo !== 'JEFE') return;
     const seleccionados = [...this.seleccionContratos.selected];
     if (seleccionados.length === 0) return;
 
@@ -1156,6 +1168,13 @@ export class ConsultaContratoComponent implements OnInit {
 
   consultar(resetPage: boolean = true) {
     this.seleccionContratos.clear();
+    if (!this.rolActivo || (this.rolActivo === 'PROVEEDOR' && !this.documentoUsuario)) {
+      this.isLoading = false;
+      this.dataSource.data = [];
+      this.totalRegistros = 0;
+      this.actualizarMetricasYAlertas();
+      return;
+    }
     if (resetPage) {
       if (this.paginator) {
         this.paginator.firstPage();

@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { Component, Input, NO_ERRORS_SCHEMA, TemplateRef } from '@angular/core';
+import { CommonModule } from '@angular/common';
 import { FormBuilder } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, ActivatedRoute } from '@angular/router';
@@ -19,6 +20,16 @@ import { ModalValidarContratistaComponent } from './modal-validar-contratista/mo
 
 const RECTORIA = environment.UNIDADES_EJECUTORAS.RECTORIA;
 const IDEXUD = environment.UNIDADES_EJECUTORAS.IDEXUD;
+
+@Component({
+  selector: 'plantilla-tarjeta-contenedora',
+  template: '<ng-container *ngTemplateOutlet="contenido"></ng-container>',
+  standalone: false,
+})
+class StubPlantillaTarjetaComponent {
+  @Input() title = '';
+  @Input() contenido!: TemplateRef<unknown>;
+}
 
 describe('ConsultaContratoComponent', () => {
   let component: ConsultaContratoComponent;
@@ -112,7 +123,8 @@ describe('ConsultaContratoComponent', () => {
     };
 
     TestBed.configureTestingModule({
-      declarations: [ConsultaContratoComponent],
+      imports: [CommonModule],
+      declarations: [ConsultaContratoComponent, StubPlantillaTarjetaComponent],
       providers: [
         FormBuilder,
         { provide: AlertService, useValue: mockAlertService },
@@ -162,6 +174,22 @@ describe('ConsultaContratoComponent', () => {
     component.roles = ['CONTRATISTA'];
     component.determinarRolInicial();
     expect(component.rolActivo).toBe('PROVEEDOR');
+  });
+
+  it('debe pasar al resumen de estados solo la unidad ejecutora del rol del tablero', () => {
+    expect(component.unidadesPanel).toEqual([6818]);
+  });
+
+  it.each([
+    [['JEFE_CONTRATACION_IDEXUD'], [6819]],
+    [['ABOGADO_CONTRATACION_RECTOR'], [6818]],
+    [['ADMIN_ARGO'], []],
+    [['CONTRATISTA'], []],
+  ])('roles %p: el resumen de estados consulta las unidades %p', async (roles, unidades) => {
+    mockRolService.getRol.mockReturnValue(roles);
+    const comp = TestBed.createComponent(ConsultaContratoComponent).componentInstance;
+    await comp.ngOnInit();
+    expect(comp.unidadesPanel).toEqual(unidades);
   });
 
   it('debe permitir cambiar de rol en modo pruebas', () => {
@@ -1076,6 +1104,72 @@ describe('ConsultaContratoComponent', () => {
 
       const params = component['prepararParametros']();
       expect(params.contratista?.numero_documento).toBe('10203040');
+    });
+
+    it('sin rol válido (vacío, ADMIN_ARGO o rol ajeno) deja rolActivo en null, no asigna JEFE por defecto y bloquea botones, acciones y consulta', () => {
+      for (const rolesInvalidos of [[], ['ADMIN_ARGO'], ['ABOGADO'], ['ROL_DESCONOCIDO']]) {
+        component.roles = rolesInvalidos;
+        component.determinarRolInicial();
+        expect(component.rolActivo).toBeNull();
+        expect(component.esRolGestion).toBe(false);
+        expect(component.getAccionesPorRolYEstado({ id: 1 } as any)).toEqual([]);
+      }
+
+      mockContratoMidService.getContratos.mockClear();
+      component.consultar();
+      expect(mockContratoMidService.getContratos).not.toHaveBeenCalled();
+      expect(component.dataSource.data).toEqual([]);
+      expect(component.totalRegistros).toBe(0);
+
+      fixture.detectChanges();
+      const nativo = fixture.nativeElement as HTMLElement;
+      expect(nativo.querySelector('.btn-action-crear')).toBeNull();
+      expect(nativo.querySelector('app-panel-consulta')).toBeNull();
+      expect(nativo.querySelector('.filtros-collapsible-card')).toBeNull();
+      expect(nativo.textContent).toContain('no cuenta con un rol autorizado');
+    });
+
+    it('mantiene la prioridad exacta de roles (JEFE > ORDENADOR > ABOGADO > PROVEEDOR/CONTRATISTA)', () => {
+      component.roles = ['ABOGADO_CONTRATACION_RECTOR', 'ORDENADOR_DEL_GASTO'];
+      component.determinarRolInicial();
+      expect(component.rolActivo).toBe('ORDENADOR');
+
+      component.roles = ['ORDENADOR_DEL_GASTO', 'JEFE_CONTRATACION_IDEXUD'];
+      component.determinarRolInicial();
+      expect(component.rolActivo).toBe('JEFE');
+
+      // H8 (#418): usuarios como utest01 con rol de abogado y proveedor deben entrar como ABOGADO
+      component.roles = ['ABOGADO_CONTRATACION_RECTOR', 'PROVEEDOR'];
+      component.determinarRolInicial();
+      expect(component.rolActivo).toBe('ABOGADO');
+
+      component.roles = ['ABOGADO_CONTRATACION_IDEXUD', 'CONTRATISTA'];
+      component.determinarRolInicial();
+      expect(component.rolActivo).toBe('ABOGADO');
+
+      component.roles = ['PROVEEDOR'];
+      component.determinarRolInicial();
+      expect(component.rolActivo).toBe('PROVEEDOR');
+
+      component.roles = ['CONTRATISTA'];
+      component.determinarRolInicial();
+      expect(component.rolActivo).toBe('PROVEEDOR');
+    });
+
+    it('no expone el selector de rol de pruebas en entornos donde MOSTRAR_SELECTOR_ROL es false y evita consultar sin documento en PROVEEDOR', () => {
+      expect(environment.MOSTRAR_SELECTOR_ROL).toBe(false);
+      expect(component.mostrarSelectorRol).toBe(false);
+      expect((fixture.nativeElement as HTMLElement).querySelector('.test-role-wrap')).toBeNull();
+
+      component.mostrarSelectorRol = true;
+      fixture.detectChanges();
+      expect((fixture.nativeElement as HTMLElement).querySelector('.test-role-wrap')).not.toBeNull();
+
+      mockContratoMidService.getContratos.mockClear();
+      component.rolActivo = 'PROVEEDOR';
+      component.documentoUsuario = '';
+      component.consultar();
+      expect(mockContratoMidService.getContratos).not.toHaveBeenCalled();
     });
   });
 });

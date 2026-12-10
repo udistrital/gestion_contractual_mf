@@ -44,6 +44,24 @@ import {
     standalone: false
 })
 export class PasoInfoGeneralComponent implements OnInit {
+  /**
+   * Controles que se muestran con app-searchable-select. Ese selector deshabilita el
+   * control cuando la lista tiene una sola opción (por ejemplo, la unidad ejecutora de
+   * un usuario con una sola unidad permitida) y `formInfoGeneral.value` omite los
+   * controles deshabilitados, así que estos se leen con getRawValue(). Los demás
+   * siguen saliendo de `.value`: los que no aplican se deshabilitan a propósito.
+   */
+  private static readonly CONTROLES_SELECTOR = [
+    'unidadEjecutoraId',
+    'vigenciaId',
+    'tipoCompromisoId',
+    'tipoContratoId',
+    'modalidadSeleccionId',
+    'regimenContratacionId',
+    'tipologiaEspecificaId',
+    'procedimientoId',
+  ] as const;
+
   contratoGeneral = input<ContratoGeneral>();
   viewMode = input<boolean>(false);
   stepCompleted = output<boolean>();
@@ -521,6 +539,14 @@ export class PasoInfoGeneralComponent implements OnInit {
       : tipoContratoId === environment.CONTRATO_PSPAG_ID;
   }
 
+  private unidadNoAutorizadaEnCliente(unidadId: unknown): boolean {
+    if (this.sinUnidadPermitida) return true;
+    const id = Number(unidadId);
+    if (!id) return true;
+    const existeEnCatalogo = this.catalogoUnidades().some((u) => Number(u.Id) === id);
+    return existeEnCatalogo && !this.unidadesEjecutoras.some((u) => Number(u.Id) === id);
+  }
+
   guardarYContinuar() {
     // Hasta que llegue el contrato recargado no se sabe si el siguiente guardado es POST o PUT.
     if (this.guardando()) return;
@@ -540,9 +566,17 @@ export class PasoInfoGeneralComponent implements OnInit {
       return;
     }
 
-    const formData = this.formInfoGeneral.value;
-    // getRawValue: con una sola unidad permitida el select la deja deshabilitada y .value la omite.
-    const unidad_ejecutora_id = String(this.formInfoGeneral.getRawValue().unidadEjecutoraId);
+    const formData = this.valoresFormulario();
+    const unidadNum = Number(formData.unidadEjecutoraId);
+    if (this.unidadNoAutorizadaEnCliente(unidadNum)) {
+      this.guardando.set(false);
+      this.alertService.showErrorAlert(
+        'No tiene permisos para registrar o modificar contratos en la unidad ejecutora seleccionada.',
+        'Unidad ejecutora no autorizada'
+      );
+      return;
+    }
+    const unidad_ejecutora_id = String(unidadNum);
 
     // Un contrato existente ya tiene consecutivo: no se pide otro.
     if (this.contratoGeneral()?.id) {
@@ -550,7 +584,7 @@ export class PasoInfoGeneralComponent implements OnInit {
       return;
     }
 
-    const vigenciaId = formData.vigenciaId ?? this.formInfoGeneral.getRawValue().vigenciaId;
+    const vigenciaId = formData.vigenciaId;
     if (vigenciaId) {
       this.pedirConsecutivo(parseInt(unidad_ejecutora_id, 10), Number(vigenciaId));
     } else {
@@ -628,6 +662,16 @@ export class PasoInfoGeneralComponent implements OnInit {
       });
   }
 
+  /** Valores del formulario, incluidos los selectores deshabilitados por tener una sola opción. */
+  private valoresFormulario() {
+    const crudos = this.formInfoGeneral.getRawValue();
+    const valores = { ...this.formInfoGeneral.value };
+    for (const control of PasoInfoGeneralComponent.CONTROLES_SELECTOR) {
+      valores[control] = crudos[control];
+    }
+    return valores;
+  }
+
   guardarContrato(
     consecutivo: string | null,
     unidad_ejecutora_id: number,
@@ -640,7 +684,17 @@ export class PasoInfoGeneralComponent implements OnInit {
       return;
     }
 
-    const formData = this.formInfoGeneral.value;
+    const formData = this.valoresFormulario();
+    const unidadSeleccionada = formData.unidadEjecutoraId;
+
+    if (this.unidadNoAutorizadaEnCliente(unidadSeleccionada)) {
+      this.guardando.set(false);
+      this.alertService.showErrorAlert(
+        'No tiene permisos para registrar o modificar contratos en la unidad ejecutora seleccionada.',
+        'Unidad ejecutora no autorizada'
+      );
+      return;
+    }
 
     const formParsed = {
       tipo_compromiso_id: formData.tipoCompromisoId,
@@ -660,11 +714,11 @@ export class PasoInfoGeneralComponent implements OnInit {
       procedimiento_id: formData.procedimientoId,
       plazo_ejecucion: Number(formData.plazoEjecucion),
       unidad_ejecucion_id: formData.unidadEjecucionId,
-      unidad_ejecutora_id: this.formInfoGeneral.getRawValue().unidadEjecutoraId,
+      unidad_ejecutora_id: unidadSeleccionada,
     };
 
     const contratoId = this.contratoGeneral()?.id;
-    const vigenciaParaCrear = vigenciaId ?? (Number(formData.vigenciaId ?? this.formInfoGeneral.getRawValue().vigenciaId) || null);
+    const vigenciaParaCrear = vigenciaId ?? (Number(formData.vigenciaId) || null);
     const saveOperation = contratoId
       ? this.contratoGeneralCrudService.put(contratoId, formParsed)
       : this.contratoGeneralCrudService.post({
@@ -713,6 +767,16 @@ export class PasoInfoGeneralComponent implements OnInit {
           this.alertService.showErrorAlert(
             'Otro contrato tomó el mismo consecutivo dos veces seguidas. El contrato no se guardó; intente de nuevo en unos segundos.',
             'Error al asignar el consecutivo'
+          );
+          return;
+        }
+        if (error?.status === 403) {
+          this.guardando.set(false);
+          this.alertService.showErrorAlert(
+            error?.details ||
+              error?.error?.Message ||
+              'No tiene permisos para operar contratos en la unidad ejecutora indicada.',
+            'Unidad ejecutora no autorizada'
           );
           return;
         }

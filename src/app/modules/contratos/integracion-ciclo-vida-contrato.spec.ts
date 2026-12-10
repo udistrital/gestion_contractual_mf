@@ -130,6 +130,8 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
       const component = fixture.componentInstance;
       fixture.componentRef.setInput('contratoGeneral', null);
       fixture.detectChanges();
+      // Espera la carga de las unidades permitidas (#430) antes de guardar.
+      await new Promise((resuelto) => setTimeout(resuelto));
 
       // Diligenciar todos los campos obligatorios para que el formulario sea genuinamente válido
       component.formInfoGeneral.patchValue({

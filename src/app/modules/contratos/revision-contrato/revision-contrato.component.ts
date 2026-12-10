@@ -79,7 +79,16 @@ export class RevisionContratoComponent {
   ) {}
 
   ngOnInit(): void {
-    this.roles = this.rolService.getRol();
+    this.roles = this.rolService.getRol() || [];
+    if (this.roles.length === 0 && typeof this.rolService.cargarRol === 'function') {
+      this.rolService
+        .cargarRol()
+        .then(() => {
+          this.roles = this.rolService.getRol() || [];
+          this.getTextosMensajes();
+        })
+        .catch(() => undefined);
+    }
     this.getIdContratoUrl();
     this.getIdUsuario();
     this.getDocumentosPrecontractuales();
@@ -121,6 +130,8 @@ export class RevisionContratoComponent {
   }
 
   cargarDatosIniciales() {
+    this.cambioPendiente = null;
+    this.mostrarBotones = false;
     if (!this.contrato_general_id) {
       this.estadoMinuta = { tipo: 'sin-documento' };
       return;
@@ -136,6 +147,8 @@ export class RevisionContratoComponent {
       }),
     }).subscribe({
       next: ({ contrato, estadosContrato }: any) => {
+        this.cambioPendiente = null;
+        this.mostrarBotones = false;
         const contratoData = contrato?.Data;
         if (contratoData) {
           this.unidad_ejecutora_id = contratoData.unidad_ejecutora_id || 0;
@@ -168,10 +181,9 @@ export class RevisionContratoComponent {
       textosMensaje[this.unidad_ejecutora_id]?.[rol]?.[
         this.estadoInternoActual
       ];
-    if (this.textos) {
-      this.mostrarBotones = true;
-    }
+    this.mostrarBotones = Boolean(this.textos);
   }
+
 
   getDocumento(
     tipoDocumento: number,
@@ -456,7 +468,10 @@ export class RevisionContratoComponent {
 
     if (this.cambioPendiente) {
       const { cambio, numeroAntes } = this.cambioPendiente;
-      this.crearEstadoContrato(cambio, numeroAntes);
+      this.crearEstadoContrato(
+        { ...cambio, usuario_id: cambio.usuario_id || this.usuario_id },
+        numeroAntes
+      );
       return;
     }
 
