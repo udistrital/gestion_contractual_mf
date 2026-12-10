@@ -13,28 +13,28 @@ import { CONTRATOS_ROUTES } from 'src/app/modules/contratos/contratos-routing.mo
   imports: [RouterOutlet],
   template: '<div>Parent</div><router-outlet></router-outlet>',
 })
-class DummyParentComponent {}
+class DummyParentComponent { }
 
 @Component({
   selector: 'test-detalle',
   standalone: true,
   template: '<div>Detalle</div>',
 })
-class DummyDetalleComponent {}
+class DummyDetalleComponent { }
 
 @Component({
   selector: 'test-editar',
   standalone: true,
   template: '<div>Editar</div>',
 })
-class DummyEditarComponent {}
+class DummyEditarComponent { }
 
 @Component({
   selector: 'test-vista',
   standalone: true,
   template: '<div>Vista</div>',
 })
-class DummyVistaComponent {}
+class DummyVistaComponent { }
 
 /** Rutas reales de contratos con componentes sustitutos, cargadas en diferido como en la app. */
 const contratosConDummy = (): Routes =>
@@ -361,8 +361,8 @@ describe('authGuard', () => {
     });
 
     it.each([
-      ['ABOGADO_UND_01'],
-      ['ABOGADO_UND_02'],
+      ['ABOGADO_CONTRATACION_RECTOR'],
+      ['ABOGADO_CONTRATACION_IDEXUD'],
       ['JEFE_CONTRATACION_RECTOR'],
     ])('permite el acceso a registrar y editar para el rol con unidad autorizada %s (#430)', async (rolValido) => {
       rolesActuales = [rolValido];

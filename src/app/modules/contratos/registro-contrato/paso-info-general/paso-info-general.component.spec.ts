@@ -455,9 +455,7 @@ describe('PasoInfoGeneralComponent: unidades ejecutoras permitidas', () => {
 
   it.each([
     ['ABOGADO_CONTRATACION_RECTOR', RECTORIA],
-    ['ABOGADO_UND_01', RECTORIA],
     ['ABOGADO_CONTRATACION_IDEXUD', IDEXUD],
-    ['ABOGADO_UND_02', IDEXUD],
   ])('con el rol %s solo ofrece su unidad y la deja seleccionada', async (rol, unidad) => {
     await montar([rol]);
     expect(ids()).toEqual([unidad]);
@@ -524,7 +522,7 @@ describe('PasoInfoGeneralComponent: unidades ejecutoras permitidas', () => {
   });
 
   it('conserva y envía unidad_ejecutora_id incluso si SearchableSelect deshabilitó el control al haber una sola unidad (#430)', async () => {
-    await montar(['ABOGADO_UND_01']);
+    await montar(['ABOGADO_CONTRATACION_RECTOR']);
     component.formInfoGeneral.get('unidadEjecutoraId')?.disable({ emitEvent: false });
     jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
 
@@ -537,7 +535,7 @@ describe('PasoInfoGeneralComponent: unidades ejecutoras permitidas', () => {
   });
 
   it('impide guardar si se manipula unidadEjecutoraId hacia una unidad no autorizada y muestra error ante un 403 del servidor (#430)', async () => {
-    await montar(['ABOGADO_UND_01']);
+    await montar(['ABOGADO_CONTRATACION_RECTOR']);
     jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
     component.formInfoGeneral.patchValue({ unidadEjecutoraId: IDEXUD });
 
