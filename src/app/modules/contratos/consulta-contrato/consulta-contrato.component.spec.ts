@@ -10,7 +10,6 @@ import { environment } from 'src/environments/environment';
 import { AlertService } from 'src/app/services/alert.service';
 import { ContratoGeneralMidService } from 'src/app/services/contrato-general-mid.service';
 import { RolService } from 'src/app/services/rol.service';
-import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
 import { UserService } from 'src/app/services/user.service';
 import { MinutaDocumentoService } from 'src/app/services/minuta-documento.service';
 import { ErrorMinuta } from 'src/app/types/types';
@@ -18,16 +17,18 @@ import { ConsultaContratoComponent } from './consulta-contrato.component';
 import { ModalSeleccionarUeComponent } from './modal-seleccionar-ue/modal-seleccionar-ue.component';
 import { ModalValidarContratistaComponent } from './modal-validar-contratista/modal-validar-contratista.component';
 
+const RECTORIA = environment.UNIDADES_EJECUTORAS.RECTORIA;
+const IDEXUD = environment.UNIDADES_EJECUTORAS.IDEXUD;
+
 describe('ConsultaContratoComponent', () => {
   let component: ConsultaContratoComponent;
   let fixture: ComponentFixture<ConsultaContratoComponent>;
   let mockAlertService: { showErrorAlert: jest.Mock; showSuccessAlert: jest.Mock };
   let mockMatDialog: { open: jest.Mock };
   let mockParametrosService: { get: jest.Mock; getParametrosPorTipo: jest.Mock; getParametroPorPadreIdyTipoId: jest.Mock; };
-  let mockContratoMidService: { getContratos: jest.Mock; getEstados: jest.Mock };
+  let mockContratoMidService: { getContratos: jest.Mock; getEstados: jest.Mock; postEstadoContrato: jest.Mock };
   let mockRolService: { getRol: jest.Mock };
   let mockRouter: { navigate: jest.Mock };
-  let mockCrudService: { postEstadoContrato: jest.Mock };
   let mockUserService: { getPersonaId: jest.Mock };
   let mockMinutaDocumento: { registrarMinutaVigente: jest.Mock };
 
@@ -89,6 +90,9 @@ describe('ConsultaContratoComponent', () => {
         })
       ),
       getEstados: jest.fn().mockReturnValue(of({ Success: true, Status: 200, Data: [] })),
+      postEstadoContrato: jest
+        .fn()
+        .mockReturnValue(of({ Success: true, Status: 201, Data: { estado: { id: 1 }, numero_contrato: null } })),
     };
 
     mockRolService = {
@@ -97,10 +101,6 @@ describe('ConsultaContratoComponent', () => {
 
     mockRouter = {
       navigate: jest.fn(),
-    };
-
-    mockCrudService = {
-      postEstadoContrato: jest.fn().mockReturnValue(of({ id: 1 })),
     };
 
     mockUserService = {
@@ -119,7 +119,6 @@ describe('ConsultaContratoComponent', () => {
         { provide: MatDialog, useValue: mockMatDialog },
         { provide: ParametrosService, useValue: mockParametrosService },
         { provide: ContratoGeneralMidService, useValue: mockContratoMidService },
-        { provide: ContratoGeneralCrudService, useValue: mockCrudService },
         { provide: MinutaDocumentoService, useValue: mockMinutaDocumento },
         { provide: UserService, useValue: mockUserService },
         { provide: RolService, useValue: mockRolService },
@@ -449,8 +448,10 @@ describe('ConsultaContratoComponent', () => {
     };
 
     it('debe abrir ModalEnviarAprobacionComponent y actualizar estado a EN_REVISION_JEFE', () => {
+      component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
       const contrato: any = {
         id: 77,
+        unidad_ejecutora_id: RECTORIA,
         estados: { estado_interno_parametro_id: 6799, nombre_estado: 'Borrador' },
       };
       modalQueEnvia('Revisión urgente');
@@ -469,20 +470,22 @@ describe('ConsultaContratoComponent', () => {
     describe('envío al jefe con minuta vigente (#405)', () => {
       const borrador = (): any => ({
         id: 77,
+        unidad_ejecutora_id: RECTORIA,
         estados: { estado_interno_parametro_id: 6799, nombre_estado: 'Borrador' },
       });
 
+      beforeEach(() => (component.roles = ['ABOGADO_CONTRATACION_RECTOR']));
+
       it('registra la minuta vigente antes del estado, con el usuario y el rol del abogado', async () => {
         component.usuarioId = 33;
-        component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
         const orden: string[] = [];
         mockMinutaDocumento.registrarMinutaVigente.mockImplementation(() => {
           orden.push('minuta');
           return of(501);
         });
-        mockCrudService.postEstadoContrato.mockImplementation(() => {
+        mockContratoMidService.postEstadoContrato.mockImplementation(() => {
           orden.push('estado');
-          return of({ id: 1 });
+          return of({ Data: { estado: { id: 1 } } });
         });
 
         await new Promise<void>((listo) =>
@@ -491,14 +494,36 @@ describe('ConsultaContratoComponent', () => {
 
         expect(orden).toEqual(['minuta', 'estado']);
         expect(mockMinutaDocumento.registrarMinutaVigente).toHaveBeenCalledWith(77, 33, 'ABOGADO_CONTRATACION_RECTOR');
-        expect(mockCrudService.postEstadoContrato).toHaveBeenCalledWith(
-          expect.objectContaining({
-            contrato_general_id: { id: 77 },
+        // El estado sale de la máquina de estados (C2) y se registra en el MID, que lo valida.
+        expect(mockContratoMidService.postEstadoContrato).toHaveBeenCalledWith(
+          77,
+          {
+            usuario_id: 33,
+            usuario_rol: 'ABOGADO_CONTRATACION_RECTOR',
+            estado_parametro_id: environment.ESTADOS_GENERALES.POR_SUSCRIBIR,
             estado_interno_parametro_id: environment.ESTADOS_INTERNOS.EN_REVISION_JEFE,
             motivo: 'nota',
-          }),
+          },
           'todos'
         );
+      });
+
+      it('sin el rol de abogado(a) de la unidad del contrato no genera la minuta ni envía', () => {
+        component.roles = ['ABOGADO_CONTRATACION_IDEXUD'];
+        let error: any;
+        component.enviarAprobacionJefe(borrador(), '').subscribe({ error: (e) => (error = e) });
+        expect(error?.mensaje).toContain('abogado(a) de la unidad ejecutora');
+        expect(mockMinutaDocumento.registrarMinutaVigente).not.toHaveBeenCalled();
+        expect(mockContratoMidService.postEstadoContrato).not.toHaveBeenCalled();
+      });
+
+      it('si el MID rechaza la transición, el modal muestra su motivo', () => {
+        mockContratoMidService.postEstadoContrato.mockReturnValue(
+          throwError(() => ({ status: 409, details: { Message: 'El estado del contrato cambió' } }))
+        );
+        let error: any;
+        component.enviarAprobacionJefe(borrador(), '').subscribe({ error: (e) => (error = e) });
+        expect(error).toEqual({ mensaje: 'El estado del contrato cambió' });
       });
 
       it('si la minuta falla por faltantes, no cambia el estado y muestra el mensaje del paso', () => {
@@ -515,7 +540,7 @@ describe('ConsultaContratoComponent', () => {
 
         component.abrirModalEnviarAprobacion(contrato);
 
-        expect(mockCrudService.postEstadoContrato).not.toHaveBeenCalled();
+        expect(mockContratoMidService.postEstadoContrato).not.toHaveBeenCalled();
         expect(contrato.estados.estado_interno_parametro_id).toBe(6799);
         expect(mockAlertService.showSuccessAlert).not.toHaveBeenCalled();
         expect(mockAlertService.showErrorAlert).not.toHaveBeenCalled();
@@ -538,7 +563,7 @@ describe('ConsultaContratoComponent', () => {
 
         component.abrirModalEnviarAprobacion(contrato);
 
-        expect(mockCrudService.postEstadoContrato).not.toHaveBeenCalled();
+        expect(mockContratoMidService.postEstadoContrato).not.toHaveBeenCalled();
         expect(contrato.estados.estado_interno_parametro_id).toBe(6799);
         expect(mockAlertService.showErrorAlert).not.toHaveBeenCalled();
         expect(errorEnModal).toEqual({
@@ -554,7 +579,7 @@ describe('ConsultaContratoComponent', () => {
 
         component.abrirModalEnviarAprobacion(contrato);
 
-        expect(mockCrudService.postEstadoContrato).not.toHaveBeenCalled();
+        expect(mockContratoMidService.postEstadoContrato).not.toHaveBeenCalled();
         expect(mockAlertService.showErrorAlert).not.toHaveBeenCalled();
         expect(errorEnModal).toEqual({
           mensaje:
@@ -569,14 +594,14 @@ describe('ConsultaContratoComponent', () => {
         component.abrirModalEnviarAprobacion(contrato);
 
         expect(mockMinutaDocumento.registrarMinutaVigente).not.toHaveBeenCalled();
-        expect(mockCrudService.postEstadoContrato).not.toHaveBeenCalled();
+        expect(mockContratoMidService.postEstadoContrato).not.toHaveBeenCalled();
         expect(contrato.estados.estado_interno_parametro_id).toBe(6799);
       });
     });
 
     it('debe abrir ModalAprobacionMasivaComponent y aplicar VoBo oficial a los contratos seleccionados', () => {
-      const c1: any = { id: 1, estados: { estado_interno_parametro_id: 6800 }, valor_pesos: 15000000 };
-      const c2: any = { id: 2, estados: { estado_interno_parametro_id: 6800 }, valor_pesos: 25000000 };
+      const c1: any = { id: 1, unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: 6800 }, valor_pesos: 15000000 };
+      const c2: any = { id: 2, unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: 6800 }, valor_pesos: 25000000 };
       component.seleccionContratos.select(c1, c2);
 
       mockMatDialog.open.mockReturnValue({
@@ -586,18 +611,99 @@ describe('ConsultaContratoComponent', () => {
       component.abrirModalAprobacionMasiva();
 
       expect(mockMatDialog.open).toHaveBeenCalled();
-      expect(c1.estados.estado_interno_parametro_id).toBe(6809);
-      expect(c1.estados.nombre_estado).toBe('VoBo Jefatura');
+      // Por contrato, en el MID y en orden: APROBADO_JEFE (con el motivo) y EN_FIRMA_ORDENADOR (C4+C6).
+      const llamadas = mockContratoMidService.postEstadoContrato.mock.calls;
+      expect(llamadas.map(([id, cambio]) => [id, cambio.estado_interno_parametro_id])).toEqual([
+        [1, environment.ESTADOS_INTERNOS.APROBADO_JEFE],
+        [1, environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR],
+        [2, environment.ESTADOS_INTERNOS.APROBADO_JEFE],
+        [2, environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR],
+      ]);
+      expect(llamadas[0][1]).toEqual(
+        expect.objectContaining({ usuario_rol: 'JEFE_CONTRATACION_RECTOR', motivo: 'VoBo registrado por Jefatura' })
+      );
+      expect(llamadas[1][1].motivo).toBeUndefined();
+      expect(c1.estados.estado_interno_parametro_id).toBe(environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR);
       expect(c1.observaciones).toBe('VoBo registrado por Jefatura');
-      expect(c2.estados.estado_interno_parametro_id).toBe(6809);
+      expect(c2.estados.estado_interno_parametro_id).toBe(environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR);
       expect(component.seleccionContratos.selected.length).toBe(0);
       expect(mockAlertService.showSuccessAlert).toHaveBeenCalledWith(
         'Se ha registrado el VoBo oficial para 2 contrato(s) satisfactoriamente.'
       );
     });
 
+    it('la aprobación masiva excluye los contratos que no permite la máquina de estados e informa cada resultado', () => {
+      const permitido: any = { id: 1, numero_contrato: 'A-1', unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: 6800 } };
+      const otraUnidad: any = { id: 2, numero_contrato: 'B-2', unidad_ejecutora_id: IDEXUD, estados: { estado_interno_parametro_id: 6800 } };
+      const otroEstado: any = { id: 3, numero_contrato: 'C-3', unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: 6799 } };
+      const fallaMid: any = { id: 4, numero_contrato: 'D-4', unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: 6800 } };
+      component.seleccionContratos.select(permitido, otraUnidad, otroEstado, fallaMid);
+      mockContratoMidService.postEstadoContrato.mockImplementation((id: number) =>
+        id === 4
+          ? throwError(() => ({ status: 409, details: { Message: 'El estado del contrato cambió' } }))
+          : of({ Data: { estado: { id: 1 } } })
+      );
+      mockMatDialog.open.mockReturnValue({ afterClosed: () => of({ confirmado: true }) });
+
+      component.abrirModalAprobacionMasiva();
+
+      const ids = mockContratoMidService.postEstadoContrato.mock.calls.map(([id]) => id);
+      expect(ids).toEqual([1, 1, 4]);
+      expect(permitido.estados.estado_interno_parametro_id).toBe(environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR);
+      expect(fallaMid.estados.estado_interno_parametro_id).toBe(6800);
+      expect(mockAlertService.showSuccessAlert).not.toHaveBeenCalled();
+      const [mensaje, titulo] = mockAlertService.showErrorAlert.mock.calls[0];
+      expect(titulo).toBe('Resultado de la acción masiva');
+      expect(mensaje).toContain('Se procesaron 1 de 4');
+      expect(mensaje).toContain('D-4: El estado del contrato cambió');
+      expect(mensaje).toContain('B-2: la acción no está permitida');
+      expect(mensaje).toContain('C-3: la acción no está permitida');
+    });
+
+    it('si falla el envío al ordenador tras aprobar, avisa que el primer paso quedó registrado', () => {
+      const c1: any = { id: 1, numero_contrato: 'A-1', unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: 6800 } };
+      component.seleccionContratos.select(c1);
+      mockContratoMidService.postEstadoContrato.mockImplementation((_id: number, cambio: any) =>
+        cambio.estado_interno_parametro_id === environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR
+          ? throwError(() => ({ status: 409, details: { Message: 'El estado del contrato cambió' } }))
+          : of({ Data: { estado: { id: 1 } } })
+      );
+      mockMatDialog.open.mockReturnValue({ afterClosed: () => of({ confirmado: true }) });
+
+      component.abrirModalAprobacionMasiva();
+
+      const [mensaje] = mockAlertService.showErrorAlert.mock.calls[0];
+      expect(mensaje).toContain('Se procesaron 0 de 1');
+      expect(mensaje).toContain(
+        'A-1: El estado del contrato cambió (el primer paso quedó registrado; complételo desde «Revisar Contrato»)'
+      );
+    });
+
+    it('en APROBADO_JEFE el jefe de la unidad ve «Revisar Contrato» para completar el envío al ordenador', () => {
+      const aprobado: any = { id: 5, unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.APROBADO_JEFE } };
+      component.rolActivo = 'JEFE';
+
+      component.roles = ['JEFE_CONTRATACION_RECTOR'];
+      expect(component.getAccionesPorRolYEstado(aprobado)).toContain('Revisar Contrato');
+      component.roles = ['JEFE_CONTRATACION_IDEXUD'];
+      expect(component.getAccionesPorRolYEstado(aprobado)).not.toContain('Revisar Contrato');
+    });
+
+    it('en FIRMADO_ORDENADOR el ordenador de Rectoría ve «Revisar Contrato»; en IDEXUD es turno del abogado(a)', () => {
+      const firmado = (unidad: number): any => ({
+        id: 6,
+        unidad_ejecutora_id: unidad,
+        estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR },
+      });
+      component.rolActivo = 'ORDENADOR';
+      component.roles = ['ORDENADOR_DEL_GASTO'];
+
+      expect(component.getAccionesPorRolYEstado(firmado(RECTORIA))).toContain('Revisar Contrato');
+      expect(component.getAccionesPorRolYEstado(firmado(IDEXUD))).not.toContain('Revisar Contrato');
+    });
+
     it('debe abrir ModalRechazoMasivoComponent y aplicar estado RECHAZADO con motivo obligatorio', () => {
-      const c1: any = { id: 1, estados: { estado_interno_parametro_id: 6800 } };
+      const c1: any = { id: 1, unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: 6800 } };
       component.seleccionContratos.select(c1);
 
       mockMatDialog.open.mockReturnValue({
@@ -607,6 +713,15 @@ describe('ConsultaContratoComponent', () => {
       component.abrirModalRechazoMasivo();
 
       expect(mockMatDialog.open).toHaveBeenCalled();
+      expect(mockContratoMidService.postEstadoContrato).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          estado_parametro_id: environment.ESTADOS_GENERALES.POR_SUSCRIBIR,
+          estado_interno_parametro_id: environment.ESTADOS_INTERNOS.RECHAZADO,
+          motivo: 'Corregir pólizas de cumplimiento',
+        }),
+        'todos'
+      );
       expect(c1.estados.estado_interno_parametro_id).toBe(6803);
       expect(c1.estados.nombre_estado).toBe('Rechazado');
       expect(c1.observaciones).toBe('Corregir pólizas de cumplimiento');
@@ -617,8 +732,8 @@ describe('ConsultaContratoComponent', () => {
     });
 
     it('debe abrir ModalRechazoMasivoComponent y aplicar motivos individuales por contrato cuando se seleccione modalidad individual', () => {
-      const c1: any = { id: 10, estados: { estado_interno_parametro_id: 6800 } };
-      const c2: any = { id: 20, estados: { estado_interno_parametro_id: 6800 } };
+      const c1: any = { id: 10, unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: 6800 } };
+      const c2: any = { id: 20, unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: 6800 } };
       component.seleccionContratos.select(c1, c2);
 
       mockMatDialog.open.mockReturnValue({
@@ -681,10 +796,12 @@ describe('ConsultaContratoComponent', () => {
     });
 
     it('no debe mostrar showSuccessAlert ni mutar el estado si postEstadoContrato falla en envío, aprobación o rechazo masivo', () => {
-      mockCrudService.postEstadoContrato.mockReturnValue(throwError(() => new Error('Fallo backend')));
+      mockContratoMidService.postEstadoContrato.mockReturnValue(throwError(() => new Error('Fallo backend')));
+      component.roles = ['ABOGADO_CONTRATACION_RECTOR', 'JEFE_CONTRATACION_RECTOR'];
 
       const contratoEnvio: any = {
         id: 77,
+        unidad_ejecutora_id: RECTORIA,
         estados: { estado_interno_parametro_id: 6799, nombre_estado: 'Borrador' },
       };
       modalQueEnvia('Revisión urgente');
@@ -694,7 +811,7 @@ describe('ConsultaContratoComponent', () => {
       expect(mockAlertService.showSuccessAlert).not.toHaveBeenCalled();
       expect(errorEnModal).toEqual({ mensaje: 'No fue posible enviar el contrato para aprobación.' });
 
-      const cLote: any = { id: 1, estados: { estado_interno_parametro_id: 6800 } };
+      const cLote: any = { id: 1, unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: 6800 } };
       component.seleccionContratos.select(cLote);
       mockMatDialog.open.mockReturnValueOnce({
         afterClosed: () => of({ confirmado: true, observacion: 'VoBo' }),
@@ -704,8 +821,63 @@ describe('ConsultaContratoComponent', () => {
       expect(cLote.estados.estado_interno_parametro_id).toBe(6800);
       expect(mockAlertService.showSuccessAlert).not.toHaveBeenCalled();
       expect(mockAlertService.showErrorAlert).toHaveBeenCalledWith(
-        'Ocurrió un error al registrar la aprobación masiva de contratos.'
+        expect.stringContaining('Se procesaron 0 de 1 contrato(s)'),
+        'Resultado de la acción masiva'
       );
+    });
+
+    describe('Declinar (C3/E3)', () => {
+      const borrador = (unidad = RECTORIA): any => ({
+        id: 90,
+        unidad_ejecutora_id: unidad,
+        estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.BORRADOR, nombre_estado: 'Borrador' },
+      });
+
+      it('el abogado(a) de la unidad abre el modal de motivos con la transición DECLINAR', () => {
+        component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
+        mockMatDialog.open.mockReturnValue({ afterClosed: () => of({ rechazado: true }) });
+        const contrato = borrador();
+
+        component.realizarAccion(contrato, 'Declinar');
+
+        const [, config] = mockMatDialog.open.mock.calls[0];
+        expect(config.data).toEqual(
+          expect.objectContaining({
+            contrato_general_id: 90,
+            rol: 'ABOGADO_CONTRATACION_RECTOR',
+            transicion: expect.objectContaining({
+              destino: environment.ESTADOS_INTERNOS.DECLINADO,
+              estadoGeneral: environment.ESTADOS_GENERALES.DECLINADO,
+            }),
+            textos: expect.objectContaining({ boton: 'Declinar' }),
+          })
+        );
+        expect(contrato.estados.estado_interno_parametro_id).toBe(environment.ESTADOS_INTERNOS.DECLINADO);
+        expect(mockAlertService.showSuccessAlert).toHaveBeenCalledWith('El contrato fue declinado.');
+      });
+
+      it('sin permiso (abogado de otra unidad o estado no permitido) no abre el modal', () => {
+        component.roles = ['ABOGADO_CONTRATACION_IDEXUD'];
+        component.realizarAccion(borrador(), 'Declinar');
+        component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
+        const enRevision = borrador();
+        enRevision.estados.estado_interno_parametro_id = environment.ESTADOS_INTERNOS.EN_REVISION_JEFE;
+        component.realizarAccion(enRevision, 'Declinar');
+
+        expect(mockMatDialog.open).not.toHaveBeenCalled();
+        expect(mockAlertService.showErrorAlert).toHaveBeenCalledTimes(2);
+      });
+
+      it('si el MID no registra la declinación, muestra su motivo y no cambia el estado', () => {
+        component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
+        mockMatDialog.open.mockReturnValue({
+          afterClosed: () => of({ rechazado: false, mensaje: 'El estado del contrato cambió' }),
+        });
+        const contrato = borrador();
+        component.realizarAccion(contrato, 'Declinar');
+        expect(mockAlertService.showErrorAlert).toHaveBeenCalledWith('El estado del contrato cambió');
+        expect(contrato.estados.estado_interno_parametro_id).toBe(environment.ESTADOS_INTERNOS.BORRADOR);
+      });
     });
   });
 
@@ -733,8 +905,9 @@ describe('ConsultaContratoComponent', () => {
 
   describe('Acción Ver Detalle (Issue #390)', () => {
     const estados = Object.values(environment.ESTADOS_INTERNOS) as number[];
-    const contratoEn = (estado: number): any => ({
+    const contratoEn = (estado: number, unidad = RECTORIA): any => ({
       id: 55,
+      unidad_ejecutora_id: unidad,
       estados: { estado_interno_parametro_id: estado },
     });
 
@@ -805,8 +978,9 @@ describe('ConsultaContratoComponent', () => {
     it('el Ordenador del Gasto ve "Revisar Contrato" en estados de revisión o firma', () => {
       component.rolActivo = 'ORDENADOR';
       component.roles = ['ORDENADOR_DEL_GASTO'];
+      // La revisión previa del ordenador solo existe en IDEXUD.
       const accionesRevision = component.getAccionesPorRolYEstado(
-        contratoEn(environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR)
+        contratoEn(environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR, IDEXUD)
       );
       expect(accionesRevision).toContain('Revisar Contrato');
 
@@ -823,6 +997,51 @@ describe('ConsultaContratoComponent', () => {
         contratoEn(environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA)
       );
       expect(acciones).toContain('Revisar Contrato');
+    });
+
+    it('las acciones que cambian el estado siguen la máquina de estados de la unidad del contrato', () => {
+      component.rolActivo = 'ABOGADO';
+      const borrador = environment.ESTADOS_INTERNOS.BORRADOR;
+
+      component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
+      expect(component.getAccionesPorRolYEstado(contratoEn(borrador))).toEqual(
+        expect.arrayContaining(['Enviar Aprobación Jefe OC', 'Declinar', 'Editar Contrato'])
+      );
+
+      // Un abogado de IDEXUD no envía ni declina un contrato de Rectoría.
+      component.roles = ['ABOGADO_CONTRATACION_IDEXUD'];
+      const ajenas = component.getAccionesPorRolYEstado(contratoEn(borrador));
+      expect(ajenas).not.toContain('Enviar Aprobación Jefe OC');
+      expect(ajenas).not.toContain('Declinar');
+
+      // Una unidad sin flujo definido no ofrece transiciones.
+      component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
+      const sinFlujo = component.getAccionesPorRolYEstado(contratoEn(borrador, 9999));
+      expect(sinFlujo).not.toContain('Enviar Aprobación Jefe OC');
+      expect(sinFlujo).not.toContain('Declinar');
+    });
+
+    it('el abogado(a) de Rectoría revisa el contrato tras la firma del contratista', () => {
+      component.rolActivo = 'ABOGADO';
+      component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
+      expect(
+        component.getAccionesPorRolYEstado(contratoEn(environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA))
+      ).toContain('Revisar Contrato');
+      // En IDEXUD, FIRMADO_CONTRATISTA es intermedio: el abogado no tiene turno.
+      component.roles = ['ABOGADO_CONTRATACION_IDEXUD'];
+      expect(
+        component.getAccionesPorRolYEstado(contratoEn(environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA, IDEXUD))
+      ).not.toContain('Revisar Contrato');
+    });
+
+    it('el jefe sin rol en la unidad del contrato no ve "Revisar Contrato"', () => {
+      component.rolActivo = 'JEFE';
+      component.roles = ['JEFE_CONTRATACION_IDEXUD'];
+      const acciones = component.getAccionesPorRolYEstado(
+        contratoEn(environment.ESTADOS_INTERNOS.EN_REVISION_JEFE)
+      );
+      expect(acciones).not.toContain('Revisar Contrato');
+      expect(acciones).toContain('Ver Contrato');
     });
 
     it('habilita esRolGestion solo para JEFE y ABOGADO, y lo deshabilita para ORDENADOR y PROVEEDOR', () => {

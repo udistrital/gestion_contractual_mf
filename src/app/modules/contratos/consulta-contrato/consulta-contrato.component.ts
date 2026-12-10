@@ -6,7 +6,7 @@ import { MatPaginator, PageEvent } from '@angular/material/paginator';
 import { MatSort } from '@angular/material/sort';
 import { MatTableDataSource } from '@angular/material/table';
 import { Router, ActivatedRoute } from '@angular/router';
-import { ContratoGeneralMidService } from 'src/app/services/contrato-general-mid.service';
+import { ContratoGeneralMidService, motivoDelMid } from 'src/app/services/contrato-general-mid.service';
 import { RolService } from 'src/app/services/rol.service';
 import { ModalObservacionesComponent } from './modal-observaciones/modal-observaciones.component';
 import { ModalSeleccionarUeComponent } from './modal-seleccionar-ue/modal-seleccionar-ue.component';
@@ -25,11 +25,35 @@ import {
 } from './modal-rechazo-masivo/modal-rechazo-masivo.component';
 import { SelectionModel } from '@angular/cdk/collections';
 import { MatDialog } from '@angular/material/dialog';
-import { ContratoGeneral, EstadoContrato, ParametroResponse } from 'src/app/types/types';
+import { CambioEstadoContrato, ContratoGeneral, ParametroResponse } from 'src/app/types/types';
 import { accionesPorRolYEstado } from 'src/app/utils/accionesPorRolYEstado';
-import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
+import {
+  EVENTOS,
+  Evento,
+  TransicionEstado,
+  eventosDisponibles,
+  pasosDeAprobacion,
+  rolEnTurno,
+  transicionActiva,
+} from 'src/app/utils/maquina-estados';
+import {
+  ModalMotivosRechazoComponent,
+  ResultadoModalMotivos,
+} from '../revision-contrato/modal-motivos-rechazo/modal-motivos-rechazo.component';
 import { UserService } from 'src/app/services/user.service';
-import { Observable, catchError, forkJoin, map, switchMap, throwError } from 'rxjs';
+import {
+  Observable,
+  catchError,
+  concatMap,
+  from,
+  last,
+  map,
+  of,
+  switchMap,
+  tap,
+  throwError,
+  toArray,
+} from 'rxjs';
 import { MinutaDocumentoService } from 'src/app/services/minuta-documento.service';
 import { mensajeDeErrorMinuta } from 'src/app/services/minuta-mid.service';
 import { MENSAJES_MINUTA } from 'src/app/core/constants/mensajes-minuta';
@@ -186,7 +210,6 @@ export class ConsultaContratoComponent implements OnInit {
     private _formBuilder: FormBuilder,
     private parametrosService: ParametrosService,
     private contratoMidService: ContratoGeneralMidService,
-    private contratoGeneralCrudService: ContratoGeneralCrudService,
     private userService: UserService,
     private rolService: RolService,
     private router: Router,
@@ -702,7 +725,91 @@ export class ConsultaContratoComponent implements OnInit {
       accionesSet.add('Ver Historial');
     }
 
-    return Array.from(accionesSet);
+    // Las acciones que cambian el estado solo se muestran si la máquina de estados de la
+    // unidad ejecutora del contrato las permite a alguno de los roles del usuario.
+    const eventos = eventosDisponibles(
+      Number(contrato.unidad_ejecutora_id),
+      estado,
+      this.roles || []
+    );
+    return Array.from(accionesSet).filter((accion) => {
+      const requeridos = ConsultaContratoComponent.EVENTOS_POR_ACCION[accion];
+      return !requeridos || requeridos.some((evento) => eventos.includes(evento));
+    });
+  }
+
+  /** Eventos de la máquina de estados que habilitan cada acción del listado. */
+  private static readonly EVENTOS_POR_ACCION: { [accion: string]: Evento[] } = {
+    'Enviar Aprobación Jefe OC': [EVENTOS.ENVIAR_A_JEFE],
+    Declinar: [EVENTOS.DECLINAR],
+    // Los envíos cubren los estados intermedios: APROBADO_JEFE (envío al ordenador que no se
+    // completó) y EN_AJUSTE_CONTRATISTA (reenvío a firma del contratista).
+    'Revisar Contrato': [
+      EVENTOS.APROBAR,
+      EVENTOS.REVISAR,
+      EVENTOS.FIRMAR,
+      EVENTOS.RECHAZAR,
+      EVENTOS.ENVIAR_A_ORDENADOR,
+      EVENTOS.ENVIAR_A_CONTRATISTA,
+    ],
+  };
+
+  /** Estado interno del contrato para la máquina de estados (sin estado se trata como Borrador). */
+  private estadoParaFlujo(contrato: ContratoGeneral): number {
+    return this.getEstadoInternoId(contrato) ?? environment.ESTADOS_INTERNOS.BORRADOR;
+  }
+
+  /** Rol con el que el usuario actúa sobre el contrato, según su unidad ejecutora y estado. */
+  private rolEnTurnoContrato(contrato: ContratoGeneral): string {
+    return rolEnTurno(
+      Number(contrato.unidad_ejecutora_id),
+      this.estadoParaFlujo(contrato),
+      this.roles || []
+    );
+  }
+
+  /** Transición del evento para el rol en turno en el contrato, o `null` si no está permitida. */
+  private transicionContrato(
+    contrato: ContratoGeneral,
+    evento: Evento
+  ): { rol: string; transicion: TransicionEstado } | null {
+    const rol = this.rolEnTurnoContrato(contrato);
+    if (!rol) return null;
+    const transicion = transicionActiva(
+      Number(contrato.unidad_ejecutora_id),
+      this.estadoParaFlujo(contrato),
+      evento,
+      rol
+    );
+    return transicion ? { rol, transicion } : null;
+  }
+
+  /**
+   * Registra en el MID, en orden, los estados de las transiciones (el MID valida cada una con
+   * la máquina de estados). El motivo va en el primero. Sin alerta genérica: informa quien llama.
+   */
+  private registrarTransiciones(
+    contratoId: number,
+    rol: string,
+    transiciones: TransicionEstado[],
+    motivo?: string,
+    alRegistrar?: (t: TransicionEstado) => void
+  ): Observable<unknown> {
+    return from(transiciones).pipe(
+      concatMap((t, i) => {
+        const cambio: CambioEstadoContrato = {
+          usuario_id: this.usuarioId || 1,
+          usuario_rol: rol,
+          estado_parametro_id: t.estadoGeneral,
+          estado_interno_parametro_id: t.destino,
+          ...(i === 0 && motivo ? { motivo } : {}),
+        };
+        return this.contratoMidService
+          .postEstadoContrato(contratoId, cambio, 'todos')
+          .pipe(tap(() => alRegistrar?.(t)));
+      }),
+      last()
+    );
   }
 
   getIconoAccion(accion: string): string {
@@ -751,11 +858,51 @@ export class ConsultaContratoComponent implements OnInit {
         this.openModalObservaciones(contrato.id!);
         break;
       case 'Declinar':
-        this.alertService.showErrorAlert('Trámite de contrato declinado');
+        this.abrirModalDeclinar(contrato);
         break;
       default:
         break;
     }
+  }
+
+  /**
+   * Declina el contrato (fin del trámite) con motivo obligatorio. Reutiliza el modal de motivos
+   * con la transición DECLINAR de la máquina de estados; el MID la valida al registrarla.
+   */
+  abrirModalDeclinar(contrato: ContratoGeneral): void {
+    const permitida = this.transicionContrato(contrato, EVENTOS.DECLINAR);
+    if (!permitida) {
+      this.alertService.showErrorAlert(
+        'Solo el abogado(a) de la unidad ejecutora puede declinar un contrato en Borrador o Rechazado.'
+      );
+      return;
+    }
+    const dialogRef = this.dialog.open(ModalMotivosRechazoComponent, {
+      width: '70vw',
+      data: {
+        contrato_general_id: contrato.id as number,
+        usuario_id: this.usuarioId || 1,
+        rol: permitida.rol,
+        transicion: permitida.transicion,
+        textos: {
+          etiqueta: 'Motivo de la declinación',
+          boton: 'Declinar',
+          confirmacion: '¿Está seguro(a) de declinar el contrato? El trámite termina y no se puede retomar.',
+        },
+      },
+    });
+
+    dialogRef.afterClosed().subscribe((res: ResultadoModalMotivos | undefined) => {
+      if (!res) return;
+      if (!res.rechazado) {
+        this.alertService.showErrorAlert(res.mensaje || 'No fue posible declinar el contrato.');
+        return;
+      }
+      this.marcarEstado(contrato, permitida.transicion);
+      this.actualizarMetricasYAlertas();
+      this.alertService.showSuccessAlert('El contrato fue declinado.');
+      this.consultar(false);
+    });
   }
 
   /**
@@ -801,23 +948,19 @@ export class ConsultaContratoComponent implements OnInit {
    */
   enviarAprobacionJefe(contrato: ContratoGeneral, observacion: string): Observable<void> {
     const contratoId = contrato.id as number;
-    const rolUsuario =
-      (this.roles || []).find((r) => r.includes('ABOGADO')) ||
-      (this.rolActivo === 'ABOGADO'
-        ? 'ABOGADO_CONTRATACION_RECTOR'
-        : 'JEFE_CONTRATACION_RECTOR');
     const usuarioId = this.usuarioId || 1;
 
-    const nuevoEstado: EstadoContrato = {
-      contrato_general_id: { id: contratoId },
-      usuario_id: usuarioId,
-      usuario_rol: rolUsuario,
-      estado_parametro_id:
-        environment.ESTADOS_GENERALES?.POR_SUSCRIBIR || 6773,
-      estado_interno_parametro_id:
-        environment.ESTADOS_INTERNOS.EN_REVISION_JEFE,
-      motivo: observacion || 'Envío a revisión y aprobación de Jefatura',
-    };
+    // El rol y el estado destino salen de la máquina de estados de la unidad del contrato.
+    // Se valida antes de generar la minuta para no registrar documentos de un envío no permitido.
+    const permitida = this.transicionContrato(contrato, EVENTOS.ENVIAR_A_JEFE);
+    if (!permitida) {
+      return throwError(() => ({
+        mensaje:
+          'Solo el abogado(a) de la unidad ejecutora puede enviar el contrato a aprobación desde Borrador o Rechazado.',
+      }));
+    }
+    const { rol: rolUsuario, transicion } = permitida;
+    const motivo = observacion || 'Envío a revisión y aprobación de Jefatura';
 
     return this.minutaDocumentoService
       .registrarMinutaVigente(contratoId, usuarioId, rolUsuario)
@@ -828,11 +971,11 @@ export class ConsultaContratoComponent implements OnInit {
           }))
         ),
         switchMap(() =>
-          this.contratoGeneralCrudService.postEstadoContrato(nuevoEstado, 'todos').pipe(
+          this.registrarTransiciones(contratoId, rolUsuario, [transicion], motivo).pipe(
             catchError((err: unknown) => {
               console.error('Error al persistir estado en backend:', err);
               return throwError(() => ({
-                mensaje: 'No fue posible enviar el contrato para aprobación.',
+                mensaje: motivoDelMid(err, 'No fue posible enviar el contrato para aprobación.'),
               }));
             })
           )
@@ -853,54 +996,20 @@ export class ConsultaContratoComponent implements OnInit {
     });
 
     dialogRef.afterClosed().subscribe((res: ModalAprobacionMasivaResultado) => {
-      if (res && res.confirmado) {
-        const rolUsuario =
-          (this.roles || []).find((r) => r.includes('JEFE')) ||
-          'JEFE_CONTRATACION_RECTOR';
-
-        const peticiones = seleccionados.map((c) => {
-          const nuevoEstado: EstadoContrato = {
-            contrato_general_id: { id: c.id as number },
-            usuario_id: this.usuarioId || 1,
-            usuario_rol: rolUsuario,
-            estado_parametro_id:
-              environment.ESTADOS_GENERALES?.POR_SUSCRIBIR || 6773,
-            estado_interno_parametro_id:
-              environment.ESTADOS_INTERNOS.APROBADO_JEFE,
-            motivo: res.observacion || 'Aprobación oficial con VoBo de Jefatura',
-          };
-          return this.contratoGeneralCrudService.postEstadoContrato(nuevoEstado);
-        });
-
-        forkJoin(peticiones).subscribe({
-          next: () => {
-            seleccionados.forEach((c) => {
-              if (!c.estados) c.estados = {};
-              c.estados.estado_interno_parametro_id =
-                environment.ESTADOS_INTERNOS.APROBADO_JEFE;
-              c.estados.nombre_estado = 'VoBo Jefatura';
-              (c as any).fecha_aprobado = new Date();
-              if (res.observacion) {
-                c.observaciones = res.observacion;
-              }
-            });
-
-            this.seleccionContratos.clear();
-            this.actualizarMetricasYAlertas();
-            this.alertService.showSuccessAlert(
-              `Se ha registrado el VoBo oficial para ${seleccionados.length} contrato(s) satisfactoriamente.`
-            );
-            this.consultar(false);
-          },
-          error: (err) => {
-            console.error('Error al persistir aprobación masiva:', err);
-            this.alertService.showErrorAlert(
-              'Ocurrió un error al registrar la aprobación masiva de contratos.'
-            );
-            this.consultar(false);
-          },
-        });
-      }
+      if (!res?.confirmado) return;
+      const motivo = res.observacion || 'Aprobación oficial con VoBo de Jefatura';
+      // Por contrato, la aprobación del jefe y el envío encadenado (C4+C6 / E4+E6).
+      const plan = seleccionados.map((c) => {
+        const rol = this.rolEnTurnoContrato(c);
+        const pasos = rol
+          ? pasosDeAprobacion(Number(c.unidad_ejecutora_id), this.estadoParaFlujo(c), rol)
+          : [];
+        return { contrato: c, rol, transiciones: pasos, motivo, observacion: res.observacion };
+      });
+      this.ejecutarMasiva(plan, {
+        exito: (n) => `Se ha registrado el VoBo oficial para ${n} contrato(s) satisfactoriamente.`,
+        error: 'No fue posible aprobar el contrato',
+      });
     });
   }
 
@@ -916,69 +1025,118 @@ export class ConsultaContratoComponent implements OnInit {
     });
 
     dialogRef.afterClosed().subscribe((res: ModalRechazoMasivoResultado) => {
-      if (res && res.confirmado) {
-        const rolUsuario =
-          (this.roles || []).find((r) => r.includes('JEFE')) ||
-          'JEFE_CONTRATACION_RECTOR';
-
-        const peticiones = seleccionados.map((c) => {
-          const motivoContrato =
-            (res.tipoObservacion === 'individual' &&
-              res.motivosPorContrato &&
-              c.id &&
-              res.motivosPorContrato[c.id]?.trim()) ||
-            res.motivoGeneral?.trim() ||
-            res.motivo?.trim() ||
-            'Rechazo de contrato por Jefatura';
-
-          const nuevoEstado: EstadoContrato = {
-            contrato_general_id: { id: c.id as number },
-            usuario_id: this.usuarioId || 1,
-            usuario_rol: rolUsuario,
-            estado_parametro_id:
-              environment.ESTADOS_GENERALES?.POR_SUSCRIBIR || 6773,
-            estado_interno_parametro_id:
-              environment.ESTADOS_INTERNOS.RECHAZADO,
-            motivo: motivoContrato,
-          };
-          return this.contratoGeneralCrudService.postEstadoContrato(nuevoEstado);
-        });
-
-        forkJoin(peticiones).subscribe({
-          next: () => {
-            seleccionados.forEach((c) => {
-              if (!c.estados) c.estados = {};
-              c.estados.estado_interno_parametro_id =
-                environment.ESTADOS_INTERNOS.RECHAZADO;
-              c.estados.nombre_estado = 'Rechazado';
-              const motivoContrato =
-                (res.tipoObservacion === 'individual' &&
-                  res.motivosPorContrato &&
-                  c.id &&
-                  res.motivosPorContrato[c.id]?.trim()) ||
-                res.motivoGeneral?.trim() ||
-                res.motivo?.trim() ||
-                '';
-              c.observaciones = motivoContrato;
-            });
-
-            this.seleccionContratos.clear();
-            this.actualizarMetricasYAlertas();
-            this.alertService.showSuccessAlert(
-              `Se devolvieron ${seleccionados.length} contrato(s) con las observaciones de rechazo.`
-            );
-            this.consultar(false);
-          },
-          error: (err) => {
-            console.error('Error al persistir rechazo masivo:', err);
-            this.alertService.showErrorAlert(
-              'Ocurrió un error al registrar el rechazo masivo de contratos.'
-            );
-            this.consultar(false);
-          },
-        });
-      }
+      if (!res?.confirmado) return;
+      const plan = seleccionados.map((c) => {
+        const motivo =
+          (res.tipoObservacion === 'individual' &&
+            res.motivosPorContrato &&
+            c.id &&
+            res.motivosPorContrato[c.id]?.trim()) ||
+          res.motivoGeneral?.trim() ||
+          res.motivo?.trim() ||
+          'Rechazo de contrato por Jefatura';
+        const permitida = this.transicionContrato(c, EVENTOS.RECHAZAR);
+        return {
+          contrato: c,
+          rol: permitida?.rol ?? '',
+          transiciones: permitida ? [permitida.transicion] : [],
+          motivo,
+          observacion: motivo,
+        };
+      });
+      this.ejecutarMasiva(plan, {
+        exito: (n) => `Se devolvieron ${n} contrato(s) con las observaciones de rechazo.`,
+        error: 'No fue posible rechazar el contrato',
+      });
     });
+  }
+
+  /** Refleja en el listado el estado registrado, mientras se recarga la consulta. */
+  private marcarEstado(
+    contrato: ContratoGeneral,
+    transicion: TransicionEstado,
+    observacion?: string
+  ): void {
+    if (!contrato.estados) contrato.estados = {};
+    contrato.estados.estado_interno_parametro_id = transicion.destino;
+    contrato.estados.estado_parametro_id = transicion.estadoGeneral;
+    contrato.estados.nombre_estado = undefined;
+    contrato.estados.nombre_estado = this.getEstadoNombre(contrato);
+    if (observacion) contrato.observaciones = observacion;
+  }
+
+  /**
+   * Acción masiva: excluye los contratos cuya transición no permite la máquina de estados,
+   * registra los demás uno a uno en el MID e informa el resultado real de cada contrato.
+   */
+  private ejecutarMasiva(
+    plan: Array<{
+      contrato: ContratoGeneral;
+      rol: string;
+      transiciones: TransicionEstado[];
+      motivo: string;
+      observacion?: string;
+    }>,
+    textos: { exito: (n: number) => string; error: string }
+  ): void {
+    const permitidos = plan.filter((p) => p.transiciones.length > 0);
+    const excluidos = plan.filter((p) => p.transiciones.length === 0);
+    const etiqueta = (c: ContratoGeneral) =>
+      c.numero_contrato || c.consecutivo_elaboracion || `id ${c.id}`;
+
+    from(permitidos)
+      .pipe(
+        concatMap((p) => {
+          let registrada: TransicionEstado | undefined;
+          return this.registrarTransiciones(
+            p.contrato.id as number,
+            p.rol,
+            p.transiciones,
+            p.motivo,
+            (t) => (registrada = t)
+          ).pipe(
+            map(() => {
+              const final = p.transiciones[p.transiciones.length - 1];
+              this.marcarEstado(p.contrato, final, p.observacion);
+              return { contrato: p.contrato, motivo: '' };
+            }),
+            catchError((err: unknown) => {
+              const motivo = motivoDelMid(err, textos.error);
+              // Si el primer paso quedó registrado, el contrato ya cambió de estado: se avisa
+              // que el siguiente se completa desde «Revisar Contrato».
+              return of({
+                contrato: p.contrato,
+                motivo: registrada
+                  ? `${motivo} (el primer paso quedó registrado; complételo desde «Revisar Contrato»)`
+                  : motivo,
+              });
+            })
+          );
+        }),
+        toArray()
+      )
+      .subscribe((resultados) => {
+        const exitosos = resultados.filter((r) => !r.motivo);
+        const fallidos = resultados.filter((r) => r.motivo);
+        this.seleccionContratos.clear();
+        this.actualizarMetricasYAlertas();
+        this.consultar(false);
+
+        if (fallidos.length === 0 && excluidos.length === 0) {
+          this.alertService.showSuccessAlert(textos.exito(exitosos.length));
+          return;
+        }
+        const lineas = [
+          ...fallidos.map((r) => `${etiqueta(r.contrato)}: ${r.motivo}`),
+          ...excluidos.map(
+            (p) => `${etiqueta(p.contrato)}: la acción no está permitida en su estado o unidad ejecutora`
+          ),
+        ];
+        this.alertService.showErrorAlert(
+          `Se procesaron ${exitosos.length} de ${plan.length} contrato(s). ${lineas.join('. ')}.`,
+          'Resultado de la acción masiva'
+        );
+      });
   }
 
   openModalObservaciones(idContrato: number): void {
