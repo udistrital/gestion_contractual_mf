@@ -1,12 +1,14 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, forkJoin, of } from 'rxjs';
+import { Observable, forkJoin, from, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import { RequestManager } from 'src/app/managers/requestManager';
+import { ParametrosService } from 'src/app/services/parametros.service';
 import { ContratoGeneralMidService } from 'src/app/services/contrato-general-mid.service';
 import { TercerosCrudService } from 'src/app/services/tercero-crud.service';
 import { VigenciaService } from 'src/app/services/vigencia.service';
-import { ContratoTablero, USUARIO_ID_GENERICO } from '../types/tablero.models';
+import { ContratoTablero, EstadoHistorial, USUARIO_ID_GENERICO } from '../types/tablero.models';
 import { diasEntre, estadoPorId } from '../utils/tablero.utils';
+import { environment } from 'src/environments/environment';
 
 // Fila de GET tableros/contratos del MID, que la toma del CRUD: solo Ids. El CRUD ya
 // calcula el estado actual, la fecha desde la que está en ese estado y el abogado.
@@ -20,6 +22,8 @@ interface ContratoTableroCrud {
   unidad_ejecutora_id: number;
   estado_parametro_id: number | null;
   fecha_estado: string | null;
+  estado_interno_parametro_id?: number | null;
+  fecha_estado_interno?: string | null;
   abogado_id: number | null;
 }
 
@@ -32,6 +36,7 @@ export class TableroDatosService {
   private readonly contratoMidService = inject(ContratoGeneralMidService);
   private readonly tercerosService = inject(TercerosCrudService);
   private readonly vigenciaService = inject(VigenciaService);
+  private readonly parametrosService = inject(ParametrosService);
 
   // Contratos activos de la vigencia (año; vacía = todas) y de las unidades ejecutoras
   // del usuario, en uno de los estados del tablero, con su estado actual,
@@ -105,7 +110,36 @@ export class TableroDatosService {
       dependencia: '',
       abogadoId,
       abogado: '',
+      estadoInternoId: c.estado_interno_parametro_id ?? null,
+      diasEnEstadoInterno: c.fecha_estado_interno
+        ? Math.max(0, diasEntre(new Date(c.fecha_estado_interno.substring(0, 19)), hoy))
+        : 0,
+      unidadId: Number(c.unidad_ejecutora_id),
     };
+  }
+
+  // Historial de estados activos del contrato, del más antiguo al más reciente. GET estados
+  // del MID devuelve el nombre de cada estado: se vuelve a su Id con los mismos parámetros.
+  historialEstados(contratoId: number): Observable<EstadoHistorial[]> {
+    const { TIPO_ESTADO_ID, TIPO_ESTADO_INTERNO_ID } = environment;
+    return forkJoin({
+      estados: this.contratoMidService.getEstados(contratoId),
+      parametros: from(this.parametrosService.getParametrosPorTipo([TIPO_ESTADO_ID, TIPO_ESTADO_INTERNO_ID])),
+    }).pipe(
+      map(({ estados, parametros }) => {
+        if (!Array.isArray(estados?.Data)) throw new Error('Respuesta inválida de estados');
+        const id = (tipo: number, valor: any): number | null =>
+          typeof valor === 'number' ? valor : parametros?.[tipo]?.find((p) => p.Nombre === valor)?.Id ?? null;
+        return estados.Data.filter((e: any) => e?.id && e.activo !== false)
+          .sort((a: any, b: any) => String(a.fecha_creacion).localeCompare(String(b.fecha_creacion)) || a.id - b.id)
+          .map((e: any) => ({
+            estado_parametro_id: id(TIPO_ESTADO_ID, e.estado_parametro_id),
+            estado_interno_parametro_id: id(TIPO_ESTADO_INTERNO_ID, e.estado_interno_parametro_id),
+            fecha_creacion: e.fecha_creacion ?? null,
+            actual: !!e.actual,
+          }));
+      })
+    );
   }
 
   private nombresDependencias(contratos: ContratoTablero[]): Observable<Map<number, string>> {
