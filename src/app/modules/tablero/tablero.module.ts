@@ -7,6 +7,7 @@ import { CargaAbogadosComponent } from './carga-abogados/carga-abogados.componen
 import { PanelConsultaComponent } from './panel-consulta/panel-consulta.component';
 import { InicioTableroComponent } from './inicio-tablero/inicio-tablero.component';
 import { SemaforoGestionComponent } from './semaforo-gestion/semaforo-gestion.component';
+import { ModalEtapasContratoComponent } from './modal-etapas-contrato/modal-etapas-contrato.component';
 
 const componentes = [
   ResumenEstadosComponent,
@@ -16,6 +17,7 @@ const componentes = [
   PanelConsultaComponent,
   InicioTableroComponent,
   SemaforoGestionComponent,
+  ModalEtapasContratoComponent,
 ];
 
 @NgModule({
