@@ -13,7 +13,13 @@ import { ParametrosService } from 'src/app/services/parametros.service';
 import { environment } from 'src/environments/environment';
 import { aFechaCrud, desdeFechaCrud } from 'src/app/utils/fechas-crud';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
-import { ContratoGeneralMidService } from 'src/app/services/contrato-general-mid.service';
+import { ContratoGeneralMidService, motivoDelMid } from 'src/app/services/contrato-general-mid.service';
+import {
+  EVENTOS,
+  TransicionEstado,
+  rolEnTurno,
+  transicionActiva,
+} from 'src/app/utils/maquina-estados';
 import { VigenciaService } from 'src/app/services/vigencia.service';
 import { RolService } from 'src/app/services/rol.service';
 import { AlertService } from 'src/app/services/alert.service';
@@ -27,7 +33,6 @@ import {
 import {
   ApiResponse,
   ContratoGeneral,
-  EstadoContrato,
   ParametroResponse,
   SimpleItem,
 } from 'src/app/types/types';
@@ -175,9 +180,9 @@ export class PasoInfoGeneralComponent implements OnInit {
   vigenciasConvenio: ParametroResponse[] = [];
   convenios: ParametroResponse[] = [];
 
-  //Estado
-  estado_id: number | null = environment.ESTADOS_GENERALES.POR_SUSCRIBIR;
-  estado_interno_id: number | null = environment.ESTADOS_INTERNOS.BORRADOR;
+  // Estado inicial del contrato (C1/E1 de la máquina de estados): se resuelve antes de crearlo.
+  private transicionRegistro: TransicionEstado | null = null;
+  private rolRegistro = '';
 
   constructor() {
     effect(() => {
@@ -536,7 +541,8 @@ export class PasoInfoGeneralComponent implements OnInit {
     }
 
     const formData = this.formInfoGeneral.value;
-    const unidad_ejecutora_id = String(formData.unidadEjecutoraId);
+    // getRawValue: con una sola unidad permitida el select la deja deshabilitada y .value la omite.
+    const unidad_ejecutora_id = String(this.formInfoGeneral.getRawValue().unidadEjecutoraId);
 
     // Un contrato existente ya tiene consecutivo: no se pide otro.
     if (this.contratoGeneral()?.id) {
@@ -571,7 +577,31 @@ export class PasoInfoGeneralComponent implements OnInit {
     );
   }
 
+  /**
+   * Valida con la máquina de estados que el usuario pueda registrar contratos en la unidad
+   * ejecutora (abogado(a) de esa unidad) antes de pedir el consecutivo, para no crear un
+   * contrato que quede sin estado.
+   */
+  private prepararRegistro(unidad_ejecutora_id: number): boolean {
+    const rol = rolEnTurno(unidad_ejecutora_id, null, this.roles);
+    const transicion = rol
+      ? transicionActiva(unidad_ejecutora_id, null, EVENTOS.REGISTRAR, rol)
+      : null;
+    if (!transicion) {
+      this.guardando.set(false);
+      this.alertService.showErrorAlert(
+        'Solo el abogado(a) de la unidad ejecutora seleccionada puede registrar contratos en ella.',
+        'Registro no permitido'
+      );
+      return false;
+    }
+    this.rolRegistro = rol;
+    this.transicionRegistro = transicion;
+    return true;
+  }
+
   private pedirConsecutivo(unidad_ejecutora_id: number, vigenciaId: number, reintento = false) {
+    if (!reintento && !this.prepararRegistro(unidad_ejecutora_id)) return;
     // Obtener el consecutivo del contrato
     this.contratoGeneralMidService
       .postConsecutivo({ unidad_ejecutora_id, vigencia_id: vigenciaId })
@@ -630,7 +660,7 @@ export class PasoInfoGeneralComponent implements OnInit {
       procedimiento_id: formData.procedimientoId,
       plazo_ejecucion: Number(formData.plazoEjecucion),
       unidad_ejecucion_id: formData.unidadEjecucionId,
-      unidad_ejecutora_id: formData.unidadEjecutoraId,
+      unidad_ejecutora_id: this.formInfoGeneral.getRawValue().unidadEjecutoraId,
     };
 
     const contratoId = this.contratoGeneral()?.id;
@@ -646,16 +676,24 @@ export class PasoInfoGeneralComponent implements OnInit {
     saveOperation.subscribe({
       next: async (response: ApiResponse<any>) => {
         // El estado inicial solo se registra al crear: editar no cambia el estado del contrato.
+        let errorEstado: string | null = null;
         if (!contratoId) {
-          await this.guardarEstado(response.Data.id);
+          errorEstado = await this.guardarEstado(response.Data.id);
         } else if (formParsed.aplica_poliza === false) {
           await this.desactivarAmparosSiExisten(contratoId);
         }
 
-        this.alertService.showSuccessAlert(
-          'Los datos se guardaron correctamente. IDs: ' + response.Data.id,
-          'Datos guardados'
-        );
+        if (errorEstado) {
+          this.alertService.showErrorAlert(
+            `El contrato se guardó (ID ${response.Data.id}), pero no se registró su estado inicial: ${errorEstado}`,
+            'Estado inicial no registrado'
+          );
+        } else {
+          this.alertService.showSuccessAlert(
+            'Los datos se guardaron correctamente. IDs: ' + response.Data.id,
+            'Datos guardados'
+          );
+        }
 
         this.initialFormValue = this.formInfoGeneral.value;
         this.formSaved = true;
@@ -710,28 +748,28 @@ export class PasoInfoGeneralComponent implements OnInit {
     }
   }
 
-  private async guardarEstado(contratoId: number) {
-    if (this.estado_id === null || this.estado_interno_id === null) return;
+  /**
+   * Registra en el MID el estado inicial resuelto por la máquina de estados. Devuelve el motivo
+   * si no se pudo registrar, o `null`.
+   */
+  private async guardarEstado(contratoId: number): Promise<string | null> {
+    const transicion = this.transicionRegistro;
+    if (!transicion) return 'no se resolvió la transición de registro';
 
-    const rol =
-      this.roles.find((item) => item.includes('ABOGADO')) || 'ABOGADO';
     const usuarioId = await this.userService.getPersonaId().catch(() => 1);
-    const estado: EstadoContrato = {
-      contrato_general_id: { id: contratoId },
-      usuario_id: usuarioId,
-      usuario_rol: rol,
-      estado_parametro_id: this.estado_id,
-      estado_interno_parametro_id: this.estado_interno_id,
-    };
-
-    this.contratoGeneralCrudService.postEstadoContrato(estado).subscribe({
-      next: (response: any) => {
-        return response;
-      },
-      error: (error: any) => {
-        throw new Error('Error al guardar estado');
-      },
-    });
+    try {
+      await firstValueFrom(
+        this.contratoGeneralMidService.postEstadoContrato(contratoId, {
+          usuario_id: usuarioId,
+          usuario_rol: this.rolRegistro,
+          estado_parametro_id: transicion.estadoGeneral,
+          estado_interno_parametro_id: transicion.destino,
+        })
+      );
+      return null;
+    } catch (error) {
+      return motivoDelMid(error, 'error al registrar el estado');
+    }
   }
 
   async onInView(inView: boolean) {

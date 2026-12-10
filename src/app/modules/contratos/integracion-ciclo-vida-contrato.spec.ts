@@ -25,6 +25,8 @@ import { MinutaDocumentoService } from 'src/app/services/minuta-documento.servic
  * 2. Casos de error: contrato inexistente con 404 real, bloqueo de guardado, y fallo de servicios sin confirmación falsa.
  * 3. Acciones disponibles y datos consultados según roles (ABOGADO vs JEFE) y segregación por unidad ejecutora.
  */
+
+const RECTORIA = environment.UNIDADES_EJECUTORAS.RECTORIA;
 describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)', () => {
   const VIGENCIA_PARAM_ID = 9001;
 
@@ -54,6 +56,7 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
     let midServiceMock: {
       postConsecutivo: jest.Mock;
       getContratos: jest.Mock;
+      postEstadoContrato: jest.Mock;
     };
 
     beforeEach(() => {
@@ -66,6 +69,7 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
 
       midServiceMock = {
         postConsecutivo: jest.fn().mockReturnValue(of({ Success: true, Status: 200, Data: 'CT-2026-101' })),
+        postEstadoContrato: jest.fn().mockReturnValue(of({ Success: true, Status: 201, Data: { estado: { id: 1 } } })),
         getContratos: jest.fn().mockReturnValue(of({
           Success: true,
           Status: 200,
@@ -121,7 +125,7 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
       expect(crudServiceMock.put).not.toHaveBeenCalled();
     });
 
-    it('al crear un contrato nuevo pide consecutivo al MID, hace POST al CRUD y crea estado Borrador', async () => {
+    it('al crear un contrato nuevo pide consecutivo al MID, hace POST al CRUD y registra el estado Borrador en el MID', async () => {
       const fixture = TestBed.createComponent(PasoInfoGeneralComponent);
       const component = fixture.componentInstance;
       fixture.componentRef.setInput('contratoGeneral', null);
@@ -129,7 +133,7 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
 
       // Diligenciar todos los campos obligatorios para que el formulario sea genuinamente válido
       component.formInfoGeneral.patchValue({
-        unidadEjecutoraId: 1,
+        unidadEjecutoraId: RECTORIA,
         tipoCompromisoId: 1,
         tipoContratoId: 2,
         modalidadSeleccionId: 3,
@@ -147,16 +151,21 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
       await new Promise((resuelto) => setTimeout(resuelto));
 
       expect(midServiceMock.postConsecutivo).toHaveBeenCalledWith(
-        expect.objectContaining({ unidad_ejecutora_id: 1, vigencia_id: VIGENCIA_PARAM_ID })
+        expect.objectContaining({ unidad_ejecutora_id: RECTORIA, vigencia_id: VIGENCIA_PARAM_ID })
       );
       expect(crudServiceMock.post).toHaveBeenCalledWith(
         expect.objectContaining({
           consecutivo_elaboracion: 'CT-2026-101',
           vigencia_id: VIGENCIA_PARAM_ID,
-          unidad_ejecutora_id: 1,
+          unidad_ejecutora_id: RECTORIA,
         })
       );
-      expect(crudServiceMock.postEstadoContrato).toHaveBeenCalled();
+      // El estado inicial (C1) se registra en el MID, que valida la transición.
+      expect(midServiceMock.postEstadoContrato).toHaveBeenCalledWith(
+        101,
+        expect.objectContaining({ estado_interno_parametro_id: environment.ESTADOS_INTERNOS.BORRADOR })
+      );
+      expect(crudServiceMock.postEstadoContrato).not.toHaveBeenCalled();
       expect(crudServiceMock.put).not.toHaveBeenCalled();
     });
 
@@ -344,7 +353,7 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
       component.rolActivo = 'ABOGADO';
       const contratoBorrador: ContratoGeneral = {
         id: 1,
-        unidad_ejecutora_id: 1,
+        unidad_ejecutora_id: RECTORIA,
         estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.BORRADOR },
       };
       const accionesBorrador = component.getAccionesPorRolYEstado(contratoBorrador);
@@ -354,7 +363,7 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
 
       const contratoRechazado: ContratoGeneral = {
         id: 2,
-        unidad_ejecutora_id: 1,
+        unidad_ejecutora_id: RECTORIA,
         estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.RECHAZADO },
       };
       const accionesRechazado = component.getAccionesPorRolYEstado(contratoRechazado);
@@ -364,9 +373,10 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
 
     it('el rol JEFE dispone de "Revisar Contrato" para contratos en revisión y habilita selección múltiple', () => {
       component.cambiarRolPruebas('JEFE');
+      component.roles = ['JEFE_CONTRATACION_RECTOR'];
       const contratoEnRevision: ContratoGeneral = {
         id: 3,
-        unidad_ejecutora_id: 1,
+        unidad_ejecutora_id: RECTORIA,
         estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.EN_REVISION_JEFE },
       };
       const accionesJefe = component.getAccionesPorRolYEstado(contratoEnRevision);
