@@ -1,4 +1,5 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import {
   AlertaContrato,
   DIAS_ALERTA_MAXIMO,
@@ -6,6 +7,8 @@ import {
   ESTADOS_TABLERO,
   TipoAlerta,
 } from '../../../types/tablero.models';
+import { etapasDelEstado } from '../../../utils/tablero.utils';
+import { ModalEtapasContratoComponent } from '../modal-etapas-contrato/modal-etapas-contrato.component';
 
 export interface TipoAlertaVista {
   tipo: TipoAlerta;
@@ -70,4 +73,25 @@ export class AlertasGestionComponent {
   elegir(t: TipoAlertaVista): void {
     if (this.seleccionable()) this.seleccionarEstado.emit(t.valor);
   }
+
+  private readonly dialog = inject(MatDialog);
+
+  // Solo los estados con etapas internas (Por suscribir y Suscrito) abren el detalle
+  tieneEtapas(a: AlertaContrato): boolean {
+    return etapasDelEstado(a.contrato.unidadId, a.contrato.estado).length > 0;
+  }
+
+  abrirEtapas(a: AlertaContrato): void {
+    if (!this.tieneEtapas(a)) return;
+    abrirModalEtapas(this.dialog, a);
+  }
+}
+
+export function abrirModalEtapas(dialog: MatDialog, a: AlertaContrato): void {
+  dialog.open(ModalEtapasContratoComponent, {
+    data: { contrato: a.contrato },
+    width: '760px',
+    maxWidth: '95vw',
+    autoFocus: false,
+  });
 }

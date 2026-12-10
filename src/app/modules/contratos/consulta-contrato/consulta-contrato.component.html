@@ -101,10 +101,11 @@
     </header>
 
     <!-- Resumen por estado y alertas de gestión (tablero: solo Jefe y Abogado) -->
-    @if (rolActivo === 'JEFE' || rolActivo === 'ABOGADO') {
+    @if ((rolActivo === 'JEFE' || rolActivo === 'ABOGADO') && unidadesPanel.length) {
       <app-panel-consulta
         [vigencia]="vigenciaSeleccionada"
         [rol]="rolActivo"
+        [unidades]="unidadesPanel"
         [estadoActivo]="estadoTabActivo"
         (seleccionarEstado)="seleccionarPestanaEstado($event)"
       ></app-panel-consulta>

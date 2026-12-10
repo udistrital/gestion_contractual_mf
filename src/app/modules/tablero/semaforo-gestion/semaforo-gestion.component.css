@@ -156,3 +156,18 @@
 .ok {
   color: var(--tb-legalizado);
 }
+
+/* Alertas de Por suscribir y Suscrito: abren el detalle de etapas internas */
+.item.con-etapas {
+  cursor: pointer;
+  margin: 0 -6px;
+  padding-left: 6px;
+  padding-right: 6px;
+  border-radius: 6px;
+}
+
+.item.con-etapas:hover,
+.item.con-etapas:focus-visible {
+  background: var(--tb-alerta-suave);
+  outline: none;
+}

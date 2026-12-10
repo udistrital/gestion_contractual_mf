@@ -35,6 +35,7 @@ describe('PanelConsultaComponent', () => {
   const crear = async (personaId: Promise<number>, rol: 'JEFE' | 'ABOGADO' = 'JEFE') => {
     configurar(() => personaId);
     fixture.componentRef.setInput('rol', rol);
+    fixture.componentRef.setInput('unidades', [6818]);
     fixture.componentRef.setInput('vigencia', '2026');
     fixture.detectChanges();
     await fixture.whenStable();
@@ -45,12 +46,22 @@ describe('PanelConsultaComponent', () => {
 
   it('jefe: resume todos los contratos de la vigencia', async () => {
     await crear(Promise.resolve(500));
-    expect(datos.cargarContratos).toHaveBeenCalledWith('2026');
+    expect(datos.cargarContratos).toHaveBeenCalledWith('2026', [6818]);
     expect(component.conteo().total).toBe(3);
     expect(component.alertas()).toHaveLength(1);
     expect(component.detalleTotal()).toBe('Vigencia 2026');
     expect(fixture.nativeElement.querySelector('app-resumen-estados')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('app-alertas-gestion')).not.toBeNull();
+  });
+
+  it('consulta solo la unidad ejecutora del rol (IDEXUD)', async () => {
+    configurar(() => Promise.resolve(500));
+    fixture.componentRef.setInput('rol', 'JEFE');
+    fixture.componentRef.setInput('unidades', [6819]);
+    fixture.componentRef.setInput('vigencia', '2026');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(datos.cargarContratos).toHaveBeenCalledWith('2026', [6819]);
   });
 
   it('abogado: solo sus contratos', async () => {
@@ -65,7 +76,7 @@ describe('PanelConsultaComponent', () => {
     fixture.componentRef.setInput('vigencia', '');
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(datos.cargarContratos).toHaveBeenLastCalledWith('');
+    expect(datos.cargarContratos).toHaveBeenLastCalledWith('', [6818]);
     expect(component.detalleTotal()).toBe('Todas las vigencias');
   });
 
@@ -73,6 +84,7 @@ describe('PanelConsultaComponent', () => {
     const pendiente = new Subject<ContratoTablero[]>();
     configurar(() => Promise.resolve(500), pendiente);
     fixture.componentRef.setInput('rol', 'JEFE');
+    fixture.componentRef.setInput('unidades', [6818]);
     fixture.componentRef.setInput('vigencia', '2026');
     fixture.detectChanges();
     await fixture.whenStable();
@@ -91,6 +103,7 @@ describe('PanelConsultaComponent', () => {
   it('una vigencia sin contratos muestra el resumen vacío, no un error', async () => {
     configurar(() => Promise.resolve(500), of([]));
     fixture.componentRef.setInput('rol', 'JEFE');
+    fixture.componentRef.setInput('unidades', [6818]);
     fixture.componentRef.setInput('vigencia', '2026');
     fixture.detectChanges();
     await fixture.whenStable();
@@ -123,6 +136,7 @@ describe('PanelConsultaComponent', () => {
     jest.useFakeTimers();
     configurar(() => Promise.reject(new Error('No id found')));
     fixture.componentRef.setInput('rol', 'ABOGADO');
+    fixture.componentRef.setInput('unidades', [6818]);
     fixture.componentRef.setInput('vigencia', '2026');
     fixture.detectChanges();
     await jest.advanceTimersByTimeAsync(1000);
@@ -146,6 +160,7 @@ describe('PanelConsultaComponent', () => {
     const getPersonaId = jest.fn().mockRejectedValueOnce(new Error('No id found')).mockResolvedValue(500);
     configurar(getPersonaId);
     fixture.componentRef.setInput('rol', 'ABOGADO');
+    fixture.componentRef.setInput('unidades', [6818]);
     fixture.componentRef.setInput('vigencia', '2026');
     fixture.detectChanges();
     await jest.advanceTimersByTimeAsync(0);
@@ -162,6 +177,7 @@ describe('PanelConsultaComponent', () => {
     jest.useFakeTimers();
     configurar(() => Promise.reject(new Error('No id found')));
     fixture.componentRef.setInput('rol', 'JEFE');
+    fixture.componentRef.setInput('unidades', [6818]);
     fixture.componentRef.setInput('vigencia', '2026');
     fixture.detectChanges();
     await jest.advanceTimersByTimeAsync(0);

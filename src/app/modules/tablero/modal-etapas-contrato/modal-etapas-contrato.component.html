@@ -1,0 +1,68 @@
+<section class="modal-etapas" aria-label="Etapas internas del contrato">
+  <div class="tb-card-header encabezado">
+    <div>
+      <h2>Contrato {{ contrato.numero }}</h2>
+      <p>{{ contrato.dependencia }}</p>
+    </div>
+    <span class="tb-espacio"></span>
+    @if (estado) {
+      <span class="tb-pill estado" [attr.data-estado]="estado.clave">{{ estado.nombre }}</span>
+    }
+    <button mat-icon-button mat-dialog-close aria-label="Cerrar">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <div class="tb-card-body">
+    @if (cargando()) {
+      <div class="tb-vacio"><mat-spinner diameter="32"></mat-spinner></div>
+    } @else if (error()) {
+      <div class="tb-vacio">
+        <mat-icon>error_outline</mat-icon>
+        <div>No fue posible consultar las etapas del contrato.</div>
+      </div>
+    } @else if (etapas().length === 0) {
+      <div class="tb-vacio">
+        <mat-icon>info</mat-icon>
+        <div>El estado {{ estado?.nombre }} no tiene etapas internas.</div>
+      </div>
+    } @else {
+      <p class="resumen">
+        @if (actual(); as a) {
+          Va en <b>{{ a.nombre }}</b>@if (a.fecha) { desde el {{ a.fecha }}}.
+        } @else {
+          Sin etapa interna registrada.
+        }
+        @if (pendientes() > 0 && siguiente) {
+          Le {{ pendientes() === 1 ? 'falta 1 etapa' : 'faltan ' + pendientes() + ' etapas' }} para pasar a {{ siguiente }}.
+        } @else if (actual()) {
+          Completó las etapas de {{ estado?.nombre }}.
+        }
+      </p>
+
+      <ol class="pasos">
+        @for (e of etapas(); track $index; let i = $index) {
+          <li class="paso" [ngClass]="e.situacion" [attr.aria-current]="e.situacion === 'actual' ? 'step' : null">
+            <span class="punto">
+              @if (e.situacion === 'completada') {
+                <mat-icon>check</mat-icon>
+              } @else {
+                {{ i + 1 }}
+              }
+            </span>
+            <span class="nombre">{{ e.nombre }}</span>
+            <small class="fecha">
+              @if (e.fecha) {
+                {{ e.fecha }}
+              } @else if (e.situacion === 'pendiente') {
+                Pendiente
+              } @else {
+                Sin fecha
+              }
+            </small>
+          </li>
+        }
+      </ol>
+    }
+  </div>
+</section>

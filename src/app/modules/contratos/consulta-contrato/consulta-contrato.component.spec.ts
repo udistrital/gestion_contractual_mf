@@ -177,6 +177,22 @@ describe('ConsultaContratoComponent', () => {
     expect(component.rolActivo).toBe('PROVEEDOR');
   });
 
+  it('debe pasar al resumen de estados solo la unidad ejecutora del rol del tablero', () => {
+    expect(component.unidadesPanel).toEqual([6818]);
+  });
+
+  it.each([
+    [['JEFE_CONTRATACION_IDEXUD'], [6819]],
+    [['ABOGADO_CONTRATACION_RECTOR'], [6818]],
+    [['ADMIN_ARGO'], []],
+    [['CONTRATISTA'], []],
+  ])('roles %p: el resumen de estados consulta las unidades %p', async (roles, unidades) => {
+    mockRolService.getRol.mockReturnValue(roles);
+    const comp = TestBed.createComponent(ConsultaContratoComponent).componentInstance;
+    await comp.ngOnInit();
+    expect(comp.unidadesPanel).toEqual(unidades);
+  });
+
   it('debe permitir cambiar de rol en modo pruebas', () => {
     component.cambiarRolPruebas('ABOGADO');
     expect(component.rolActivo).toBe('ABOGADO');

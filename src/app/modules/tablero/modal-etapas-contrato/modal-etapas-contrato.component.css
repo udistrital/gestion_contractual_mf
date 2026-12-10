@@ -1,0 +1,121 @@
+.modal-etapas {
+  color: var(--tb-texto);
+}
+
+.encabezado {
+  align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--tb-borde);
+}
+
+.estado {
+  background: var(--tb-primario-suave);
+  color: var(--tb-primario);
+}
+
+.estado[data-estado='porSuscribir'] {
+  background: var(--tb-por-suscribir-suave);
+  color: var(--md-warning-900, #f8961b);
+}
+
+.estado[data-estado='suscrito'] {
+  background: var(--tb-suscrito-suave);
+  color: var(--tb-suscrito);
+}
+
+.resumen {
+  margin: 0 0 18px;
+  font-size: 13px;
+}
+
+/* Pasos en línea (como el diseño de referencia): punto, línea y etiqueta debajo */
+.pasos {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0 0 4px;
+  overflow-x: auto;
+}
+
+.paso {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 92px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0 4px;
+}
+
+/* Línea hacia el paso anterior */
+.paso + .paso::before {
+  content: '';
+  position: absolute;
+  top: 13px;
+  right: 50%;
+  width: 100%;
+  height: 3px;
+  background: var(--tb-borde);
+}
+
+.paso.completada + .paso::before {
+  background: var(--tb-primario);
+}
+
+.punto {
+  position: relative;
+  z-index: 1;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--tb-superficie);
+  border: 3px solid var(--tb-borde);
+  color: var(--tb-texto-suave);
+  box-sizing: border-box;
+}
+
+.punto mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+}
+
+.completada .punto {
+  background: var(--tb-primario);
+  border-color: var(--tb-primario);
+  color: #ffffff;
+}
+
+.actual .punto {
+  border-color: var(--tb-alerta);
+  color: var(--tb-texto);
+  box-shadow: 0 0 0 4px var(--tb-alerta-suave);
+}
+
+.nombre {
+  margin-top: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.pendiente .nombre {
+  color: var(--tb-texto-suave);
+  font-weight: 500;
+}
+
+.fecha {
+  margin-top: 2px;
+  font-size: 10.5px;
+  color: var(--tb-texto-suave);
+}
+
+.actual .fecha {
+  color: var(--md-warning-900, #f8961b);
+  font-weight: 700;
+}

@@ -3,6 +3,9 @@ import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { AlertasGestionComponent } from './alertas-gestion.component';
 import { calcularAlertas } from '../../../utils/tablero.utils';
 import { contratoPrueba } from '../../../testing/contratos-prueba';
+import { MatDialog } from '@angular/material/dialog';
+import { environment } from 'src/environments/environment';
+import { ModalEtapasContratoComponent } from '../modal-etapas-contrato/modal-etapas-contrato.component';
 
 describe('AlertasGestionComponent', () => {
   let fixture: ComponentFixture<AlertasGestionComponent>;
@@ -93,5 +96,30 @@ describe('AlertasGestionComponent', () => {
     fixture.componentRef.setInput('alertas', []);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Sin contratos pendientes de gestión.');
+  });
+  it('abre el modal de etapas solo para contratos con etapas internas', () => {
+    const dialog = { open: jest.fn() };
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      declarations: [AlertasGestionComponent],
+      providers: [{ provide: MatDialog, useValue: dialog }],
+      schemas: [NO_ERRORS_SCHEMA],
+    });
+    const otro = TestBed.createComponent(AlertasGestionComponent).componentInstance;
+    const alertasClic = calcularAlertas(
+      [
+        contratoPrueba({ id: 8, diasEnEstado: 6, unidadId: environment.UNIDADES_EJECUTORAS.RECTORIA }),
+        contratoPrueba({ id: 9, estado: 'legalizado', diasEnEstado: 5, unidadId: environment.UNIDADES_EJECUTORAS.RECTORIA }),
+      ],
+      new Date(2026, 9, 20)
+    );
+    const conEtapas = alertasClic.find((a) => a.contrato.id === 8)!;
+    const sinEtapas = alertasClic.find((a) => a.contrato.id === 9)!;
+
+    otro.abrirEtapas(sinEtapas);
+    expect(dialog.open).not.toHaveBeenCalled();
+
+    otro.abrirEtapas(conEtapas);
+    expect(dialog.open).toHaveBeenCalledWith(ModalEtapasContratoComponent, expect.objectContaining({ data: { contrato: conEtapas.contrato } }));
   });
 });

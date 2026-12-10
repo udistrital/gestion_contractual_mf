@@ -33,6 +33,7 @@ import { Observable, catchError, forkJoin, map, switchMap, throwError } from 'rx
 import { MinutaDocumentoService } from 'src/app/services/minuta-documento.service';
 import { mensajeDeErrorMinuta } from 'src/app/services/minuta-mid.service';
 import { MENSAJES_MINUTA } from 'src/app/core/constants/mensajes-minuta';
+import { unidadesTablero } from 'src/app/utils/tablero.utils';
 import {
   MomentDateAdapter,
   MAT_MOMENT_DATE_ADAPTER_OPTIONS,
@@ -94,6 +95,9 @@ export class ConsultaContratoComponent implements OnInit {
   // Control de Rol y Modo Pruebas
   rolActivo: RolConsulta | null = null;
   mostrarSelectorRol: boolean = Boolean(environment.MOSTRAR_SELECTOR_ROL);
+
+  // Unidades ejecutoras de los roles del tablero: el resumen de estados solo consulta las suyas
+  unidadesPanel: number[] = [];
 
   get esRolGestion(): boolean {
     return this.rolActivo === 'JEFE' || this.rolActivo === 'ABOGADO';
@@ -230,6 +234,7 @@ export class ConsultaContratoComponent implements OnInit {
       // Ignorar fallback en pruebas
     }
     this.roles = this.rolService.getRol();
+    this.unidadesPanel = unidadesTablero(this.roles || []);
     this.determinarRolInicial();
     await this.loadInitialData();
 
