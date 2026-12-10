@@ -151,7 +151,7 @@ const TRANSICIONES_RECTORIA: TransicionEstado[] = [
     evento: EVENTOS.SOLICITAR_AJUSTE,
     actividad: 'Revisar Contrato Firmado por las partes y póliza',
     roles: [ROLES.ABOGADO_RECTORIA],
-    destino: EI.EN_AJUSTE_CONTRATISTA,
+    destino: EI.AJUSTE_CONTRATISTA,
     estadoGeneral: EG.SUSCRITO,
     pendiente: ['P12'],
   },
@@ -165,7 +165,7 @@ const TRANSICIONES_RECTORIA: TransicionEstado[] = [
   },
   {
     // Actor por definir en la matriz: se restringe al abogado (a) que solicitó el ajuste.
-    origen: [EI.EN_AJUSTE_CONTRATISTA],
+    origen: [EI.AJUSTE_CONTRATISTA],
     evento: EVENTOS.ENVIAR_A_CONTRATISTA,
     actividad: 'Sin actividad definida en el diagrama',
     roles: [ROLES.ABOGADO_RECTORIA],
@@ -288,7 +288,7 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
     evento: EVENTOS.SOLICITAR_AJUSTE,
     actividad: 'Revisar Contrato Firmado por las partes y póliza',
     roles: [ROLES.ABOGADO_IDEXUD],
-    destino: EI.EN_AJUSTE_CONTRATISTA,
+    destino: EI.AJUSTE_CONTRATISTA,
     estadoGeneral: EG.SUSCRITO,
     pendiente: ['P12'],
   },
@@ -303,7 +303,7 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
   {
     // Actor por definir en la matriz: se restringe al abogado (a) que solicitó el ajuste.
     // Al volver a EN_FIRMA_CONTRATISTA, el ordenador del gasto firma de nuevo.
-    origen: [EI.EN_AJUSTE_CONTRATISTA],
+    origen: [EI.AJUSTE_CONTRATISTA],
     evento: EVENTOS.ENVIAR_A_CONTRATISTA,
     actividad: 'Sin actividad definida en el diagrama',
     roles: [ROLES.ABOGADO_IDEXUD],
@@ -340,7 +340,7 @@ export function resolverTransicion(
   );
 }
 
-/** Id de un estado que Parámetros aún no ha creado (p. ej. EN_AJUSTE_CONTRATISTA en 0). */
+/** Id de un estado que Parámetros aún no ha creado (p. ej. AJUSTE_CONTRATISTA en 0). */
 const SIN_ID = 0;
 
 /** Una fila que pasa por un estado sin id no se conecta al flujo hasta que exista el parámetro. */
@@ -391,7 +391,7 @@ const EVENTOS_ENCADENADOS: Evento[] = [
  * Transiciones que registra la aprobación del actor en turno, en orden: la de aprobar,
  * revisar o firmar y, si desde su destino sigue un envío o un paso automático del mismo
  * actor (o sin actor), también esa (un clic, dos estados). Si en ese estado el actor solo
- * puede enviar (retorno desde EN_AJUSTE_CONTRATISTA, C14/E16), ese envío es el paso.
+ * puede enviar (retorno desde AJUSTE_CONTRATISTA, C14/E16), ese envío es el paso.
  * Devuelve `[]` si no está permitida.
  */
 export function pasosDeAprobacion(

@@ -9,7 +9,7 @@ const {
   FIRMADO_ORDENADOR,
   EN_FIRMA_CONTRATISTA,
   FIRMADO_CONTRATISTA,
-  EN_AJUSTE_CONTRATISTA,
+  AJUSTE_CONTRATISTA,
   FIRMAS_COMPLETAS,
 } = environment.ESTADOS_INTERNOS;
 
@@ -33,7 +33,7 @@ export const ESTADOS_MINUTA_CARGADA: readonly number[] = [
   FIRMADO_CONTRATISTA,
   // Ajuste tras la firma: el contrato ya está firmado por las partes. Mientras su id sea 0
   // (Parámetros aún no lo crea), minutaEditable lo trata como "sin estado".
-  EN_AJUSTE_CONTRATISTA,
+  AJUSTE_CONTRATISTA,
   FIRMAS_COMPLETAS,
 ];
 

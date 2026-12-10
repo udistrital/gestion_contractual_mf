@@ -897,8 +897,8 @@ describe('RevisionContratoComponent: transiciones desde la máquina de estados (
     expect(component.mostrarBotones).toBe(true);
     expect(component.textos?.accion).toBe('Aprobar sin modificaciones');
     expect(component.mostrarBotonRechazo()).toBe(false);
-    // El «Sí» solo se ofrece cuando EN_AJUSTE_CONTRATISTA tiene id en Parámetros (ver revision-contrato-ajuste.spec).
-    expect(component.mostrarBotonAjuste()).toBe(EI.EN_AJUSTE_CONTRATISTA !== 0);
+    // El «Sí» solo se ofrece cuando AJUSTE_CONTRATISTA tiene id en Parámetros (ver revision-contrato-ajuste.spec).
+    expect(component.mostrarBotonAjuste()).toBe(EI.AJUSTE_CONTRATISTA !== 0);
     component.aprobarContrato();
     expect(registrados()).toEqual([[EI.FIRMAS_COMPLETAS, EG.SUSCRITO]]);
   });

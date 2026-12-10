@@ -19,7 +19,7 @@ import { UserService } from 'src/app/services/user.service';
 import { environment } from 'src/environments/environment';
 import { EVENTOS, ROLES, eventosDisponibles, pasosDeAprobacion } from 'src/app/utils/maquina-estados';
 
-// EN_AJUSTE_CONTRATISTA aún no existe en Parámetros (id 0). Aquí se simula un id para probar
+// AJUSTE_CONTRATISTA aún no existe en Parámetros (id 0). Aquí se simula un id para probar
 // el «Sí» del abogado (C12) y el retorno a la firma del contratista (C14) como quedarán.
 const ID_AJUSTE = 99999;
 jest.mock('src/environments/environment', () => {
@@ -27,7 +27,7 @@ jest.mock('src/environments/environment', () => {
   return {
     environment: {
       ...real,
-      ESTADOS_INTERNOS: { ...real.ESTADOS_INTERNOS, EN_AJUSTE_CONTRATISTA: 99999 },
+      ESTADOS_INTERNOS: { ...real.ESTADOS_INTERNOS, AJUSTE_CONTRATISTA: 99999 },
     },
   };
 });
@@ -36,9 +36,9 @@ const { RECTORIA, IDEXUD } = environment.UNIDADES_EJECUTORAS;
 const EI = environment.ESTADOS_INTERNOS;
 const EG = environment.ESTADOS_GENERALES;
 
-describe('ajuste tras la firma con EN_AJUSTE_CONTRATISTA creado en Parámetros', () => {
+describe('ajuste tras la firma con AJUSTE_CONTRATISTA creado en Parámetros', () => {
   it('el id simulado está activo', () => {
-    expect(EI.EN_AJUSTE_CONTRATISTA).toBe(ID_AJUSTE);
+    expect(EI.AJUSTE_CONTRATISTA).toBe(ID_AJUSTE);
   });
 
   describe('máquina de estados', () => {
@@ -51,7 +51,7 @@ describe('ajuste tras la firma con EN_AJUSTE_CONTRATISTA creado en Parámetros',
       ).toEqual([EVENTOS.APROBAR, EVENTOS.SOLICITAR_AJUSTE].sort());
     });
 
-    it('desde EN_AJUSTE_CONTRATISTA el abogado(a) envía de nuevo a firma del contratista (C14/E16)', () => {
+    it('desde AJUSTE_CONTRATISTA el abogado(a) envía de nuevo a firma del contratista (C14/E16)', () => {
       [
         [RECTORIA, ROLES.ABOGADO_RECTORIA],
         [IDEXUD, ROLES.ABOGADO_IDEXUD],
@@ -119,7 +119,7 @@ describe('ajuste tras la firma con EN_AJUSTE_CONTRATISTA creado en Parámetros',
       expect(texto).toContain('Aprobar sin modificaciones');
     });
 
-    it('«Solicitar ajuste» abre el modal de motivos con la transición a EN_AJUSTE_CONTRATISTA', async () => {
+    it('«Solicitar ajuste» abre el modal de motivos con la transición a AJUSTE_CONTRATISTA', async () => {
       const { component } = await montar(EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA]);
       component.abrirModalAjuste();
       const [, config] = dialogo.open.mock.calls[0];
@@ -134,7 +134,7 @@ describe('ajuste tras la firma con EN_AJUSTE_CONTRATISTA creado en Parámetros',
       expect(component.mostrarBotonAjuste()).toBe(false);
     });
 
-    it('en EN_AJUSTE_CONTRATISTA el abogado(a) envía el contrato a firma del contratista', async () => {
+    it('en AJUSTE_CONTRATISTA el abogado(a) envía el contrato a firma del contratista', async () => {
       const { component } = await montar(ID_AJUSTE, [ROLES.ABOGADO_RECTORIA]);
       expect(component.textos?.accion).toBe('Enviar a firma del contratista');
       component.aprobarContrato();
@@ -151,7 +151,7 @@ describe('ajuste tras la firma con EN_AJUSTE_CONTRATISTA creado en Parámetros',
   });
 
   describe('listado de contratos', () => {
-    it('en EN_AJUSTE_CONTRATISTA el abogado(a) de la unidad ve «Revisar Contrato» para reenviarlo', () => {
+    it('en AJUSTE_CONTRATISTA el abogado(a) de la unidad ve «Revisar Contrato» para reenviarlo', () => {
       TestBed.configureTestingModule({
         declarations: [ConsultaContratoComponent],
         imports: [RouterTestingModule],

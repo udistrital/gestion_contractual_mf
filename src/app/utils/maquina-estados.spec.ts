@@ -129,14 +129,14 @@ describe('maquina-estados', () => {
         });
       });
 
-      it(`${nombre}: el «Sí» del abogado (a) pasa por EN_AJUSTE_CONTRATISTA y vuelve a la firma del contratista`, () => {
+      it(`${nombre}: el «Sí» del abogado (a) pasa por AJUSTE_CONTRATISTA y vuelve a la firma del contratista`, () => {
         const ajuste = resolverTransicion(id, ultimaFirma, EVENTOS.SOLICITAR_AJUSTE, abogado);
         expect(ajuste).toMatchObject({
-          destino: EI.EN_AJUSTE_CONTRATISTA,
+          destino: EI.AJUSTE_CONTRATISTA,
           estadoGeneral: EG.SUSCRITO,
         });
         expect(
-          resolverTransicion(id, EI.EN_AJUSTE_CONTRATISTA, EVENTOS.ENVIAR_A_CONTRATISTA, abogado)
+          resolverTransicion(id, EI.AJUSTE_CONTRATISTA, EVENTOS.ENVIAR_A_CONTRATISTA, abogado)
             ?.destino
         ).toBe(EI.EN_FIRMA_CONTRATISTA);
       });
@@ -307,9 +307,9 @@ describe('maquina-estados: consultas para el flujo', () => {
     });
   });
 
-  // Mientras Parámetros no cree EN_AJUSTE_CONTRATISTA (id 0), el «Sí» del abogado (a) no se conecta.
-  (EI.EN_AJUSTE_CONTRATISTA === 0 ? describe : describe.skip)('estado sin id', () => {
-    it('no ofrece el «Sí» del abogado (a) ni el retorno desde EN_AJUSTE_CONTRATISTA', () => {
+  // Mientras Parámetros no cree AJUSTE_CONTRATISTA (id 0), el «Sí» del abogado (a) no se conecta.
+  (EI.AJUSTE_CONTRATISTA === 0 ? describe : describe.skip)('estado sin id', () => {
+    it('no ofrece el «Sí» del abogado (a) ni el retorno desde AJUSTE_CONTRATISTA', () => {
       expect(eventosDisponibles(R, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA])).toEqual([
         EVENTOS.APROBAR,
       ]);

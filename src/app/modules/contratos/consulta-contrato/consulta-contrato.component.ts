@@ -753,7 +753,7 @@ export class ConsultaContratoComponent implements OnInit {
     'Enviar Aprobación Jefe OC': [EVENTOS.ENVIAR_A_JEFE],
     Declinar: [EVENTOS.DECLINAR],
     // Los envíos cubren los estados intermedios: APROBADO_JEFE (envío al ordenador que no se
-    // completó) y EN_AJUSTE_CONTRATISTA (reenvío a firma del contratista).
+    // completó) y AJUSTE_CONTRATISTA (reenvío a firma del contratista).
     'Revisar Contrato': [
       EVENTOS.APROBAR,
       EVENTOS.REVISAR,

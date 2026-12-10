@@ -332,7 +332,7 @@ export class RevisionContratoComponent {
 
   /**
    * «Sí» del abogado(a) a «¿Requiere alguna modificación?» tras la última firma (C12/E14).
-   * Oculto mientras EN_AJUSTE_CONTRATISTA no tenga id en Parámetros.
+   * Oculto mientras AJUSTE_CONTRATISTA no tenga id en Parámetros.
    */
   private transicionAjuste(): TransicionEstado | null {
     const rol = this.getRolPorEstado();
@@ -406,7 +406,7 @@ export class RevisionContratoComponent {
     });
   }
 
-  /** El abogado(a) indica qué se debe ajustar; el contrato pasa a EN_AJUSTE_CONTRATISTA. */
+  /** El abogado(a) indica qué se debe ajustar; el contrato pasa a AJUSTE_CONTRATISTA. */
   abrirModalAjuste(): void {
     this.abrirModalMotivos(
       this.transicionAjuste(),
