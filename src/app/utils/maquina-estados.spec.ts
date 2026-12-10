@@ -199,7 +199,7 @@ describe('maquina-estados: consultas para el flujo', () => {
       expect(rolEnTurno(I, EI.EN_REVISION_JEFE, roles)).toBe(ROLES.JEFE_IDEXUD);
     });
 
-    it('la firma del contratista es del rol PROVEEDOR (CONTRATISTA ya no existe)', () => {
+    it('la firma del contratista es del rol PROVEEDOR, no de CONTRATISTA', () => {
       expect(rolEnTurno(R, EI.EN_FIRMA_CONTRATISTA, [ROLES.PROVEEDOR])).toBe(ROLES.PROVEEDOR);
       expect(rolEnTurno(R, EI.EN_FIRMA_CONTRATISTA, ['CONTRATISTA'])).toBe('');
     });
