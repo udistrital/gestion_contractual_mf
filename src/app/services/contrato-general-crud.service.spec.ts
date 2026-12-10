@@ -21,6 +21,7 @@ jest.mock('sweetalert2', () => ({
  * tiene valor y FK como objeto { id }. El MF no las transforma.
  */
 const CRUD = environment.GESTION_CONTRACTUAL_CRUD_SERVICE.replace(/\/$/, '');
+const MID = environment.GESTION_CONTRACTUAL_MID_SERVICE.replace(/\/$/, '');
 const ok = (Data: unknown) => ({ Success: true, Status: '200', Message: 'Request successful', Data });
 // Filtro por FK del CRUD.
 const DEL_CONTRATO = 'contrato_general_id.id:42,activo:true';
@@ -71,10 +72,10 @@ describe('Services del MF con el CRUD', () => {
     expect(respuesta).toEqual(ok(contrato));
   });
 
-  it('2. POST /v1/contratos-generales/ con el cuerpo en snake_case del MF', () => {
+  it('2. POST contratos-generales a través del MID (#430) con el cuerpo en snake_case del MF', () => {
     const cuerpo = { tipo_contrato_id: 1, consecutivo_elaboracion: '27', unidad_ejecutora_id: 1 };
     crud.post(cuerpo).subscribe();
-    const req = http.expectOne(`${CRUD}/contratos-generales/`);
+    const req = http.expectOne(`${MID}/contratos-generales`);
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual(cuerpo);
     req.flush(ok({ id: 42, ...cuerpo }));
@@ -90,23 +91,31 @@ describe('Services del MF con el CRUD', () => {
     it('un 409 se propaga sin la alerta genérica: el registro reintenta y muestra el resultado', () => {
       let estado = 0;
       crud.post({ consecutivo_elaboracion: '27' }).subscribe({ error: (e) => (estado = e.status) });
-      http.expectOne(`${CRUD}/contratos-generales/`).flush({ Success: false }, { status: 409, statusText: 'Conflict' });
+      http.expectOne(`${MID}/contratos-generales`).flush({ Success: false }, { status: 409, statusText: 'Conflict' });
       expect(estado).toBe(409);
+      expect(alerta).not.toHaveBeenCalled();
+    });
+
+    it('un 403 (unidad no autorizada en el MID) se propaga sin la alerta genérica para mostrar el mensaje específico', () => {
+      let estado = 0;
+      crud.post({ consecutivo_elaboracion: '27' }).subscribe({ error: (e) => (estado = e.status) });
+      http.expectOne(`${MID}/contratos-generales`).flush({ Success: false }, { status: 403, statusText: 'Forbidden' });
+      expect(estado).toBe(403);
       expect(alerta).not.toHaveBeenCalled();
     });
 
     it('otros errores siguen mostrando la alerta genérica', () => {
       let estado = 0;
       crud.post({ consecutivo_elaboracion: '27' }).subscribe({ error: (e) => (estado = e.status) });
-      http.expectOne(`${CRUD}/contratos-generales/`).flush({ Success: false }, { status: 400, statusText: 'Bad Request' });
+      http.expectOne(`${MID}/contratos-generales`).flush({ Success: false }, { status: 400, statusText: 'Bad Request' });
       expect(estado).toBe(400);
       expect(alerta).toHaveBeenCalledWith(expect.objectContaining({ title: 'Error 400' }));
     });
   });
 
-  it('3. PUT /v1/contratos-generales/{id} parcial, sin id en el cuerpo', () => {
+  it('3. PUT contratos-generales/{id} parcial a través del MID (#430), sin id en el cuerpo', () => {
     crud.put(42, { valor_pesos: '45000000' }).subscribe();
-    const req = http.expectOne(`${CRUD}/contratos-generales/42`);
+    const req = http.expectOne(`${MID}/contratos-generales/42`);
     expect(req.request.method).toBe('PUT');
     expect(req.request.body).toEqual({ valor_pesos: '45000000' });
     req.flush(ok({ id: 42 }));
@@ -195,7 +204,7 @@ describe('Services del MF con el CRUD', () => {
     crud.put(42, { proveedor_numero_documento: '1000000001', tipo_persona_id: 1 }).subscribe();
     crud.put(42, { dependencia_solicitante_id: 20 }).subscribe();
     crud.put(42, { tipo_control_id: 6611 }).subscribe();
-    const reqs = http.match(`${CRUD}/contratos-generales/42`);
+    const reqs = http.match(`${MID}/contratos-generales/42`);
     expect(reqs.map((r) => r.request.method)).toEqual(['PUT', 'PUT', 'PUT']);
     expect(reqs.map((r) => r.request.body)).toEqual([
       { proveedor_numero_documento: '1000000001', tipo_persona_id: 1 },

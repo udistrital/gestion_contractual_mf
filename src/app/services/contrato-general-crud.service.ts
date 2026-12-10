@@ -46,22 +46,25 @@ export class ContratoGeneralCrudService {
     return this.requestManager.get(`${RECURSOS_CRUD.contratoGeneral}/${idContrato}`);
   }
 
-  // El 409 (consecutivo repetido) lo maneja el registro: reintenta y muestra solo el resultado final.
+  // El guardado de contrato_general pasa por gestion_contractual_mid (#430), que
+  // valida rol y unidad ejecutora autorizada antes de escribir en el CRUD.
+  // El 409 (consecutivo repetido) y el 403 (unidad no autorizada) los maneja el registro.
   post(contrato_general_parcial: any): Observable<any> {
-    this.requestManager.setPath('GESTION_CONTRACTUAL_CRUD_SERVICE');
+    this.requestManager.setPath('GESTION_CONTRACTUAL_MID_SERVICE');
     return this.requestManager.post(
-      `${RECURSOS_CRUD.contratoGeneral}/`,
+      `${RECURSOS_CRUD.contratoGeneral}`,
       contrato_general_parcial,
-      [409]
+      [403, 409]
     );
   }
 
-  /** PUT parcial: solo se envían los campos que cambian. */
+  /** PUT parcial a través del MID (#430): solo se envían los campos que cambian. */
   put(id_contrato: number, contrato_general_parcial: any): Observable<any> {
-    this.requestManager.setPath('GESTION_CONTRACTUAL_CRUD_SERVICE');
+    this.requestManager.setPath('GESTION_CONTRACTUAL_MID_SERVICE');
     return this.requestManager.put(
       `${RECURSOS_CRUD.contratoGeneral}/${id_contrato}`,
-      contrato_general_parcial
+      contrato_general_parcial,
+      [403]
     );
   }
 

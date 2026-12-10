@@ -45,7 +45,11 @@ export class UnidadesPermitidasService {
     await this.asegurarRoles();
     if (this.esJefe()) return [...TODAS_LAS_UNIDADES];
     const roles = this.rolService.getRol() ?? [];
-    return UNIDAD_POR_ROL_ABOGADO.filter(({ rol }) => roles.includes(rol)).map(({ unidadId }) => unidadId);
+    return Array.from(
+      new Set(
+        UNIDAD_POR_ROL_ABOGADO.filter(({ rol }) => roles.includes(rol)).map(({ unidadId }) => unidadId)
+      )
+    );
   }
 
   /**

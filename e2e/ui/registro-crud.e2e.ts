@@ -69,15 +69,34 @@ async function responder(route: Route): Promise<void> {
     return route.fulfill({ response: respuesta });
   }
   if (ruta === 'gestion_contractual_mid/contratos-generales/consecutivo') cuerposConsecutivo.push(route.request().postDataJSON());
-  // El consecutivo también va al MID real: con la restricción única del consecutivo un valor fijo
-  // chocaría entre corridas.
+  const esEscrituraContratoMid =
+    (ruta === 'gestion_contractual_mid/contratos-generales' && route.request().method() === 'POST') ||
+    (/^gestion_contractual_mid\/contratos-generales\/\d+$/.test(ruta) && route.request().method() === 'PUT');
+  // El consecutivo y las escrituras de contratos-generales (#430) van al MID real si MID_URL está definido;
+  // si solo corre CRUD_URL, las escrituras de contratos-generales se reenvían al CRUD local.
   if (
     MID_URL &&
-    (ruta.startsWith('gestion_contractual_mid/espacios-fisicos/') || ruta === 'gestion_contractual_mid/contratos-generales/consecutivo')
+    (ruta.startsWith('gestion_contractual_mid/espacios-fisicos/') ||
+      ruta === 'gestion_contractual_mid/contratos-generales/consecutivo' ||
+      esEscrituraContratoMid)
   ) {
     const destino = `${MID_URL}/${ruta.replace('gestion_contractual_mid/', '')}${url.search}`;
     peticionesAlMid.push(`${route.request().method()} ${destino}`);
-    return route.fulfill({ response: await route.fetch({ url: destino }) });
+    const respuesta = await route.fetch({ url: destino });
+    if (route.request().method() === 'POST' && ruta === 'gestion_contractual_mid/contratos-generales') {
+      contratoId = (await respuesta.json()).Data.id;
+    }
+    return route.fulfill({ response: respuesta });
+  }
+  if (!MID_URL && esEscrituraContratoMid) {
+    const sufijo = route.request().method() === 'POST' ? '/' : '';
+    const destino = `${CRUD_URL!.replace(/\/$/, '')}/v1/${ruta.replace('gestion_contractual_mid/', '')}${sufijo}${url.search}`;
+    peticionesAlCrud.push(`${route.request().method()} ${destino}`);
+    const respuesta = await route.fetch({ url: destino });
+    if (route.request().method() === 'POST') {
+      contratoId = (await respuesta.json()).Data.id;
+    }
+    return route.fulfill({ response: respuesta });
   }
   const externa = responderServicioExterno(route, ruta, url.searchParams);
   if (externa) return externa;
@@ -150,7 +169,7 @@ async function abrirEdicion(page: Page, id: number) {
 async function guardarPaso1(page: Page, id: number) {
   const seccion = page.locator('app-paso-info-general');
   const guardado = page.waitForResponse(
-    (r) => r.request().method() === 'PUT' && r.url().endsWith(`/v1/contratos-generales/${id}`)
+    (r) => r.request().method() === 'PUT' && r.url().endsWith(`/contratos-generales/${id}`)
   );
   await seccion.getByRole('button', { name: /Guardar Datos Básicos/ }).click();
   expect((await guardado).status()).toBe(200);
@@ -260,7 +279,7 @@ test('registro y edición contra el CRUD real y detalle del contrato', async () 
     // El primer guardado no muestra alerta y, por OnPush, la vista no refleja
     // "Solicitante guardado" hasta otro ciclo (así viene de develop): se espera el PUT.
     const guardado = page.waitForResponse(
-      (r) => r.request().method() === 'PUT' && r.url().includes(`/v1/contratos-generales/${contratoId}`)
+      (r) => r.request().method() === 'PUT' && r.url().includes(`/contratos-generales/${contratoId}`)
     );
     await seccion.getByRole('button', { name: /(Guardar|Actualizar) Solicitante/ }).click();
     const respuestaSolicitante = await guardado;
@@ -395,7 +414,7 @@ test('registro y edición contra el CRUD real y detalle del contrato', async () 
     }
     await capturar(page, '09a-edicion-solicitante-supervisor');
     const solicitante = page.waitForRequest(
-      (r) => r.method() === 'PUT' && r.url().includes(`/v1/contratos-generales/${contratoId}`) && 'dependencia_solicitante_id' in (r.postDataJSON() ?? {})
+      (r) => r.method() === 'PUT' && r.url().includes(`/contratos-generales/${contratoId}`) && 'dependencia_solicitante_id' in (r.postDataJSON() ?? {})
     );
     await supervisores.getByRole('button', { name: /(Guardar|Actualizar) Solicitante/ }).click();
     expect.soft((await solicitante).postDataJSON()).toEqual({ dependencia_solicitante_id: 20 });
@@ -414,7 +433,7 @@ test('registro y edición contra el CRUD real y detalle del contrato', async () 
     await expect(contratista.locator('mat-select[formcontrolname="claseContratista"]')).toContainText('Contratista Único');
     await expect(contratista).toContainText('CONTRATISTA DE PRUEBA');
     const putContratista = page.waitForRequest(
-      (r) => r.method() === 'PUT' && r.url().includes(`/v1/contratos-generales/${contratoId}`) && 'clase_proveedor_id' in (r.postDataJSON() ?? {})
+      (r) => r.method() === 'PUT' && r.url().includes(`/contratos-generales/${contratoId}`) && 'clase_proveedor_id' in (r.postDataJSON() ?? {})
     );
     await contratista.getByRole('button', { name: /Siguiente: Estructura y Necesidad/ }).click();
     expect.soft((await putContratista).postDataJSON().clase_proveedor_id).toBe(CLASE_CONTRATISTA_UNICO);
@@ -520,7 +539,7 @@ test('paso 1 en edición: actualiza el mismo contrato y no crea otro', async () 
   expect.soft(despues.estados, 'editar no cambia el estado').toBe(antes.estados);
   expect.soft(despues.fila).toBe(antes.fila.replace(/^([^|]*)\|6\|/, '$1|9|'));
   expect.soft(peticiones.filter((p) => p.endsWith('/consecutivo')), 'editar no pide consecutivo').toEqual([]);
-  expect.soft(peticiones).toContain(`PUT /apioas/gestion_contractual_crud/v1/contratos-generales/${id}`);
+  expect.soft(peticiones).toContain(`PUT /apioas/gestion_contractual_mid/contratos-generales/${id}`);
 });
 
 test('fecha de estudios: conserva el día al guardar y al editar', async () => {
@@ -565,7 +584,7 @@ test('fecha de estudios: conserva el día al guardar y al editar', async () => {
     const supervisores = page.locator('app-paso-supervisores');
     await seleccionar(page, buscable(supervisores, 'Dependencia Solicitante'), 'Facultad de Ingeniería');
     const guardado = page.waitForResponse(
-      (r) => r.request().method() === 'PUT' && r.url().includes(`/v1/contratos-generales/${contratoId}`)
+      (r) => r.request().method() === 'PUT' && r.url().includes(`/contratos-generales/${contratoId}`)
     );
     await supervisores.getByRole('button', { name: /(Guardar|Actualizar) Solicitante/ }).click();
     expect((await guardado).status()).toBe(200);
