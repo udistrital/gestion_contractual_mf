@@ -64,13 +64,6 @@ describe('tablero.utils', () => {
     expect(unidadesTablero([])).toEqual([]);
   });
 
-  it('los abogados por unidad ejecutora (ABOGADO_UND_01 y ABOGADO_UND_02) ven el tablero de abogado de su unidad', () => {
-    expect(rolTablero(['ABOGADO_UND_01'])).toBe('ABOGADO');
-    expect(unidadesTablero(['ABOGADO_UND_01'])).toEqual([6818]);
-    expect(unidadesTablero(['ABOGADO_UND_02'])).toEqual([6819]);
-    expect(rolTablero(['ABOGADO_UND_03'])).toBeNull();
-  });
-
   it('cuenta contratos por estado e ignora los que no tienen estado', () => {
     const conteo = contarPorEstado([
       contratoPrueba({ estado: 'porSuscribir' }),

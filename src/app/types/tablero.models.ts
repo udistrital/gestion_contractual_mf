@@ -16,8 +16,6 @@ export const ROLES_TABLERO: Record<string, { rol: RolTablero; unidad: number }> 
   JEFE_CONTRATACION_IDEXUD: { rol: 'JEFE', unidad: environment.UNIDADES_EJECUTORAS.IDEXUD },
   ABOGADO_CONTRATACION_RECTOR: { rol: 'ABOGADO', unidad: environment.UNIDADES_EJECUTORAS.RECTORIA },
   ABOGADO_CONTRATACION_IDEXUD: { rol: 'ABOGADO', unidad: environment.UNIDADES_EJECUTORAS.IDEXUD },
-  ABOGADO_UND_01: { rol: 'ABOGADO', unidad: environment.UNIDADES_EJECUTORAS.RECTORIA },
-  ABOGADO_UND_02: { rol: 'ABOGADO', unidad: environment.UNIDADES_EJECUTORAS.IDEXUD },
 };
 
 export interface EstadoTablero {
