@@ -1,6 +1,9 @@
 import { Component } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { ModalMotivosRechazoComponent } from './modal-motivos-rechazo/modal-motivos-rechazo.component';
+import {
+  ModalMotivosRechazoComponent,
+  TextosModalMotivos,
+} from './modal-motivos-rechazo/modal-motivos-rechazo.component';
 import { AlertService } from 'src/app/services/alert.service';
 import { environment } from 'src/environments/environment';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
@@ -13,14 +16,17 @@ import { GestorDocumentalService } from 'src/app/services/gestor-documental.serv
 import { RolService } from 'src/app/services/rol.service';
 import { UserService } from 'src/app/services/user.service';
 import { ActivatedRoute } from '@angular/router';
+import { textosMensaje } from 'src/app/utils/rolesEstados';
 import {
-  textosMensaje,
-  flujoEstados,
-  rolPorEstado,
-} from 'src/app/utils/rolesEstados';
+  EVENTOS,
+  TransicionEstado,
+  pasosDeAprobacion,
+  rolEnTurno,
+  transicionActiva,
+} from 'src/app/utils/maquina-estados';
 import { SubirArchivoComponent } from './cargar-archivo/cargar-archivo.component';
 import { forkJoin } from 'rxjs';
-import { ContratoGeneralMidService } from 'src/app/services/contrato-general-mid.service';
+import { ContratoGeneralMidService, motivoDelMid } from 'src/app/services/contrato-general-mid.service';
 import { esErrorMinuta, mensajeDeErrorMinuta } from 'src/app/services/minuta-mid.service';
 import { MinutaDocumento, MinutaDocumentoService } from 'src/app/services/minuta-documento.service';
 import { MENSAJES_MINUTA } from 'src/app/core/constants/mensajes-minuta';
@@ -102,12 +108,16 @@ export class RevisionContratoComponent {
     });
   }
 
+  /** Rol con el que el usuario actúa en este contrato, según su unidad ejecutora y estado. */
   getRolPorEstado(): string {
-    const rolesEsperados = rolPorEstado[this.estadoInternoActual] || [];
-    const rolEncontrado = rolesEsperados.find((rol: any) =>
-      this.roles.includes(rol)
-    );
-    return rolEncontrado || '';
+    return rolEnTurno(this.unidad_ejecutora_id, this.estadoInternoActual, this.roles);
+  }
+
+  /** Rechazo permitido por la máquina de estados para el rol en turno, o `null`. */
+  private transicionRechazo(): TransicionEstado | null {
+    const rol = this.getRolPorEstado();
+    if (!rol) return null;
+    return transicionActiva(this.unidad_ejecutora_id, this.estadoInternoActual, EVENTOS.RECHAZAR, rol);
   }
 
   cargarDatosIniciales() {
@@ -303,13 +313,28 @@ export class RevisionContratoComponent {
       });
   }
 
+  /** Solo se ofrece el rechazo donde la matriz lo permite (no en E13 ni en la revisión del abogado). */
   mostrarBotonRechazo(): boolean {
-    return !(
-      this.estadoInternoAnterior ==
-        environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA &&
-      this.estadoInternoActual ==
-        environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR
+    return this.transicionRechazo() !== null;
+  }
+
+  /**
+   * «Sí» del abogado(a) a «¿Requiere alguna modificación?» tras la última firma (C12/E14).
+   * Oculto mientras EN_AJUSTE_CONTRATISTA no tenga id en Parámetros.
+   */
+  private transicionAjuste(): TransicionEstado | null {
+    const rol = this.getRolPorEstado();
+    if (!rol) return null;
+    return transicionActiva(
+      this.unidad_ejecutora_id,
+      this.estadoInternoActual,
+      EVENTOS.SOLICITAR_AJUSTE,
+      rol
     );
+  }
+
+  mostrarBotonAjuste(): boolean {
+    return this.transicionAjuste() !== null;
   }
 
   requiereCargueArchivo(): boolean {
@@ -362,31 +387,61 @@ export class RevisionContratoComponent {
   }
 
   abrirModalRechazo(): void {
-    if (this.guardando) return;
-    const rol = this.getRolPorEstado();
+    this.abrirModalMotivos(this.transicionRechazo(), undefined, {
+      exito: 'El contrato fue rechazado',
+      titulo: 'CONTRATO RECHAZADO',
+      error: 'Error al rechazar contrato',
+    });
+  }
+
+  /** El abogado(a) indica qué se debe ajustar; el contrato pasa a EN_AJUSTE_CONTRATISTA. */
+  abrirModalAjuste(): void {
+    this.abrirModalMotivos(
+      this.transicionAjuste(),
+      {
+        etiqueta: 'Modificaciones requeridas',
+        boton: 'Solicitar ajuste',
+        confirmacion: '¿Confirma que el contrato firmado o la póliza requieren modificación?',
+      },
+      {
+        exito: 'Se registró la solicitud de ajuste del contrato',
+        titulo: 'AJUSTE SOLICITADO',
+        error: 'Error al solicitar el ajuste del contrato',
+      }
+    );
+  }
+
+  /** Acción con motivo obligatorio (rechazo o solicitud de ajuste) en el modal de motivos. */
+  private abrirModalMotivos(
+    transicion: TransicionEstado | null,
+    textos: TextosModalMotivos | undefined,
+    mensajes: { exito: string; titulo: string; error: string }
+  ): void {
+    if (this.guardando || !transicion) return;
     const dialogRef = this.dialog.open(ModalMotivosRechazoComponent, {
       width: '70vw',
       data: {
         usuario_id: this.usuario_id,
-        rol,
+        rol: this.getRolPorEstado(),
         contrato_general_id: this.contrato_general_id,
+        transicion,
+        textos,
       },
     });
 
     dialogRef.afterClosed().subscribe((result) => {
       if (result) {
         if (result?.rechazado) {
+          // El estado cambió: un paso que había quedado pendiente ya no aplica.
+          this.cambioPendiente = null;
           this.guardando = false;
           this.mostrarBotones = false;
-          this.alertService.showSuccessAlert(
-            'El contrato fue rechazado',
-            'CONTRATO RECHAZADO'
-          );
+          this.alertService.showSuccessAlert(mensajes.exito, mensajes.titulo);
           this.cargarDatosIniciales();
         } else {
           this.guardando = false;
           this.alertService.showErrorAlert(
-            'Error al rechazar contrato',
+            result?.mensaje || mensajes.error,
             'Por favor, intente de nuevo'
           );
         }
@@ -405,36 +460,37 @@ export class RevisionContratoComponent {
       return;
     }
 
-    let estados: number[] =
-      flujoEstados[this.unidad_ejecutora_id]?.[this.estadoInternoActual];
+    // La máquina de estados da el estado de la aprobación y, si sigue un envío o un paso
+    // automático del mismo actor, el siguiente (un clic, dos estados).
     const rol = this.getRolPorEstado();
+    const pasos = rol
+      ? pasosDeAprobacion(this.unidad_ejecutora_id, this.estadoInternoActual, rol)
+      : [];
 
-    if (!rol || !estados?.length) {
+    if (!pasos.length) {
       this.guardando = false;
       this.mostrarBotones = true;
       return;
     }
 
-    const [estadoActual, estadoAnterior] = estados;
-
-    let estado_parametro_id = environment.ESTADOS_GENERALES.SUSCRITO;
-    if (estadoActual === environment.ESTADOS_INTERNOS.APROBADO_JEFE) {
-      estado_parametro_id = environment.ESTADOS_GENERALES.POR_SUSCRIBIR;
-    }
-
+    const [primero, siguiente] = pasos;
     const cambio: CambioEstadoContrato = {
       usuario_id: this.usuario_id,
       usuario_rol: rol,
-      estado_parametro_id,
-      estado_interno_parametro_id: estadoActual,
+      estado_parametro_id: primero.estadoGeneral,
+      estado_interno_parametro_id: primero.destino,
     };
 
-    this.crearEstadoAutomaticoContrato(cambio, estadoAnterior);
+    if (siguiente) {
+      this.crearEstadoAutomaticoContrato(cambio, siguiente);
+    } else {
+      this.crearEstadoContrato(cambio);
+    }
   }
 
-  // Los dos estados se registran en el MID: al pasar a SUSCRITO asigna el número
-  // de contrato y lo devuelve. El MF no lo calcula ni lo envía.
-  crearEstadoAutomaticoContrato(cambio: CambioEstadoContrato, estado: number) {
+  // Los estados se registran en el MID, que valida la transición con la máquina de estados
+  // y, al pasar a SUSCRITO, asigna el número de contrato. El MF no lo calcula ni lo envía.
+  crearEstadoAutomaticoContrato(cambio: CambioEstadoContrato, siguiente: TransicionEstado) {
     const numeroAntes = this.numero_contrato;
     this.contratoGeneralMidService
       .postEstadoContrato(this.contrato_general_id, cambio)
@@ -444,8 +500,8 @@ export class RevisionContratoComponent {
             this.recibirNumero(response);
             const segundoCambio: CambioEstadoContrato = {
               ...cambio,
-              estado_parametro_id: environment.ESTADOS_GENERALES.SUSCRITO,
-              estado_interno_parametro_id: estado,
+              estado_parametro_id: siguiente.estadoGeneral,
+              estado_interno_parametro_id: siguiente.destino,
             };
             this.cambioPendiente = { cambio: segundoCambio, numeroAntes };
             this.crearEstadoContrato(segundoCambio, numeroAntes);
@@ -458,7 +514,7 @@ export class RevisionContratoComponent {
         error: (error) => {
           this.guardando = false;
           this.mostrarBotones = true;
-          this.handleError(this.mensajeDelMid(error, 'Error al crear estado automático'), error);
+          this.handleError(motivoDelMid(error, 'Error al crear estado automático'), error);
         },
       });
   }
@@ -490,7 +546,7 @@ export class RevisionContratoComponent {
           this.cambioPendiente = { cambio, numeroAntes };
           this.guardando = false;
           this.mostrarBotones = true;
-          this.handleError(this.mensajeDelMid(error, 'Error al crear estado de contrato'), error);
+          this.handleError(motivoDelMid(error, 'Error al crear estado de contrato'), error);
         },
       });
   }
@@ -498,10 +554,5 @@ export class RevisionContratoComponent {
   private recibirNumero(response: any) {
     const numero = response?.Data?.numero_contrato;
     if (numero) this.numero_contrato = numero;
-  }
-
-  // El MID explica por qué no asigna el número (sin vigencia, unidad sin prefijo).
-  private mensajeDelMid(error: any, porDefecto: string): string {
-    return error?.status === 400 && error?.error?.Message ? error.error.Message : porDefecto;
   }
 }

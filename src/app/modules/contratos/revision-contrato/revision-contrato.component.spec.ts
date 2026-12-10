@@ -673,3 +673,150 @@ describe('RevisionContratoComponent: id del contrato desde la ruta', () => {
   });
 });
 
+
+describe('RevisionContratoComponent: transiciones desde la máquina de estados (#428)', () => {
+  const { RECTORIA, IDEXUD } = environment.UNIDADES_EJECUTORAS;
+  const EI = environment.ESTADOS_INTERNOS;
+  const EG = environment.ESTADOS_GENERALES;
+
+  let mid: Record<string, jest.Mock>;
+  let dialogo: { open: jest.Mock };
+
+  async function montar(unidad: number, estado: number, roles: string[]) {
+    mid = { postEstadoContrato: jest.fn().mockReturnValue(of({ Data: { estado: { id: 1 }, numero_contrato: '7' } })) };
+    dialogo = { open: jest.fn().mockReturnValue({ afterClosed: () => of(undefined) }) };
+    TestBed.configureTestingModule({
+      imports: [RouterTestingModule],
+      declarations: [RevisionContratoComponent],
+      providers: [
+        { provide: MatDialog, useValue: dialogo },
+        {
+          provide: AlertService,
+          useValue: {
+            showErrorAlert: jest.fn(),
+            showSuccessAlert: jest.fn(),
+            showConfirmAlert: jest.fn().mockResolvedValue({ isConfirmed: true }),
+          },
+        },
+        {
+          provide: ContratoGeneralCrudService,
+          useValue: {
+            get: jest.fn().mockReturnValue(of({ Data: { unidad_ejecutora_id: unidad, numero_contrato: '7' } })),
+            getEstados: jest.fn().mockReturnValue(of({ Data: [{ estado_interno_parametro_id: estado }] })),
+            postEstadoContrato: jest.fn(),
+          },
+        },
+        { provide: GestionContractualCrudService, useValue: { getDocumentos: jest.fn().mockReturnValue(of({ Data: [] })) } },
+        { provide: ContratoGeneralMidService, useValue: mid },
+        { provide: GestorDocumentalService, useValue: { getDocumento: jest.fn() } },
+        { provide: MinutasMidService, useValue: { getMinutaPdf: jest.fn().mockReturnValue(of('JVBERi0xLjQK')) } },
+        { provide: RolService, useValue: { getRol: () => roles } },
+        { provide: UserService, useValue: { getPersonaId: jest.fn().mockResolvedValue(9) } },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    });
+    const fixture = TestBed.createComponent(RevisionContratoComponent);
+    const component = fixture.componentInstance;
+    component.contrato_general_id = 42;
+    jest.spyOn(component, 'getIdContratoUrl').mockImplementation(() => undefined);
+    fixture.detectChanges();
+    await new Promise((resuelto) => setTimeout(resuelto));
+    return component;
+  }
+
+  const registrados = () =>
+    mid['postEstadoContrato'].mock.calls.map(([, c]) => [c.estado_interno_parametro_id, c.estado_parametro_id]);
+
+  it('Rectoría: el jefe aprueba y envía al ordenador en un clic (C4+C6)', async () => {
+    const component = await montar(RECTORIA, EI.EN_REVISION_JEFE, ['JEFE_CONTRATACION_RECTOR']);
+    component.aprobarContrato();
+    expect(registrados()).toEqual([
+      [EI.APROBADO_JEFE, EG.POR_SUSCRIBIR],
+      [EI.EN_FIRMA_ORDENADOR, EG.SUSCRITO],
+    ]);
+  });
+
+  it('Rectoría: en APROBADO_JEFE (envío no completado) el jefe solo envía al ordenador (C6)', async () => {
+    const component = await montar(RECTORIA, EI.APROBADO_JEFE, ['JEFE_CONTRATACION_RECTOR']);
+    expect(component.mostrarBotones).toBe(true);
+    expect(component.textos?.accion).toBe('Enviar a Ordenador');
+    expect(component.mostrarBotonRechazo()).toBe(false);
+    component.aprobarContrato();
+    expect(registrados()).toEqual([[EI.EN_FIRMA_ORDENADOR, EG.SUSCRITO]]);
+  });
+
+  it('Rectoría: en FIRMADO_ORDENADOR (envío no completado) el ordenador solo envía al contratista (C8)', async () => {
+    const component = await montar(RECTORIA, EI.FIRMADO_ORDENADOR, ['ORDENADOR_DEL_GASTO']);
+    expect(component.mostrarBotones).toBe(true);
+    expect(component.textos?.accion).toBe('Enviar a Contratista');
+    expect(component.requiereCargueArchivo()).toBe(false);
+    expect(component.mostrarBotonRechazo()).toBe(false);
+    component.aprobarContrato();
+    expect(registrados()).toEqual([[EI.EN_FIRMA_CONTRATISTA, EG.SUSCRITO]]);
+  });
+
+  it('un rechazo registrado descarta el paso pendiente de una aprobación fallida', async () => {
+    const component = await montar(RECTORIA, EI.EN_FIRMA_ORDENADOR, ['ORDENADOR_DEL_GASTO']);
+    // Firma registrada y envío al contratista fallido: queda el segundo paso pendiente.
+    mid['postEstadoContrato']
+      .mockReturnValueOnce(of({ Data: { estado: { id: 1 } } }))
+      .mockReturnValueOnce(throwError(() => ({ status: 500 })));
+    component.aprobarContrato();
+    expect(component.cambioPendiente).not.toBeNull();
+
+    dialogo.open.mockReturnValue({ afterClosed: () => of({ rechazado: true }) });
+    component.abrirModalRechazo();
+    expect(component.cambioPendiente).toBeNull();
+  });
+
+  it('Rectoría: la firma del contratista se detiene en FIRMADO_CONTRATISTA (C10)', async () => {
+    const component = await montar(RECTORIA, EI.EN_FIRMA_CONTRATISTA, ['PROVEEDOR']);
+    component.aprobarContrato();
+    expect(registrados()).toEqual([[EI.FIRMADO_CONTRATISTA, EG.SUSCRITO]]);
+  });
+
+  it('Rectoría: el abogado(a) ve el «No» tras la última firma y registra FIRMAS_COMPLETAS (C13), sin rechazo', async () => {
+    const component = await montar(RECTORIA, EI.FIRMADO_CONTRATISTA, ['ABOGADO_CONTRATACION_RECTOR']);
+    expect(component.mostrarBotones).toBe(true);
+    expect(component.textos?.accion).toBe('Aprobar sin modificaciones');
+    expect(component.mostrarBotonRechazo()).toBe(false);
+    // El «Sí» solo se ofrece cuando EN_AJUSTE_CONTRATISTA tiene id en Parámetros (ver revision-contrato-ajuste.spec).
+    expect(component.mostrarBotonAjuste()).toBe(EI.EN_AJUSTE_CONTRATISTA !== 0);
+    component.aprobarContrato();
+    expect(registrados()).toEqual([[EI.FIRMAS_COMPLETAS, EG.SUSCRITO]]);
+  });
+
+  it('el rechazo se ofrece donde la matriz lo permite y abre el modal con la transición', async () => {
+    const component = await montar(RECTORIA, EI.EN_FIRMA_ORDENADOR, ['ORDENADOR_DEL_GASTO']);
+    expect(component.mostrarBotonRechazo()).toBe(true);
+    component.abrirModalRechazo();
+    const [, config] = dialogo.open.mock.calls[0];
+    expect(config.data.transicion).toEqual(
+      expect.objectContaining({ destino: EI.RECHAZADO, estadoGeneral: EG.POR_SUSCRIBIR })
+    );
+  });
+
+  it('un rol de otra unidad no tiene turno: sin botones ni registro', async () => {
+    const component = await montar(RECTORIA, EI.EN_REVISION_JEFE, ['JEFE_CONTRATACION_IDEXUD']);
+    expect(component.getRolPorEstado()).toBe('');
+    expect(component.mostrarBotones).toBe(false);
+    expect(component.mostrarBotonRechazo()).toBe(false);
+    component.aprobarContrato();
+    component.abrirModalRechazo();
+    expect(mid['postEstadoContrato']).not.toHaveBeenCalled();
+    expect(dialogo.open).not.toHaveBeenCalled();
+  });
+
+  it('IDEXUD no cambia: la firma del contratista pasa sola a EN_FIRMA_ORDENADOR y el ordenador no rechaza ahí', async () => {
+    const contratista = await montar(IDEXUD, EI.EN_FIRMA_CONTRATISTA, ['PROVEEDOR']);
+    contratista.aprobarContrato();
+    expect(registrados()).toEqual([
+      [EI.FIRMADO_CONTRATISTA, EG.SUSCRITO],
+      [EI.EN_FIRMA_ORDENADOR, EG.SUSCRITO],
+    ]);
+
+    TestBed.resetTestingModule();
+    const ordenador = await montar(IDEXUD, EI.EN_FIRMA_ORDENADOR, ['ORDENADOR_DEL_GASTO']);
+    expect(ordenador.mostrarBotonRechazo()).toBe(false);
+  });
+});
