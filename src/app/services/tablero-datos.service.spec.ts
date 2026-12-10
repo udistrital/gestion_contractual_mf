@@ -10,8 +10,8 @@ import { TableroDatosService } from './tablero-datos.service';
 describe('TableroDatosService', () => {
   let service: TableroDatosService;
   let requestManager: { setPath: jest.Mock; get: jest.Mock };
-  let parametrosService: { get: jest.Mock };
-  let midService: { getDependencias: jest.Mock };
+  let parametrosService: { get: jest.Mock; getParametrosPorTipo: jest.Mock };
+  let midService: { getDependencias: jest.Mock; getEstados: jest.Mock };
   let tercerosService: { getTerceroPorId: jest.Mock };
   const hoy = new Date(2026, 9, 20, 10, 0);
 
@@ -37,9 +37,11 @@ describe('TableroDatosService', () => {
     };
     parametrosService = {
       get: jest.fn().mockReturnValue(of({ Status: '200', Data: [{ Id: 6900 }] })),
+      getParametrosPorTipo: jest.fn().mockResolvedValue({}),
     };
     midService = {
       getDependencias: jest.fn().mockReturnValue(of([{ id: 31, nombre: 'Facultad de Ingeniería' }])),
+      getEstados: jest.fn(),
     };
     tercerosService = {
       getTerceroPorId: jest.fn().mockReturnValue(of({ Id: 500, NombreCompleto: 'Abogado B de Prueba ' })),
@@ -209,5 +211,48 @@ describe('TableroDatosService', () => {
     expect(sinRol.abogadoId).toBeNull();
     expect(conData.abogado).toBe('Abogado A de Prueba');
     expect(sinNombre.abogado).toBe('Abogado 700');
+  });
+
+  it('toma del CRUD el estado interno actual y los días en él', async () => {
+    requestManager.get.mockReturnValue(
+      of({ Data: [{ ...contratoCrud, estado_interno_parametro_id: 6800, fecha_estado_interno: '2026-10-16T08:00:00Z' }] })
+    );
+    const [c] = await firstValueFrom(service.cargarContratos('2026', [6818], hoy));
+    expect(c).toMatchObject({ estadoInternoId: 6800, diasEnEstadoInterno: 4, unidadId: 6818 });
+  });
+
+  it('sin estado interno en la respuesta deja el dato vacío', async () => {
+    const [c] = await firstValueFrom(service.cargarContratos('2026', [6818], hoy));
+    expect(c).toMatchObject({ estadoInternoId: null, diasEnEstadoInterno: 0 });
+  });
+
+  it('consulta GET estados del MID y vuelve los nombres de los estados a sus Ids, del más antiguo al más reciente', async () => {
+    midService.getEstados.mockReturnValue(
+      of({
+        Data: [
+          { id: 2, estado_parametro_id: 'POR SUSCRIBIR', estado_interno_parametro_id: 'EN REVISION JEFE', fecha_creacion: '2026-10-05T08:00:00', actual: true, activo: true },
+          { id: 3, estado_parametro_id: 'POR SUSCRIBIR', estado_interno_parametro_id: 'BORRADOR', fecha_creacion: '2026-09-01T08:00:00', actual: false, activo: false },
+          { id: 1, estado_parametro_id: 'POR SUSCRIBIR', estado_interno_parametro_id: 'BORRADOR', fecha_creacion: '2026-10-01T08:00:00', actual: false, activo: true },
+        ],
+      })
+    );
+    parametrosService.getParametrosPorTipo.mockResolvedValue({
+      137: [{ Id: 6773, Nombre: 'POR SUSCRIBIR' }],
+      141: [
+        { Id: 6799, Nombre: 'BORRADOR' },
+        { Id: 6800, Nombre: 'EN REVISION JEFE' },
+      ],
+    });
+    await expect(firstValueFrom(service.historialEstados(7))).resolves.toEqual([
+      { estado_parametro_id: 6773, estado_interno_parametro_id: 6799, fecha_creacion: '2026-10-01T08:00:00', actual: false },
+      { estado_parametro_id: 6773, estado_interno_parametro_id: 6800, fecha_creacion: '2026-10-05T08:00:00', actual: true },
+    ]);
+    expect(midService.getEstados).toHaveBeenCalledWith(7);
+    expect(parametrosService.getParametrosPorTipo).toHaveBeenCalledWith([137, 141]);
+  });
+
+  it('una respuesta sin lista de estados es un error', async () => {
+    midService.getEstados.mockReturnValue(of({ Data: null }));
+    await expect(firstValueFrom(service.historialEstados(7))).rejects.toThrow('Respuesta inválida de estados');
   });
 });
