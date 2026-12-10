@@ -30,6 +30,20 @@ export const accionesPorRolYEstado: {
       'Ver Detalle',
       'Ver Historial',
     ],
+    // Turno del abogado (a): revisa el contrato firmado por las partes y la póliza.
+    [environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
+    // Ajuste solicitado por el abogado (a): lo envía de nuevo a firma del contratista.
+    [environment.ESTADOS_INTERNOS.AJUSTE_CONTRATISTA]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
     [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: [
       'Ver Contrato',
       'Ver Detalle',
@@ -73,6 +87,20 @@ export const accionesPorRolYEstado: {
       'Ver Detalle',
       'Ver Historial',
     ],
+    // Turno del abogado (a): revisa el contrato firmado por las partes y la póliza.
+    [environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
+    // Ajuste solicitado por el abogado (a): lo envía de nuevo a firma del contratista.
+    [environment.ESTADOS_INTERNOS.AJUSTE_CONTRATISTA]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
     [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: [
       'Ver Contrato',
       'Ver Detalle',
@@ -93,6 +121,8 @@ export const accionesPorRolYEstado: {
     //JEFE_CONTRATACION_RECTOR
     [environment.ESTADOS_INTERNOS.BORRADOR]: [],
     [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: ['Revisar Contrato'],
+    // Aprobado sin envío al ordenador (falló el segundo paso): lo completa desde la revisión.
+    [environment.ESTADOS_INTERNOS.APROBADO_JEFE]: ['Revisar Contrato'],
     [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: ['Ver Documentos'],
@@ -104,6 +134,7 @@ export const accionesPorRolYEstado: {
     //JEFE_CONTRATACION_RECTOR
     [environment.ESTADOS_INTERNOS.BORRADOR]: [],
     [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: ['Revisar Contrato'],
+    [environment.ESTADOS_INTERNOS.APROBADO_JEFE]: ['Revisar Contrato'],
     [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: ['Ver Documentos'],
@@ -117,6 +148,9 @@ export const accionesPorRolYEstado: {
     [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [],
     [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: ['Revisar Contrato'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: ['Revisar Contrato'],
+    // Rectoría: firmado sin envío al contratista (falló el segundo paso). En IDEXUD es turno
+    // del abogado(a) y la acción se filtra por la máquina de estados.
+    [environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR]: ['Revisar Contrato'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.RECHAZADO]: ['Ver Documentos'],

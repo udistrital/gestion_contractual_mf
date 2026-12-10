@@ -12,25 +12,17 @@ const generarEstado = (
   requiereArchivo,
 });
 
-// Configuración del rol por estado
-export const rolPorEstado: any = {
-  [environment.ESTADOS_INTERNOS.BORRADOR]: [
-    'ABOGADO_CONTRATACION_RECTOR',
-    'ABOGADO_CONTRATACION_IDEXUD',
-  ],
-  [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
-    'JEFE_CONTRATACION_RECTOR',
-    'JEFE_CONTRATACION_IDEXUD',
-  ],
-  [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: ['ORDENADOR_DEL_GASTO'],
-  [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: ['ORDENADOR_DEL_GASTO'],
-  [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: ['PROVEEDOR', 'CONTRATISTA'],
-};
-
 const textos = {
   JEFE_CONTRATACION: generarEstado(
     'Aprobar y Enviar a Ordenador',
     '¿Está seguro(a) de aprobar y enviar el contrato al ordenador?',
+    'El contrato fue enviado al ordenador',
+    false
+  ),
+  // Aprobado por el jefe sin el envío al ordenador (falló el segundo paso).
+  JEFE_ENVIAR_A_ORDENADOR: generarEstado(
+    'Enviar a Ordenador',
+    '¿Está seguro(a) de enviar el contrato al ordenador?',
     'El contrato fue enviado al ordenador',
     false
   ),
@@ -39,6 +31,13 @@ const textos = {
     '¿Está seguro(a) de firmar y enviar el contrato al contratista?',
     'El contrato fue enviado al contratista',
     true
+  ),
+  // Firmado por el ordenador sin el envío al contratista (falló el segundo paso).
+  ORDENADOR_ENVIAR_A_CONTRATISTA: generarEstado(
+    'Enviar a Contratista',
+    '¿Está seguro(a) de enviar el contrato al contratista?',
+    'El contrato fue enviado al contratista',
+    false
   ),
   ORDENADOR_IDEXUD_EN_REVISION: generarEstado(
     'Enviar a Contratista',
@@ -58,6 +57,20 @@ const textos = {
     'El contrato fue enviado exitosamente',
     true
   ),
+  // Retorno tras el ajuste (C14/E16): el contrato vuelve a la firma del contratista.
+  ABOGADO_ENVIAR_TRAS_AJUSTE: generarEstado(
+    'Enviar a firma del contratista',
+    '¿Está seguro(a) de enviar el contrato ajustado a firma del contratista?',
+    'El contrato fue enviado a firma del contratista',
+    false
+  ),
+  // «No» a «¿Requiere alguna modificación?» sobre el contrato firmado por las partes.
+  ABOGADO_REVISION_FIRMADO: generarEstado(
+    'Aprobar sin modificaciones',
+    '¿Confirma que el contrato firmado por las partes y la póliza no requieren modificación?',
+    'Se registraron las firmas completas del contrato',
+    false
+  ),
 };
 
 // Configuración de mensajes por rol y estado
@@ -65,26 +78,24 @@ export const textosMensaje: any = {
   [environment.UNIDADES_EJECUTORAS.RECTORIA]: {
     JEFE_CONTRATACION_RECTOR: {
       [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: textos.JEFE_CONTRATACION,
-    },
-    JEFE_CONTRATACION_IDEXUD: {
-      [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: textos.JEFE_CONTRATACION,
+      [environment.ESTADOS_INTERNOS.APROBADO_JEFE]: textos.JEFE_ENVIAR_A_ORDENADOR,
     },
     ORDENADOR_DEL_GASTO: {
       [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: textos.ORDENADOR,
+      [environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR]: textos.ORDENADOR_ENVIAR_A_CONTRATISTA,
     },
     PROVEEDOR: {
       [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: textos.PROVEEDOR,
     },
-    CONTRATISTA: {
-      [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: textos.PROVEEDOR,
+    ABOGADO_CONTRATACION_RECTOR: {
+      [environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA]: textos.ABOGADO_REVISION_FIRMADO,
+      [environment.ESTADOS_INTERNOS.AJUSTE_CONTRATISTA]: textos.ABOGADO_ENVIAR_TRAS_AJUSTE,
     },
   },
   [environment.UNIDADES_EJECUTORAS.IDEXUD]: {
-    JEFE_CONTRATACION_RECTOR: {
-      [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: textos.JEFE_CONTRATACION,
-    },
     JEFE_CONTRATACION_IDEXUD: {
       [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: textos.JEFE_CONTRATACION,
+      [environment.ESTADOS_INTERNOS.APROBADO_JEFE]: textos.JEFE_ENVIAR_A_ORDENADOR,
     },
     ORDENADOR_DEL_GASTO: {
       [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]:
@@ -95,13 +106,15 @@ export const textosMensaje: any = {
     PROVEEDOR: {
       [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: textos.PROVEEDOR,
     },
-    CONTRATISTA: {
-      [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: textos.PROVEEDOR,
+    ABOGADO_CONTRATACION_IDEXUD: {
+      [environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR]: textos.ABOGADO_REVISION_FIRMADO,
+      [environment.ESTADOS_INTERNOS.AJUSTE_CONTRATISTA]: textos.ABOGADO_ENVIAR_TRAS_AJUSTE,
     },
   },
 };
 
-// Configuración de estados a registrar cuando se apruebe un contrato
+// Orden de las etapas internas por unidad para el tablero (#427). El flujo de aprobación
+// (quién actúa y a qué estado pasa) sale de la máquina de estados (maquina-estados.ts).
 export const flujoEstados: any = {
   [environment.UNIDADES_EJECUTORAS.RECTORIA]: {
     [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
@@ -136,35 +149,3 @@ export const flujoEstados: any = {
     ],
   },
 };
-
-export interface TransicionAutomaticaPendiente {
-  estadoOrigen: number;
-  estadoAutomatico: number;
-  estadoDestino: number;
-}
-
-/**
- * Si el contrato quedó en un estado automático intermedio (por ejemplo, tras
- * recargar la página cuando el primer POST registró el estado automático y el
- * segundo POST falló), devuelve el estado origen que inició el paso y el
- * segundo estado pendiente por registrar.
- */
-export function resolverTransicionPendiente(
-  unidadEjecutoraId: number,
-  estadoInternoActual: number
-): TransicionAutomaticaPendiente | null {
-  const flujosUnidad = flujoEstados[unidadEjecutoraId];
-  if (!flujosUnidad || !estadoInternoActual) return null;
-
-  for (const [origenKey, par] of Object.entries(flujosUnidad)) {
-    const [estadoAutomatico, estadoDestino] = par as [number, number];
-    if (estadoAutomatico === Number(estadoInternoActual)) {
-      return {
-        estadoOrigen: Number(origenKey),
-        estadoAutomatico,
-        estadoDestino,
-      };
-    }
-  }
-  return null;
-}
