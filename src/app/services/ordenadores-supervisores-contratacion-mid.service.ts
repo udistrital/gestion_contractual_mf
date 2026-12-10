@@ -3,6 +3,7 @@ import { RequestManager } from '../managers/requestManager';
 import {Observable, tap} from 'rxjs';
 import {SupervisorResponse} from "../types/types";
 import {map} from "rxjs/operators";
+import { environment as env } from 'src/environments/environment';
 
 @Injectable({
   providedIn: 'root'
@@ -36,9 +37,10 @@ export class OrdenadoresSupervisoresContratacionMidService {
 
   getSupervisoresDependencia(dependenciaId: string): Observable<SupervisorResponse> {
     this.requestManager.setPath('ORDENADORES_SUPERVISORES_CONTRATACION_MID_SERVICE');
+    const fecha = env.production ? fechaHoy() : '2023-10-01'; // Fecha fija para desarrollo, fecha de hoy para producción
     return this.requestManager
       // Supervisor vigente hoy (antes iba una fecha fija, 2023-10-01)
-      .get(`supervisores/dependencia?dependenciaId=${dependenciaId}&fecha=${fechaHoy()}`)
+      .get(`supervisores/dependencia?dependenciaId=${dependenciaId}&fecha=${fecha}`)
       .pipe(
         tap(response => console.log('Respuesta original:', response)),
         map((response: any) => {

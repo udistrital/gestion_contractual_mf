@@ -220,7 +220,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
             next: (response: any) => {
               const data = response?.Data?.[0];
               if (data && data.ordenador_argo_id) {
-                this.ordenadorGastoId = data.ordenador_argo_id;
+                this.ordenadorGastoId = Number(data.ordenador_argo_id);
                 this.setOrdenadorGuardado();
               }
             },
@@ -680,7 +680,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
             if (response.Status === 200) {
               this.ordenadores = (response.Data || []).map((o: any) => ({
                 ...o,
-                Id: o.id ?? o.Id,
+                Id: Number(o.id ?? o.Id),
                 Nombre: o.rol ?? o.Nombre,
               }));
               this.setOrdenadorGuardado();
