@@ -16,6 +16,8 @@ export const ROLES_TABLERO: Record<string, { rol: RolTablero; unidad: number }> 
   JEFE_CONTRATACION_IDEXUD: { rol: 'JEFE', unidad: environment.UNIDADES_EJECUTORAS.IDEXUD },
   ABOGADO_CONTRATACION_RECTOR: { rol: 'ABOGADO', unidad: environment.UNIDADES_EJECUTORAS.RECTORIA },
   ABOGADO_CONTRATACION_IDEXUD: { rol: 'ABOGADO', unidad: environment.UNIDADES_EJECUTORAS.IDEXUD },
+  ABOGADO_UND_01: { rol: 'ABOGADO', unidad: environment.UNIDADES_EJECUTORAS.RECTORIA },
+  ABOGADO_UND_02: { rol: 'ABOGADO', unidad: environment.UNIDADES_EJECUTORAS.IDEXUD },
 };
 
 export interface EstadoTablero {
@@ -76,6 +78,23 @@ export const DIAS_ALERTA_POR_ESTADO: Partial<Record<EstadoClave, number>> = {};
 // por lo que ese id no identifica a ningún abogado.
 export const USUARIO_ID_GENERICO = 1;
 
+// Nombres cortos de los estados internos (Parámetros tipo 141) para alertas y etapas
+const EI = environment.ESTADOS_INTERNOS;
+export const NOMBRES_ESTADOS_INTERNOS: Record<number, string> = {
+  [EI.BORRADOR]: 'Borrador',
+  [EI.EN_REVISION_JEFE]: 'En revisión del jefe',
+  [EI.APROBADO_JEFE]: 'Aprobado por el jefe',
+  [EI.EN_REVISION_ORDENADOR]: 'En revisión del ordenador',
+  [EI.REVISADO_ORDENADOR]: 'Revisado por el ordenador',
+  [EI.EN_FIRMA_ORDENADOR]: 'En firma del ordenador',
+  [EI.FIRMADO_ORDENADOR]: 'Firmado por el ordenador',
+  [EI.EN_FIRMA_CONTRATISTA]: 'En firma del contratista',
+  [EI.FIRMADO_CONTRATISTA]: 'Firmado por el contratista',
+  [EI.FIRMAS_COMPLETAS]: 'Firmas completas',
+  [EI.RECHAZADO]: 'Rechazado',
+  [EI.DECLINADO]: 'Declinado',
+};
+
 export interface ContratoTablero {
   id: number;
   numero: string;
@@ -87,6 +106,10 @@ export interface ContratoTablero {
   dependencia: string;
   abogadoId: number | null;
   abogado: string;
+  // Estado interno actual y días en él (sin dato: se alerta por el estado general)
+  estadoInternoId?: number | null;
+  diasEnEstadoInterno?: number;
+  unidadId?: number;
 }
 
 export type ConteoEstados = Record<EstadoClave, number> & { total: number };
@@ -104,4 +127,20 @@ export interface AlertaContrato {
   dias: number;
   texto: string;
   prioridad: 'alta' | 'media';
+}
+
+// Registro del historial de estados de un contrato (GET tableros/contratos/:id/estados del MID)
+export interface EstadoHistorial {
+  estado_parametro_id: number | null;
+  estado_interno_parametro_id: number | null;
+  fecha_creacion: string | null;
+  actual: boolean;
+}
+
+export interface EtapaInterna {
+  id: number;
+  nombre: string;
+  situacion: 'completada' | 'actual' | 'pendiente';
+  // dd/mm/aaaa en que entró a la etapa; null si no hay registro
+  fecha: string | null;
 }
