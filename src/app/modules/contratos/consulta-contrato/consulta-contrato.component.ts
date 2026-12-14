@@ -600,18 +600,37 @@ export class ConsultaContratoComponent implements OnInit {
 
   getTipoPersona(row: any): string {
     const tipo =
-      row?.contratista?.tipo_persona ||
-      row?.contratista?.tipo_persona_id ||
-      row?.tipo_persona ||
+      row?.contratista?.tipo_persona ??
+      row?.contratista?.tipo_persona_id ??
+      row?.tipo_persona ??
       row?.tipo_persona_id;
-    if (!tipo) return 'Sin registrar';
+    if (tipo === undefined || tipo === null || String(tipo).trim() === '') {
+      return 'Sin registrar';
+    }
     if (this.tipoPersona && this.tipoPersona.length > 0) {
       const match = this.tipoPersona.find(
         (p) => String(p.Id) === String(tipo) || String(p.Nombre) === String(tipo)
       );
       if (match) return match.Nombre;
     }
-    return String(tipo);
+
+    const texto = String(tipo).trim();
+    if (/^\d+$/.test(texto)) {
+      return 'Sin registrar';
+    }
+
+    const normalizado = texto
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase();
+
+    if (normalizado === 'NATURAL' || normalizado === 'PERSONA NATURAL') {
+      return 'Persona Natural';
+    }
+    if (normalizado === 'JURIDICA' || normalizado === 'PERSONA JURIDICA') {
+      return 'Persona Jurídica';
+    }
+    return texto;
   }
 
   getNombreContratista(row: any): string {
