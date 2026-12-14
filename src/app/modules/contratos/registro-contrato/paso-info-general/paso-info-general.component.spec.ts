@@ -10,6 +10,7 @@ import { RolService } from 'src/app/services/rol.service';
 import { UserService } from 'src/app/services/user.service';
 import { PolizasService } from 'src/app/services/polizas.service';
 import { of, throwError } from 'rxjs';
+import { environment } from 'src/environments/environment';
 
 describe('PasoInfoGeneralComponent', () => {
   let component: PasoInfoGeneralComponent;
@@ -60,8 +61,13 @@ describe('PasoInfoGeneralComponent: guardado', () => {
 
   const existente = { id: 42, unidad_ejecutora_id: 1 };
 
-  async function montar(datos?: any) {
-    mid = { postConsecutivo: jest.fn().mockReturnValue(of({ Success: true, Status: 200, Data: '27' })) };
+  async function montar(datos?: any, roles: string[] = ['ABOGADO_CONTRATACION_RECTOR']) {
+    mid = {
+      postConsecutivo: jest.fn().mockReturnValue(of({ Success: true, Status: 200, Data: '27' })),
+      postEstadoContrato: jest
+        .fn()
+        .mockReturnValue(of({ Success: true, Status: 201, Data: { estado: { id: 5 }, numero_contrato: null } })),
+    };
     vigencias = { vigenciaActualId: jest.fn().mockReturnValue(of(9001)) };
     polizas = {
       getAmparos: jest.fn().mockReturnValue(of({ Success: true, Data: [] })),
@@ -76,7 +82,7 @@ describe('PasoInfoGeneralComponent: guardado', () => {
       declarations: [PasoInfoGeneralComponent],
       providers: [
         { provide: AlertService, useValue: { showErrorAlert: jest.fn(), showSuccessAlert: jest.fn() } },
-        { provide: RolService, useValue: { getRol: () => ['ABOGADO_CONTRATACION_RECTOR'] } },
+        { provide: RolService, useValue: { getRol: () => roles } },
         {
           provide: ParametrosService,
           useValue: {
@@ -114,7 +120,48 @@ describe('PasoInfoGeneralComponent: guardado', () => {
     expect(mid['postConsecutivo']).toHaveBeenCalledTimes(1);
     expect(crud['post']).toHaveBeenCalledWith(expect.objectContaining({ consecutivo_elaboracion: '27' }));
     expect(crud['put']).not.toHaveBeenCalled();
-    expect(crud['postEstadoContrato']).toHaveBeenCalledTimes(1);
+    // El estado inicial sale de la máquina de estados (C1) y se registra en el MID.
+    expect(mid['postEstadoContrato']).toHaveBeenCalledWith(42, {
+      usuario_id: 1,
+      usuario_rol: 'ABOGADO_CONTRATACION_RECTOR',
+      estado_parametro_id: environment.ESTADOS_GENERALES.POR_SUSCRIBIR,
+      estado_interno_parametro_id: environment.ESTADOS_INTERNOS.BORRADOR,
+    });
+    expect(crud['postEstadoContrato']).not.toHaveBeenCalled();
+  });
+
+  it('con una sola unidad permitida (el select la deja deshabilitada) registra en esa unidad', async () => {
+    await montar();
+    component.formInfoGeneral.get('unidadEjecutoraId')?.disable();
+    await guardar();
+    expect(mid['postConsecutivo']).toHaveBeenCalledTimes(1);
+    expect(crud['post']).toHaveBeenCalledWith(
+      expect.objectContaining({ unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA })
+    );
+    expect(mid['postEstadoContrato']).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin el rol de abogado(a) de la unidad no pide consecutivo ni crea el contrato', async () => {
+    await montar(undefined, ['JEFE_CONTRATACION_RECTOR']);
+    await guardar();
+    expect(mid['postConsecutivo']).not.toHaveBeenCalled();
+    expect(crud['post']).not.toHaveBeenCalled();
+    expect(mid['postEstadoContrato']).not.toHaveBeenCalled();
+    expect(component.guardando()).toBe(false);
+    expect(TestBed.inject(AlertService).showErrorAlert).toHaveBeenCalled();
+  });
+
+  it('si el MID no registra el estado inicial, avisa en lugar de mostrar éxito', async () => {
+    await montar();
+    mid['postEstadoContrato'].mockReturnValue(
+      throwError(() => ({ status: 403, details: { Message: 'Rol no autorizado' } }))
+    );
+    await guardar();
+    expect(TestBed.inject(AlertService).showSuccessAlert).not.toHaveBeenCalled();
+    expect(TestBed.inject(AlertService).showErrorAlert).toHaveBeenCalledWith(
+      expect.stringContaining('Rol no autorizado'),
+      'Estado inicial no registrado'
+    );
   });
 
   it('en un contrato existente hace PUT al mismo id, sin consecutivo, sin POST y sin otro estado', async () => {
@@ -127,7 +174,7 @@ describe('PasoInfoGeneralComponent: guardado', () => {
     expect(crud['put'].mock.calls[0][1]).not.toHaveProperty('consecutivo_elaboracion');
     expect(crud['post']).not.toHaveBeenCalled();
     expect(mid['postConsecutivo']).not.toHaveBeenCalled();
-    expect(crud['postEstadoContrato']).not.toHaveBeenCalled();
+    expect(mid['postEstadoContrato']).not.toHaveBeenCalled();
     expect(guardado).toHaveBeenCalledWith(42);
   });
 
@@ -287,7 +334,7 @@ describe('PasoInfoGeneralComponent: guardado', () => {
       expect(mid['postConsecutivo']).toHaveBeenCalledTimes(2);
       expect(crud['post']).toHaveBeenCalledTimes(2);
       expect(crud['post'].mock.calls[1][0]).toEqual(expect.objectContaining({ consecutivo_elaboracion: '28', vigencia_id: 9001 }));
-      expect(crud['postEstadoContrato']).toHaveBeenCalledTimes(1);
+      expect(mid['postEstadoContrato']).toHaveBeenCalledTimes(1);
       // Solo el resultado final: éxito, sin alerta de error por el primer 409.
       expect(TestBed.inject(AlertService).showSuccessAlert).toHaveBeenCalledTimes(1);
       expect(TestBed.inject(AlertService).showErrorAlert).not.toHaveBeenCalled();
@@ -299,7 +346,7 @@ describe('PasoInfoGeneralComponent: guardado', () => {
       await guardar();
       expect(mid['postConsecutivo']).toHaveBeenCalledTimes(2);
       expect(crud['post']).toHaveBeenCalledTimes(2);
-      expect(crud['postEstadoContrato']).not.toHaveBeenCalled();
+      expect(mid['postEstadoContrato']).not.toHaveBeenCalled();
       expect(TestBed.inject(AlertService).showErrorAlert).toHaveBeenCalledTimes(1);
       expect(TestBed.inject(AlertService).showErrorAlert).toHaveBeenCalledWith(
         expect.stringContaining('mismo consecutivo'),

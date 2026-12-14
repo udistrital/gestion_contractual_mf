@@ -39,7 +39,10 @@ describe('Guardado de los pasos con el CRUD', () => {
     let mid: Record<string, jest.Mock>;
 
     async function montar(datos: any, contratoGeneralId = 0) {
-      mid = { postConsecutivo: jest.fn().mockReturnValue(of({ Success: true, Status: 200, Data: '27' })) };
+      mid = {
+        postConsecutivo: jest.fn().mockReturnValue(of({ Success: true, Status: 200, Data: '27' })),
+        postEstadoContrato: jest.fn().mockReturnValue(of({ Success: true, Status: 201, Data: { estado: { id: 3 } } })),
+      };
       crud = {
         post: jest.fn().mockReturnValue(of({ Success: true, Status: '201', Data: { id: 42 } })),
         put: jest.fn().mockReturnValue(of({ Success: true, Status: '200', Data: { id: 42 } })),
@@ -137,14 +140,17 @@ describe('Guardado de los pasos con el CRUD', () => {
     });
 
     it('en un contrato nuevo pide consecutivo, hace POST y registra el estado inicial', async () => {
-      await montar(contrato);
+      // La máquina de estados solo permite registrar en una unidad ejecutora con flujo (Rectoría).
+      await montar({ ...contrato, unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA });
       jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
       component.guardarYContinuar();
       await new Promise((resuelto) => setTimeout(resuelto));
       expect(mid['postConsecutivo']).toHaveBeenCalledTimes(1);
       expect(crud['post']).toHaveBeenCalledTimes(1);
       expect(crud['put']).not.toHaveBeenCalled();
-      expect(crud['postEstadoContrato']).toHaveBeenCalledTimes(1);
+      // El estado inicial se registra en el MID, que valida la transición.
+      expect(mid['postEstadoContrato']).toHaveBeenCalledTimes(1);
+      expect(crud['postEstadoContrato']).not.toHaveBeenCalled();
     });
 
     it('en un contrato existente hace PUT al mismo id, sin consecutivo, sin POST y sin otro estado', async () => {
@@ -159,7 +165,7 @@ describe('Guardado de los pasos con el CRUD', () => {
       expect(crud['put'].mock.calls[0][1]).not.toHaveProperty('consecutivo_elaboracion');
       expect(crud['post']).not.toHaveBeenCalled();
       expect(mid['postConsecutivo']).not.toHaveBeenCalled();
-      expect(crud['postEstadoContrato']).not.toHaveBeenCalled();
+      expect(mid['postEstadoContrato']).not.toHaveBeenCalled();
       expect(guardado).toHaveBeenCalledWith(42);
     });
 

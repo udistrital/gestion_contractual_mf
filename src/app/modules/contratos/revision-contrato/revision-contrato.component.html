@@ -99,6 +99,16 @@
                   Rechazar Contrato
                 </button>
               }
+              @if (mostrarBotonAjuste()) {
+                <button
+                  mat-raised-button
+                  color="primary"
+                  [disabled]="guardando"
+                  (click)="abrirModalAjuste()"
+                  >
+                  Solicitar ajuste
+                </button>
+              }
               <button
                 mat-raised-button
                 color="primary"

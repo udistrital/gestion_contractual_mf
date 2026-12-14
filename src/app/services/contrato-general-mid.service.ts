@@ -3,6 +3,24 @@ import { RequestManager } from "../managers/requestManager";
 import { Observable } from "rxjs";
 import { CambioEstadoContrato, DependenciaConSedesMidResponse, DependenciaContratoMidResponse, SedeContratoMidResponse } from "../types/types";
 import { map } from "rxjs/operators";
+import { EstadosSinAlerta } from "../managers/errorManager";
+
+/**
+ * Estados con los que la máquina de estados del MID rechaza un cambio (#428): rol no autorizado
+ * (403), el estado del contrato no lo permite (409) o la unidad no tiene flujo (422). Quien llama
+ * muestra el motivo, sin la alerta genérica. Los demás errores (los del CRUD, por ejemplo)
+ * conservan la alerta genérica.
+ */
+const ESTADOS_VALIDACION_MID = [403, 409, 422];
+
+/**
+ * Motivo que envía el MID en un error de `postEstadoContrato`, o `porDefecto`. Incluye el 400
+ * con el que el MID explica que no puede asignar el número (sin vigencia o sin prefijo).
+ */
+export function motivoDelMid(error: any, porDefecto: string): string {
+  if (![400, ...ESTADOS_VALIDACION_MID].includes(error?.status)) return porDefecto;
+  return error?.details?.Message || error?.error?.Message || porDefecto;
+}
 
 @Injectable({
   providedIn: 'root'
@@ -28,10 +46,21 @@ export class ContratoGeneralMidService {
     return this.requestManager.post(`contratos-generales/consecutivo`, data);
   }
 
-  /** Registra un estado; al pasar a SUSCRITO el MID asigna y devuelve el número de contrato. */
-  postEstadoContrato(idContrato: number, cambio: CambioEstadoContrato): Observable<any> {
+  /**
+   * Registra un estado. El MID lo valida con la máquina de estados y, al pasar a SUSCRITO,
+   * asigna y devuelve el número de contrato.
+   */
+  postEstadoContrato(
+    idContrato: number,
+    cambio: CambioEstadoContrato,
+    estadosSinAlerta: EstadosSinAlerta = ESTADOS_VALIDACION_MID
+  ): Observable<any> {
     this.requestManager.setPath("GESTION_CONTRACTUAL_MID_SERVICE");
-    return this.requestManager.post(`contratos-generales/estados?contrato_id=${idContrato}`, cambio);
+    return this.requestManager.post(
+      `contratos-generales/estados?contrato_id=${idContrato}`,
+      cambio,
+      estadosSinAlerta
+    );
   }
 
   getContratos(params: any): Observable<any> {
