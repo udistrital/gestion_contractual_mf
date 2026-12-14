@@ -280,13 +280,10 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   cambiarRolPruebas(nuevoRol: RolConsulta): void {
-    const sinRolPrevio = this.rolActivo === null;
     this.rolActivo = nuevoRol;
     this.seleccionContratos.clear();
     this.actualizarMetricasYAlertas();
-    if (sinRolPrevio) {
-      this.consultar();
-    }
+    this.consultar();
   }
 
   onVigenciaChange(nuevaVigencia: string): void {
@@ -578,8 +575,20 @@ export class ConsultaContratoComponent implements OnInit {
     return str.charAt(0).toUpperCase() + str.slice(1).toLowerCase();
   }
 
+  getNumeroContratoDisplay(row: any): string {
+    const numero = row?.numero_contrato ? String(row.numero_contrato).trim() : '';
+    if (numero) return numero;
+    const consecutivo = row?.consecutivo_elaboracion ? String(row.consecutivo_elaboracion).trim() : '';
+    if (consecutivo) return `Elab. ${consecutivo}`;
+    return row?.id ? `#${row.id}` : 'Por asignar';
+  }
+
+  getFechaRegistro(row: any): any {
+    return row?.fecha_creacion ?? row?.fechaCreacion ?? row?.fecha_registro ?? null;
+  }
+
   getNombreTipoContrato(tipoId: any): string {
-    if (!tipoId && tipoId !== 0) return 'N/A';
+    if (!tipoId && tipoId !== 0) return 'Sin definir';
     if (this.tipoContratoId && this.tipoContratoId.length > 0) {
       const match = this.tipoContratoId.find(
         (t) => String(t.Id) === String(tipoId) || String(t.Nombre) === String(tipoId)
@@ -591,11 +600,11 @@ export class ConsultaContratoComponent implements OnInit {
 
   getTipoPersona(row: any): string {
     const tipo =
-      row?.contratista?.tipo_persona_id ||
       row?.contratista?.tipo_persona ||
-      row?.tipo_persona_id ||
-      row?.tipo_persona;
-    if (!tipo) return 'N/A';
+      row?.contratista?.tipo_persona_id ||
+      row?.tipo_persona ||
+      row?.tipo_persona_id;
+    if (!tipo) return 'Sin registrar';
     if (this.tipoPersona && this.tipoPersona.length > 0) {
       const match = this.tipoPersona.find(
         (p) => String(p.Id) === String(tipo) || String(p.Nombre) === String(tipo)
@@ -606,10 +615,10 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   getNombreContratista(row: any): string {
-    if (!row?.contratista) return 'N/A';
+    if (!row?.contratista) return 'Sin asignar';
     const c = row.contratista;
     const nombre = c.nombre || c.NombreCompleto || c.nom_proveedor || c.razon_social;
-    return nombre ? String(nombre).trim() : 'N/A';
+    return nombre ? String(nombre).trim() : 'Sin asignar';
   }
 
   getDocumentoContratista(row: any): string | null {
@@ -627,7 +636,7 @@ export class ConsultaContratoComponent implements OnInit {
       row?.valorTotal;
 
     if (rawVal === undefined || rawVal === null || rawVal === '' || isNaN(Number(rawVal))) {
-      return 'N/A';
+      return 'Por definir';
     }
 
     const num = Number(rawVal);
@@ -643,10 +652,19 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   getNombreUnidadEjecutora(ueId: any): string {
-    if (!ueId) return '01 - Rectoría';
-    const match = this.unidadEjecutora?.find((u) => String(u.Id) === String(ueId));
+    if (ueId === undefined || ueId === null || ueId === '') return 'Sin asignar';
+    const match = this.unidadEjecutora?.find(
+      (u) => String(u.Id) === String(ueId) || String(u.Nombre) === String(ueId)
+    );
     if (match) return match.Nombre;
-    return String(ueId) === '2' ? '02 - IDEXUD' : '01 - Rectoría';
+    const texto = String(ueId).trim();
+    if (texto === String(environment.UNIDADES_EJECUTORAS.RECTORIA) || texto === '1') {
+      return '01 - Rectoría';
+    }
+    if (texto === String(environment.UNIDADES_EJECUTORAS.IDEXUD) || texto === '2') {
+      return '02 - IDEXUD';
+    }
+    return isNaN(Number(texto)) ? texto : `Unidad ${texto}`;
   }
 
   getAccionesPorRolYEstado(contrato: ContratoGeneral): string[] {
