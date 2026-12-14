@@ -397,6 +397,9 @@ describe('ConsultaContratoComponent', () => {
 
     expect(component.getTipoPersona({ contratista: { tipo_persona_id: 1 } })).toBe('Natural');
     expect(component.getTipoPersona({ contratista: { tipo_persona: 'Natural' } })).toBe('Natural');
+    expect(component.getTipoPersona({ contratista: { tipo_persona: 'NATURAL' } })).toBe('Persona Natural');
+    expect(component.getTipoPersona({ contratista: { tipo_persona: 'JURIDICA' } })).toBe('Persona Jurídica');
+    expect(component.getTipoPersona({ contratista: { tipo_persona_id: 6711 } })).toBe('Sin registrar');
     expect(component.getTipoPersona(null)).toBe('Sin registrar');
 
     expect(component.getNombreContratista({ contratista: { nombre: 'CONTRATISTA CUATRO DE PRUEBA' } })).toBe('CONTRATISTA CUATRO DE PRUEBA');
