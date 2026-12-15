@@ -646,19 +646,74 @@ export class ConsultaContratoComponent implements OnInit {
     return c.numero_documento || c.num_documento || c.identificacion || null;
   }
 
-  getValorContrato(row: any): string {
-    const rawVal =
-      row?.valor_pesos ??
-      row?.valor_contrato_me ??
-      row?.valor ??
-      row?.valor_contrato ??
-      row?.valorTotal;
+  private parsearValorNumerico(raw: unknown): number | null {
+    if (raw === undefined || raw === null || raw === '') {
+      return null;
+    }
+    const num = Number(raw);
+    return Number.isNaN(num) ? null : num;
+  }
 
-    if (rawVal === undefined || rawVal === null || rawVal === '' || isNaN(Number(rawVal))) {
+  private resolverMonedaExtranjera(row: any): string | null {
+    const codigo = row?.tipo_moneda_codigo
+      ? String(row.tipo_moneda_codigo).trim().toUpperCase()
+      : '';
+    if (codigo && !/^\d+$/.test(codigo)) {
+      return codigo;
+    }
+
+    const rawMoneda = row?.tipo_moneda ?? row?.tipo_moneda_id;
+    if (rawMoneda === undefined || rawMoneda === null) {
+      return null;
+    }
+
+    const texto = String(rawMoneda).trim();
+    if (!texto) {
+      return null;
+    }
+    if (texto === String(environment.PESO_COLOMBIANO_ID)) {
+      return 'COP';
+    }
+    if (/^\d+$/.test(texto)) {
+      return null;
+    }
+    if (/^[A-Za-z]{3}$/.test(texto)) {
+      return texto.toUpperCase();
+    }
+
+    const norm = texto
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase();
+
+    if (norm.includes('DOLAR')) return 'USD';
+    if (norm.includes('EURO')) return 'EUR';
+    if (norm.includes('LIBRA')) return 'GBP';
+    if (norm.includes('PESO')) return 'COP';
+    return texto;
+  }
+
+  getValorContrato(row: any): string {
+    const valorPesos = this.parsearValorNumerico(row?.valor_pesos);
+    const valorMe = this.parsearValorNumerico(row?.valor_contrato_me);
+    const valorFallback = this.parsearValorNumerico(
+      row?.valor ?? row?.valor_contrato ?? row?.valorTotal
+    );
+
+    const usaValorMe =
+      valorMe !== null && (valorPesos === null || (valorPesos === 0 && valorMe > 0));
+    const num = usaValorMe ? valorMe : (valorPesos ?? valorFallback);
+
+    if (num === null) {
       return 'Por definir';
     }
 
-    const num = Number(rawVal);
+    const moneda = this.resolverMonedaExtranjera(row);
+    if (usaValorMe && moneda !== 'COP') {
+      const prefijo = moneda ?? 'ME';
+      return `${prefijo} ${num.toLocaleString('es-CO', { maximumFractionDigits: 2 })}`;
+    }
+
     try {
       return new Intl.NumberFormat('es-CO', {
         style: 'currency',
