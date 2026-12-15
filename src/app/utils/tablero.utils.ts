@@ -152,13 +152,16 @@ const EI = environment.ESTADOS_INTERNOS;
 export function etapasDelEstado(unidadId: number | undefined, estado: EstadoClave | null): number[] {
   const flujo = unidadId != null ? flujoEstados[unidadId] : undefined;
   if (!flujo || (estado !== 'porSuscribir' && estado !== 'suscrito')) return [];
-  const cadena = [EI.BORRADOR, EI.EN_REVISION_JEFE];
-  for (let actual = EI.EN_REVISION_JEFE; flujo[actual] && cadena.length < 20; ) {
+  // IDEXUD empieza en la revisión del proyecto y su tramo Por suscribir termina en la firma del contratista.
+  const idexud = unidadId === environment.UNIDADES_EJECUTORAS.IDEXUD;
+  const inicio = idexud ? EI.EN_REVISION_PROYECTO : EI.EN_REVISION_JEFE;
+  const cadena = [EI.BORRADOR, inicio];
+  for (let actual = inicio; flujo[actual] && cadena.length < 20; ) {
     const [automatico, siguiente] = flujo[actual] as [number, number];
     cadena.push(automatico, siguiente);
     actual = siguiente;
   }
-  const corte = cadena.indexOf(EI.APROBADO_JEFE) + 1;
+  const corte = cadena.indexOf(idexud ? EI.FIRMADO_CONTRATISTA : EI.APROBADO_JEFE) + 1;
   return estado === 'porSuscribir' ? cadena.slice(0, corte) : cadena.slice(corte);
 }
 
