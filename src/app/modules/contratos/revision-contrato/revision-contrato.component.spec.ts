@@ -931,4 +931,10 @@ describe('RevisionContratoComponent: transiciones desde la máquina de estados (
     expect(registrados()).toEqual([[EI.FIRMADO_CONTRATISTA, EG.POR_SUSCRIBIR]]);
   });
 
+  it('IDEXUD: el jefe firma y envía el RP al abogado(a) desde APROBADO_JEFE (E17)', async () => {
+    const jefe = await montar(IDEXUD, EI.APROBADO_JEFE, ['JEFE_CONTRATACION_IDEXUD']);
+    expect(jefe.textos.accion).toBe('Firmar y enviar RP al abogado(a)');
+    jefe.aprobarContrato();
+    expect(registrados()).toEqual([[EI.FIRMAS_COMPLETAS, EG.SUSCRITO]]);
+  });
 });

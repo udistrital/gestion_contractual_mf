@@ -1,6 +1,24 @@
 import { contratoPrueba } from '../testing/contratos-prueba';
 import { environment } from 'src/environments/environment';
 import { DIAS_ALERTA_POR_ESTADO } from '../types/tablero.models';
+
+// Los estados nuevos de IDEXUD aún no existen en Parámetros (id 0): se simulan sus ids.
+jest.mock('src/environments/environment', () => {
+  const real = jest.requireActual('src/environments/environment').environment;
+  return {
+    environment: {
+      ...real,
+      ESTADOS_INTERNOS: {
+        ...real.ESTADOS_INTERNOS,
+        EN_REVISION_PROYECTO: 99001,
+        APROBADO_PROYECTO: 99002,
+        EN_REVISION_ABOGADO: 99003,
+        AJUSTE_DOCUMENTOS: 99004,
+        EN_REVISION_FINANCIERA: 99005,
+      },
+    },
+  };
+});
 import {
   agruparPor,
   alertaDe,
@@ -210,13 +228,18 @@ describe('tablero.utils: estados internos', () => {
       EI.FIRMADO_CONTRATISTA,
       EI.FIRMAS_COMPLETAS,
     ]);
-    expect(etapasDelEstado(IDEXUD, 'suscrito')).toEqual([
-      EI.EN_REVISION_ORDENADOR,
-      EI.REVISADO_ORDENADOR,
+    expect(etapasDelEstado(IDEXUD, 'porSuscribir')).toEqual([
+      EI.BORRADOR,
+      EI.EN_REVISION_PROYECTO,
+      EI.APROBADO_PROYECTO,
       EI.EN_FIRMA_CONTRATISTA,
       EI.FIRMADO_CONTRATISTA,
-      EI.EN_FIRMA_ORDENADOR,
-      EI.FIRMADO_ORDENADOR,
+    ]);
+    expect(etapasDelEstado(IDEXUD, 'suscrito')).toEqual([
+      EI.EN_REVISION_ABOGADO,
+      EI.EN_REVISION_FINANCIERA,
+      EI.EN_REVISION_JEFE,
+      EI.APROBADO_JEFE,
       EI.FIRMAS_COMPLETAS,
     ]);
     expect(etapasDelEstado(RECTORIA, 'legalizado')).toEqual([]);
