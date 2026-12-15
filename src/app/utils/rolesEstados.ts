@@ -71,6 +71,55 @@ const textos = {
     'Se registraron las firmas completas del contrato',
     false
   ),
+  // IDEXUD (matriz E1–E18)
+  RESPONSABLE_PROYECTO_REVISION: generarEstado(
+    'Aprobar minuta',
+    '¿Confirma que la minuta no tiene correcciones?',
+    'La minuta fue aprobada',
+    false
+  ),
+  RESPONSABLE_PROYECTO_ENVIAR_A_CONTRATISTA: generarEstado(
+    'Enviar a firma del contratista junto póliza',
+    '¿Está seguro(a) de enviar la minuta y la póliza a firma del contratista?',
+    'El contrato fue enviado a firma del contratista',
+    false
+  ),
+  RESPONSABLE_PROYECTO_ENVIAR_A_ABOGADO: generarEstado(
+    'Enviar minuta, póliza y RUT al abogado(a)',
+    '¿Está seguro(a) de enviar la minuta, la póliza y el RUT al abogado(a)?',
+    'El contrato fue enviado al abogado(a)',
+    false
+  ),
+  PROVEEDOR_IDEXUD: generarEstado(
+    'Firmar y Enviar al proyecto',
+    '¿Está seguro(a) de firmar y enviar la minuta y la póliza al proyecto?',
+    'El contrato fue enviado al proyecto',
+    true
+  ),
+  ABOGADO_ENVIAR_A_FINANCIERA: generarEstado(
+    'Enviar al área financiera',
+    '¿Confirma que la documentación no requiere modificación y que la póliza fue registrada?',
+    'El contrato fue enviado al área financiera',
+    false
+  ),
+  FINANCIERA_ENVIAR_A_JEFE: generarEstado(
+    'Enviar para revisión y firma del jefe',
+    '¿Está seguro(a) de enviar el contrato para revisión y firma del jefe de la oficina de extensión?',
+    'El contrato fue enviado al jefe de la oficina de extensión',
+    false
+  ),
+  JEFE_IDEXUD_REVISION: generarEstado(
+    'Aprobar',
+    '¿Confirma que los documentos son correctos?',
+    'El contrato fue aprobado',
+    false
+  ),
+  JEFE_IDEXUD_FIRMA_RP: generarEstado(
+    'Firmar y enviar RP al abogado(a)',
+    '¿Está seguro(a) de firmar y enviar el RP al abogado(a) responsable?',
+    'Se registraron las firmas completas del contrato',
+    false
+  ),
 };
 
 // Configuración de mensajes por rol y estado
@@ -95,22 +144,25 @@ export const textosMensaje: any = {
     },
   },
   [environment.UNIDADES_EJECUTORAS.IDEXUD]: {
-    JEFE_CONTRATACION_IDEXUD: {
-      [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: textos.JEFE_CONTRATACION,
-      [environment.ESTADOS_INTERNOS.APROBADO_JEFE]: textos.JEFE_ENVIAR_A_ORDENADOR,
+    ABOGADO_CONTRATACION_IDEXUD: {
+      [environment.ESTADOS_INTERNOS.EN_REVISION_ABOGADO]: textos.ABOGADO_ENVIAR_A_FINANCIERA,
     },
-    ORDENADOR_DEL_GASTO: {
-      [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]:
-        textos.ORDENADOR_IDEXUD_EN_REVISION,
-      [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]:
-        textos.ORDENADOR_IDEXUD_EN_FIRMA,
+    RESPONSABLE_PROYECTO_IDEXUD: {
+      [environment.ESTADOS_INTERNOS.EN_REVISION_PROYECTO]: textos.RESPONSABLE_PROYECTO_REVISION,
+      [environment.ESTADOS_INTERNOS.APROBADO_PROYECTO]:
+        textos.RESPONSABLE_PROYECTO_ENVIAR_A_CONTRATISTA,
+      [environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA]: textos.RESPONSABLE_PROYECTO_ENVIAR_A_ABOGADO,
+      [environment.ESTADOS_INTERNOS.AJUSTE_DOCUMENTOS]: textos.RESPONSABLE_PROYECTO_ENVIAR_A_ABOGADO,
     },
     PROVEEDOR: {
-      [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: textos.PROVEEDOR,
+      [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: textos.PROVEEDOR_IDEXUD,
     },
-    ABOGADO_CONTRATACION_IDEXUD: {
-      [environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR]: textos.ABOGADO_REVISION_FIRMADO,
-      [environment.ESTADOS_INTERNOS.AJUSTE_CONTRATISTA]: textos.ABOGADO_ENVIAR_TRAS_AJUSTE,
+    FINANCIERA_CONTRATACION_IDEXUD: {
+      [environment.ESTADOS_INTERNOS.EN_REVISION_FINANCIERA]: textos.FINANCIERA_ENVIAR_A_JEFE,
+    },
+    JEFE_CONTRATACION_IDEXUD: {
+      [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: textos.JEFE_IDEXUD_REVISION,
+      [environment.ESTADOS_INTERNOS.APROBADO_JEFE]: textos.JEFE_IDEXUD_FIRMA_RP,
     },
   },
 };
@@ -132,21 +184,22 @@ export const flujoEstados: any = {
       environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS,
     ],
   },
+  // IDEXUD: inicia en EN_REVISION_PROYECTO y POR SUSCRIBIR llega hasta FIRMADO_CONTRATISTA.
   [environment.UNIDADES_EJECUTORAS.IDEXUD]: {
-    [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
-      environment.ESTADOS_INTERNOS.APROBADO_JEFE, //Estado automático
-      environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR,
-    ],
-    [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: [
-      environment.ESTADOS_INTERNOS.REVISADO_ORDENADOR, //Estado automático
+    [environment.ESTADOS_INTERNOS.EN_REVISION_PROYECTO]: [
+      environment.ESTADOS_INTERNOS.APROBADO_PROYECTO,
       environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA,
     ],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: [
-      environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA, //Estado automático
-      environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR,
+      environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA,
+      environment.ESTADOS_INTERNOS.EN_REVISION_ABOGADO,
     ],
-    [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: [
-      environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR, //Estado automático
+    [environment.ESTADOS_INTERNOS.EN_REVISION_ABOGADO]: [
+      environment.ESTADOS_INTERNOS.EN_REVISION_FINANCIERA,
+      environment.ESTADOS_INTERNOS.EN_REVISION_JEFE,
+    ],
+    [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
+      environment.ESTADOS_INTERNOS.APROBADO_JEFE,
       environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS,
     ],
   },

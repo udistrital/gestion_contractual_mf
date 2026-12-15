@@ -415,7 +415,25 @@ export class RevisionContratoComponent {
   }
 
   abrirModalRechazo(): void {
-    this.abrirModalMotivos(this.transicionRechazo(), undefined, {
+    const transicion = this.transicionRechazo();
+    // IDEXUD (E8): si el contratista no está de acuerdo con lo pactado, el contrato pasa a DECLINADO.
+    if (transicion?.destino === environment.ESTADOS_INTERNOS.DECLINADO) {
+      this.abrirModalMotivos(
+        transicion,
+        {
+          etiqueta: 'Motivo del desacuerdo con lo pactado',
+          boton: 'Declinar',
+          confirmacion: '¿Está seguro(a) de no aceptar lo pactado? El contrato se declina y el trámite termina.',
+        },
+        {
+          exito: 'El contrato fue declinado',
+          titulo: 'CONTRATO DECLINADO',
+          error: 'Error al declinar el contrato',
+        }
+      );
+      return;
+    }
+    this.abrirModalMotivos(transicion, undefined, {
       exito: 'El contrato fue rechazado',
       titulo: 'CONTRATO RECHAZADO',
       error: 'Error al rechazar contrato',

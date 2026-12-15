@@ -12,6 +12,11 @@ const {
   FIRMADO_CONTRATISTA,
   AJUSTE_CONTRATISTA,
   FIRMAS_COMPLETAS,
+  EN_REVISION_PROYECTO,
+  APROBADO_PROYECTO,
+  EN_REVISION_ABOGADO,
+  AJUSTE_DOCUMENTOS,
+  EN_REVISION_FINANCIERA,
 } = environment.ESTADOS_INTERNOS;
 
 /**
@@ -38,6 +43,12 @@ export const ESTADOS_MINUTA_CARGADA: readonly number[] = [
   // (Parámetros aún no lo crea), minutaEditable lo trata como "sin estado".
   AJUSTE_CONTRATISTA,
   FIRMAS_COMPLETAS,
+  // IDEXUD: desde el envío a revisión del proyecto se muestra la minuta registrada en ese envío.
+  EN_REVISION_PROYECTO,
+  APROBADO_PROYECTO,
+  EN_REVISION_ABOGADO,
+  AJUSTE_DOCUMENTOS,
+  EN_REVISION_FINANCIERA,
 ];
 
 /**
