@@ -64,8 +64,7 @@ export const accionesPorRolYEstado: {
     //ABOGADO_CONTRATACION_IDEXUD
     [environment.ESTADOS_INTERNOS.BORRADOR]: [
       'Editar Contrato',
-      'Enviar Aprobación Jefe OC',
-      'Declinar',
+      'Enviar Revisión Proyecto',
     ],
     [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
       'Ver Contrato',
@@ -87,15 +86,8 @@ export const accionesPorRolYEstado: {
       'Ver Detalle',
       'Ver Historial',
     ],
-    // Turno del abogado (a): revisa el contrato firmado por las partes y la póliza.
-    [environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR]: [
-      'Revisar Contrato',
-      'Ver Contrato',
-      'Ver Detalle',
-      'Ver Historial',
-    ],
-    // Ajuste solicitado por el abogado (a): lo envía de nuevo a firma del contratista.
-    [environment.ESTADOS_INTERNOS.AJUSTE_CONTRATISTA]: [
+    // Turno del abogado (a): revisa la minuta, la póliza y el RUT (E10, E12, E13).
+    [environment.ESTADOS_INTERNOS.EN_REVISION_ABOGADO]: [
       'Revisar Contrato',
       'Ver Contrato',
       'Ver Detalle',
@@ -107,7 +99,7 @@ export const accionesPorRolYEstado: {
     ],
     [environment.ESTADOS_INTERNOS.RECHAZADO]: [
       'Editar Contrato',
-      'Enviar Aprobación Jefe OC',
+      'Enviar Revisión Proyecto',
       'Ver Historial',
       'Declinar',
     ],
@@ -180,6 +172,42 @@ export const accionesPorRolYEstado: {
     [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.RECHAZADO]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.DECLINADO]: ['Ver Documentos'],
+  },
+  RESPONSABLE_PROYECTO_IDEXUD: {
+    //RESPONSABLE DEL PROYECTO (IDEXUD)
+    [environment.ESTADOS_INTERNOS.EN_REVISION_PROYECTO]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
+    [environment.ESTADOS_INTERNOS.APROBADO_PROYECTO]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
+    [environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
+    [environment.ESTADOS_INTERNOS.AJUSTE_DOCUMENTOS]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
+  },
+  FINANCIERA_CONTRATACION_IDEXUD: {
+    //ÁREA FINANCIERA (IDEXUD)
+    [environment.ESTADOS_INTERNOS.EN_REVISION_FINANCIERA]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
   },
   ADMIN_ARGO: {},
 };
