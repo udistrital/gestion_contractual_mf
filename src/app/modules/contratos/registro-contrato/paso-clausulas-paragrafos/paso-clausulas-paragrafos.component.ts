@@ -480,15 +480,15 @@ export class PasoClausulasParagrafosComponent implements OnInit {
         ? 2
         : 1;
 
-    // Cascada de endpoints: prioriza plantilla por tipo de contrato para evitar 404 innecesarios.
+    // Cascada de endpoints en orden decreciente de restricción: la URL sin filtros queda como respaldo.
     const candidatas: string[] = [
-      `plantilla-tipo-contratos/tipo-contrato/${this.tipoContratoId}`,
       `plantilla-tipo-contratos/tipo-contrato/${this.tipoContratoId}?query=reversion_saldo:${this.reversionSaldo};aplica_poliza:${this.aplicaPoliza};unidad_ejecutora_id:${ueActual}`,
       `plantilla-tipo-contratos/tipo-contrato/${this.tipoContratoId}?query=reversion_saldo:${this.reversionSaldo};aplica_poliza:${this.aplicaPoliza};unidad_ejecutora_id:${ueAlterna}`,
       `plantilla-tipo-contratos/tipo-contrato/${this.tipoContratoId}?query=aplica_poliza:${this.aplicaPoliza};unidad_ejecutora_id:${ueActual}`,
       `plantilla-tipo-contratos/tipo-contrato/${this.tipoContratoId}?query=aplica_poliza:${this.aplicaPoliza};unidad_ejecutora_id:${ueAlterna}`,
       `plantilla-tipo-contratos/tipo-contrato/${this.tipoContratoId}?query=unidad_ejecutora_id:${ueActual}`,
       `plantilla-tipo-contratos/tipo-contrato/${this.tipoContratoId}?query=unidad_ejecutora_id:${ueAlterna}`,
+      `plantilla-tipo-contratos/tipo-contrato/${this.tipoContratoId}`,
       `plantilla-tipo-contratos/tipo-contrato/1`,
       `plantilla-tipo-contratos`,
       `clausulas?query=predeterminado:true&limit=25`,
