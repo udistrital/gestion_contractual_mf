@@ -1,3 +1,5 @@
+// Simula los ids de los estados nuevos de IDEXUD: va antes de cargar la máquina de estados.
+import 'src/app/testing/estados-idexud-simulados';
 import { environment } from 'src/environments/environment';
 import {
   EVENTOS,
@@ -27,7 +29,7 @@ const UNIDADES = [
     id: UE.IDEXUD,
     filas: 16,
     abogado: ROLES.ABOGADO_IDEXUD,
-    ultimaFirma: EI.FIRMADO_ORDENADOR,
+    ultimaFirma: EI.FIRMADO_CONTRATISTA,
   },
 ];
 
@@ -108,9 +110,17 @@ describe('maquina-estados', () => {
           usados.add(t.destino);
           t.origen.forEach((o) => o !== null && usados.add(o));
         });
-        const soloIdexud = ['EN_REVISION_ORDENADOR', 'REVISADO_ORDENADOR'];
-        const soloRectoria = ['SIN_APROBACION_JEFE'];
-        const noAplican = id === UE.IDEXUD ? soloRectoria : soloIdexud;
+        const soloIdexud = [
+          'EN_REVISION_PROYECTO',
+          'APROBADO_PROYECTO',
+          'EN_REVISION_ABOGADO',
+          'AJUSTE_DOCUMENTOS',
+          'EN_REVISION_FINANCIERA',
+        ];
+        const soloRectoria = ['EN_FIRMA_ORDENADOR', 'FIRMADO_ORDENADOR', 'AJUSTE_CONTRATISTA', 'SIN_APROBACION_JEFE'];
+        // EN_REVISION_ORDENADOR y REVISADO_ORDENADOR ya no los usa ninguna unidad (matriz IDEXUD E1–E18).
+        const sinUso = ['EN_REVISION_ORDENADOR', 'REVISADO_ORDENADOR'];
+        const noAplican = [...sinUso, ...(id === UE.IDEXUD ? soloRectoria : soloIdexud)];
         // Por nombre: dos estados sin id en Parámetros comparten el 0.
         const esperados = new Set(
           Object.entries(EI)
@@ -123,7 +133,7 @@ describe('maquina-estados', () => {
   });
 
   describe('revisión del contrato firmado por el abogado (a)', () => {
-    UNIDADES.forEach(({ nombre, id, abogado, ultimaFirma }) => {
+    UNIDADES.filter(({ id }) => id === UE.RECTORIA).forEach(({ nombre, id, abogado, ultimaFirma }) => {
       it(`${nombre}: solo el «No» del abogado (a) tras la última firma registra FIRMAS_COMPLETAS`, () => {
         const hacia = TRANSICIONES[id].filter((t) => t.destino === EI.FIRMAS_COMPLETAS);
         expect(hacia).toHaveLength(1);
@@ -156,18 +166,45 @@ describe('maquina-estados', () => {
     });
   });
 
-  it('no permite al ordenador de IDEXUD rechazar en EN_FIRMA_ORDENADOR (E13 sin compuerta)', () => {
-    expect(
-      resolverTransicion(UE.IDEXUD, EI.EN_FIRMA_ORDENADOR, EVENTOS.RECHAZAR, ROLES.ORDENADOR)
-    ).toBeNull();
+  describe('IDEXUD (matriz E1–E18)', () => {
+    const I = UE.IDEXUD;
+
+    it('si el contratista no está de acuerdo con lo pactado, el contrato pasa a DECLINADO (E8)', () => {
+      expect(resolverTransicion(I, EI.EN_FIRMA_CONTRATISTA, EVENTOS.RECHAZAR, ROLES.PROVEEDOR)).toMatchObject({
+        destino: EI.DECLINADO,
+        estadoGeneral: EG.DECLINADO,
+      });
+    });
+
+    it('la firma de las partes termina con el jefe: FIRMAS_COMPLETAS solo desde APROBADO_JEFE (E17)', () => {
+      const hacia = TRANSICIONES[I].filter((t) => t.destino === EI.FIRMAS_COMPLETAS);
+      expect(hacia).toHaveLength(1);
+      expect(hacia[0]).toMatchObject({ origen: [EI.APROBADO_JEFE], roles: [ROLES.JEFE_IDEXUD] });
+    });
+
+    it('el abogado(a) pide ajuste de documentos (E10) y el Responsable del proyecto lo reenvía (E11)', () => {
+      expect(
+        resolverTransicion(I, EI.EN_REVISION_ABOGADO, EVENTOS.SOLICITAR_AJUSTE, ROLES.ABOGADO_IDEXUD)
+      ).toMatchObject({ destino: EI.AJUSTE_DOCUMENTOS, estadoGeneral: EG.POR_SUSCRIBIR });
+      expect(
+        resolverTransicion(I, EI.AJUSTE_DOCUMENTOS, EVENTOS.ENVIAR_A_ABOGADO, ROLES.RESPONSABLE_PROYECTO_IDEXUD)
+      ).toMatchObject({ destino: EI.EN_REVISION_ABOGADO, estadoGeneral: EG.SUSCRITO });
+    });
+
+    it('si los documentos no son correctos, el jefe devuelve a revisión del abogado(a) (E16)', () => {
+      expect(resolverTransicion(I, EI.EN_REVISION_JEFE, EVENTOS.RECHAZAR, ROLES.JEFE_IDEXUD)).toMatchObject({
+        destino: EI.EN_REVISION_ABOGADO,
+        estadoGeneral: EG.SUSCRITO,
+      });
+    });
   });
 
-  it('no permite declinar desde estados distintos de BORRADOR y RECHAZADO', () => {
+  it('no permite declinar desde estados distintos de BORRADOR y RECHAZADO (en IDEXUD, solo RECHAZADO)', () => {
     UNIDADES.forEach(({ id }) => {
       const abogado = id === UE.RECTORIA ? ROLES.ABOGADO_RECTORIA : ROLES.ABOGADO_IDEXUD;
       expect(resolverTransicion(id, EI.EN_REVISION_JEFE, EVENTOS.DECLINAR, abogado)).toBeNull();
       expect(resolverTransicion(id, EI.BORRADOR, EVENTOS.DECLINAR, abogado)?.destino).toBe(
-        EI.DECLINADO
+        id === UE.RECTORIA ? EI.DECLINADO : undefined
       );
       expect(resolverTransicion(id, EI.RECHAZADO, EVENTOS.DECLINAR, abogado)?.destino).toBe(
         EI.DECLINADO
@@ -213,9 +250,13 @@ describe('maquina-estados: consultas para el flujo', () => {
       expect(rolEnTurno(R, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA])).toBe(
         ROLES.ABOGADO_RECTORIA
       );
-      expect(rolEnTurno(I, EI.FIRMADO_ORDENADOR, [ROLES.ABOGADO_IDEXUD])).toBe(
+      expect(rolEnTurno(I, EI.EN_REVISION_ABOGADO, [ROLES.ABOGADO_IDEXUD])).toBe(
         ROLES.ABOGADO_IDEXUD
       );
+      // En IDEXUD, tras la firma del contratista sigue el Responsable del proyecto (E9).
+      expect(
+        rolEnTurno(I, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_IDEXUD, ROLES.RESPONSABLE_PROYECTO_IDEXUD])
+      ).toBe(ROLES.RESPONSABLE_PROYECTO_IDEXUD);
       expect(rolEnTurno(R, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_IDEXUD])).toBe('');
     });
 
@@ -239,10 +280,13 @@ describe('maquina-estados: consultas para el flujo', () => {
       );
     });
 
-    it('el ordenador de IDEXUD no puede rechazar en EN_FIRMA_ORDENADOR', () => {
-      expect(eventosDisponibles(I, EI.EN_FIRMA_ORDENADOR, [ROLES.ORDENADOR])).toEqual([
-        EVENTOS.FIRMAR,
+    it('el abogado (a) de IDEXUD envía a revisión del proyecto y solo declina desde RECHAZADO', () => {
+      expect(eventosDisponibles(I, EI.BORRADOR, [ROLES.ABOGADO_IDEXUD])).toEqual([
+        EVENTOS.ENVIAR_A_PROYECTO,
       ]);
+      expect(eventosDisponibles(I, EI.RECHAZADO, [ROLES.ABOGADO_IDEXUD]).sort()).toEqual(
+        [EVENTOS.ENVIAR_A_PROYECTO, EVENTOS.DECLINAR].sort()
+      );
     });
   });
 
@@ -271,25 +315,24 @@ describe('maquina-estados: consultas para el flujo', () => {
       ).toEqual([EI.FIRMAS_COMPLETAS]);
     });
 
-    it('IDEXUD: revisión del ordenador, firma del contratista con paso automático y firma final', () => {
-      expect(destinos(pasosDeAprobacion(I, EI.EN_REVISION_JEFE, ROLES.JEFE_IDEXUD))).toEqual([
-        EI.APROBADO_JEFE,
-        EI.EN_REVISION_ORDENADOR,
-      ]);
-      expect(destinos(pasosDeAprobacion(I, EI.EN_REVISION_ORDENADOR, ROLES.ORDENADOR))).toEqual([
-        EI.REVISADO_ORDENADOR,
-        EI.EN_FIRMA_CONTRATISTA,
-      ]);
-      expect(destinos(pasosDeAprobacion(I, EI.EN_FIRMA_CONTRATISTA, ROLES.PROVEEDOR))).toEqual([
-        EI.FIRMADO_CONTRATISTA,
-        EI.EN_FIRMA_ORDENADOR,
-      ]);
-      expect(destinos(pasosDeAprobacion(I, EI.EN_FIRMA_ORDENADOR, ROLES.ORDENADOR))).toEqual([
-        EI.FIRMADO_ORDENADOR,
-      ]);
-      expect(
-        destinos(pasosDeAprobacion(I, EI.FIRMADO_ORDENADOR, ROLES.ABOGADO_IDEXUD))
-      ).toEqual([EI.FIRMAS_COMPLETAS]);
+    it('IDEXUD: cada actor registra un solo paso, sin encadenar (E4, E6, E7, E9, E11, E13, E14, E15, E17)', () => {
+      const RP = ROLES.RESPONSABLE_PROYECTO_IDEXUD;
+      const pasos: Array<[number, string, number, number]> = [
+        [EI.EN_REVISION_PROYECTO, RP, EI.APROBADO_PROYECTO, EG.POR_SUSCRIBIR],
+        [EI.APROBADO_PROYECTO, RP, EI.EN_FIRMA_CONTRATISTA, EG.POR_SUSCRIBIR],
+        [EI.EN_FIRMA_CONTRATISTA, ROLES.PROVEEDOR, EI.FIRMADO_CONTRATISTA, EG.POR_SUSCRIBIR],
+        [EI.FIRMADO_CONTRATISTA, RP, EI.EN_REVISION_ABOGADO, EG.SUSCRITO],
+        [EI.AJUSTE_DOCUMENTOS, RP, EI.EN_REVISION_ABOGADO, EG.SUSCRITO],
+        [EI.EN_REVISION_ABOGADO, ROLES.ABOGADO_IDEXUD, EI.EN_REVISION_FINANCIERA, EG.SUSCRITO],
+        [EI.EN_REVISION_FINANCIERA, ROLES.FINANCIERA_IDEXUD, EI.EN_REVISION_JEFE, EG.SUSCRITO],
+        [EI.EN_REVISION_JEFE, ROLES.JEFE_IDEXUD, EI.APROBADO_JEFE, EG.SUSCRITO],
+        [EI.APROBADO_JEFE, ROLES.JEFE_IDEXUD, EI.FIRMAS_COMPLETAS, EG.SUSCRITO],
+      ];
+      pasos.forEach(([origen, rol, destino, general]) => {
+        const resultado = pasosDeAprobacion(I, origen, rol);
+        expect(destinos(resultado)).toEqual([destino]);
+        expect(resultado[0].estadoGeneral).toBe(general);
+      });
     });
 
     it('no hay pasos para un rol sin turno, otra unidad o un estado final', () => {

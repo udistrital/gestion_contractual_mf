@@ -46,15 +46,12 @@ describe('ajuste tras la firma con AJUSTE_CONTRATISTA creado en Parámetros', ()
       expect(
         eventosDisponibles(RECTORIA, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA]).sort()
       ).toEqual([EVENTOS.APROBAR, EVENTOS.SOLICITAR_AJUSTE].sort());
-      expect(
-        eventosDisponibles(IDEXUD, EI.FIRMADO_ORDENADOR, [ROLES.ABOGADO_IDEXUD]).sort()
-      ).toEqual([EVENTOS.APROBAR, EVENTOS.SOLICITAR_AJUSTE].sort());
     });
 
-    it('desde AJUSTE_CONTRATISTA el abogado(a) envía de nuevo a firma del contratista (C14/E16)', () => {
+    // IDEXUD ya no usa AJUSTE_CONTRATISTA: su ajuste es AJUSTE_DOCUMENTOS (E10, E11).
+    it('desde AJUSTE_CONTRATISTA el abogado(a) envía de nuevo a firma del contratista (C14)', () => {
       [
         [RECTORIA, ROLES.ABOGADO_RECTORIA],
-        [IDEXUD, ROLES.ABOGADO_IDEXUD],
       ].forEach(([unidad, rol]) =>
         expect(
           pasosDeAprobacion(unidad as number, ID_AJUSTE, rol as string).map((t) => [t.destino, t.estadoGeneral])

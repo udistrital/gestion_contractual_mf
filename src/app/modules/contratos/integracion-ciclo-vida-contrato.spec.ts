@@ -411,7 +411,8 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
       };
       const accionesIdexud = component.getAccionesPorRolYEstado(contratoIdexud);
       expect(accionesIdexud).toContain('Editar Contrato');
-      expect(accionesIdexud).toContain('Enviar Aprobación Jefe OC');
+      // En IDEXUD el abogado(a) envía a revisión del proyecto (E2), no al jefe.
+      expect(accionesIdexud).not.toContain('Enviar Aprobación Jefe OC');
 
       // Jefe en IDEXUD para contratos en revisión de IDEXUD
       component.roles = ['JEFE_CONTRATACION_IDEXUD'];

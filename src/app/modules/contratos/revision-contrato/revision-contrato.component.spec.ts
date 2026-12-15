@@ -924,16 +924,11 @@ describe('RevisionContratoComponent: transiciones desde la máquina de estados (
     expect(dialogo.open).not.toHaveBeenCalled();
   });
 
-  it('IDEXUD no cambia: la firma del contratista pasa sola a EN_FIRMA_ORDENADOR y el ordenador no rechaza ahí', async () => {
+  it('IDEXUD: la firma del contratista queda en FIRMADO_CONTRATISTA (POR SUSCRIBIR) y su desacuerdo declina (E7, E8)', async () => {
     const contratista = await montar(IDEXUD, EI.EN_FIRMA_CONTRATISTA, ['PROVEEDOR']);
+    expect(contratista.mostrarBotonRechazo()).toBe(true);
     contratista.aprobarContrato();
-    expect(registrados()).toEqual([
-      [EI.FIRMADO_CONTRATISTA, EG.SUSCRITO],
-      [EI.EN_FIRMA_ORDENADOR, EG.SUSCRITO],
-    ]);
-
-    TestBed.resetTestingModule();
-    const ordenador = await montar(IDEXUD, EI.EN_FIRMA_ORDENADOR, ['ORDENADOR_DEL_GASTO']);
-    expect(ordenador.mostrarBotonRechazo()).toBe(false);
+    expect(registrados()).toEqual([[EI.FIRMADO_CONTRATISTA, EG.POR_SUSCRIBIR]]);
   });
+
 });
