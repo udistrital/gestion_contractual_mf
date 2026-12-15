@@ -415,6 +415,15 @@ describe('ConsultaContratoComponent', () => {
 
     expect(component.getValorContrato({ valor_pesos: 50000000 })).toContain('50.000.000');
     expect(component.getValorContrato({ valor_contrato_me: 12500000 })).toContain('12.500.000');
+    expect(
+      component.getValorContrato({ valor_contrato_me: 12500, tipo_moneda_codigo: 'USD' })
+    ).toBe('USD 12.500');
+    expect(
+      component.getValorContrato({ valor_contrato_me: 12500, tipo_moneda_id: 'Dólar Estadounidense' })
+    ).toBe('USD 12.500');
+    expect(
+      component.getValorContrato({ valor_contrato_me: 8400, tipo_moneda_id: 'Euro' })
+    ).toBe('EUR 8.400');
     expect(component.getValorContrato({ valor: '3500000' })).toContain('3.500.000');
     expect(component.getValorContrato({ valor_pesos: null, valor: undefined })).toBe('Por definir');
     expect(component.getValorContrato(null)).toBe('Por definir');
