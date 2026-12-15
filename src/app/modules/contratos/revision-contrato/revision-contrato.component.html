@@ -109,6 +109,16 @@
                   Solicitar ajuste
                 </button>
               }
+              @if (mostrarBotonSinAprobacion()) {
+                <button
+                  mat-raised-button
+                  color="primary"
+                  [disabled]="guardando"
+                  (click)="abrirModalSinAprobacion()"
+                  >
+                  Continuar sin aprobación
+                </button>
+              }
               <button
                 mat-raised-button
                 color="primary"

@@ -349,6 +349,22 @@ export class RevisionContratoComponent {
     return this.transicionAjuste() !== null;
   }
 
+  /** El jefe no da su visto bueno, pero el contrato continúa (C15, #437). */
+  private transicionSinAprobacion(): TransicionEstado | null {
+    const rol = this.getRolPorEstado();
+    if (!rol) return null;
+    return transicionActiva(
+      this.unidad_ejecutora_id,
+      this.estadoInternoActual,
+      EVENTOS.CONTINUAR_SIN_APROBACION,
+      rol
+    );
+  }
+
+  mostrarBotonSinAprobacion(): boolean {
+    return this.transicionSinAprobacion() !== null;
+  }
+
   requiereCargueArchivo(): boolean {
     return Boolean(this.textos?.requiereArchivo);
   }
@@ -423,11 +439,57 @@ export class RevisionContratoComponent {
     );
   }
 
-  /** Acción con motivo obligatorio (rechazo o solicitud de ajuste) en el modal de motivos. */
+  /**
+   * El jefe continúa sin aprobación (#437): el modal registra SIN_APROBACION_JEFE (C15) con el
+   * motivo y luego se envía al ordenador del gasto (C16), sin pasar por APROBADO_JEFE.
+   */
+  abrirModalSinAprobacion(): void {
+    const transicion = this.transicionSinAprobacion();
+    const rol = this.getRolPorEstado();
+    const envio = transicion
+      ? transicionActiva(this.unidad_ejecutora_id, transicion.destino, EVENTOS.ENVIAR_A_ORDENADOR, rol)
+      : null;
+    if (!transicion || !envio) return;
+    this.abrirModalMotivos(
+      transicion,
+      {
+        etiqueta: 'Motivo para continuar sin aprobación',
+        boton: 'Continuar sin aprobación',
+        confirmacion:
+          '¿Confirma que el contrato continúa sin su aprobación? Se enviará al ordenador del gasto.',
+      },
+      {
+        exito: '',
+        titulo: '',
+        error: 'No fue posible continuar el contrato sin aprobación',
+      },
+      () => {
+        // C15 ya quedó registrado: el estado local pasa a SIN_APROBACION_JEFE para que, si el
+        // envío falla, solo quede el reintento «Enviar a Ordenador» (no aprobar ni rechazar).
+        this.estadoInternoAnterior = this.estadoInternoActual;
+        this.estadoInternoActual = transicion.destino;
+        this.getTextosMensajes();
+        this.mostrarBotones = false;
+        this.guardando = true;
+        this.crearEstadoContrato({
+          usuario_id: this.usuario_id,
+          usuario_rol: rol,
+          estado_parametro_id: envio.estadoGeneral,
+          estado_interno_parametro_id: envio.destino,
+        });
+      }
+    );
+  }
+
+  /**
+   * Acción con motivo obligatorio (rechazo, solicitud de ajuste o continuar sin aprobación) en el
+   * modal de motivos. `alRegistrar` reemplaza el aviso de éxito cuando sigue otro paso.
+   */
   private abrirModalMotivos(
     transicion: TransicionEstado | null,
     textos: TextosModalMotivos | undefined,
-    mensajes: { exito: string; titulo: string; error: string }
+    mensajes: { exito: string; titulo: string; error: string },
+    alRegistrar?: () => void
   ): void {
     if (this.guardando || !transicion) return;
     const dialogRef = this.dialog.open(ModalMotivosRechazoComponent, {
@@ -448,6 +510,10 @@ export class RevisionContratoComponent {
           this.cambioPendiente = null;
           this.guardando = false;
           this.mostrarBotones = false;
+          if (alRegistrar) {
+            alRegistrar();
+            return;
+          }
           this.alertService.showSuccessAlert(mensajes.exito, mensajes.titulo);
           this.cargarDatosIniciales();
         } else {

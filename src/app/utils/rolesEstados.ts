@@ -79,6 +79,8 @@ export const textosMensaje: any = {
     JEFE_CONTRATACION_RECTOR: {
       [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: textos.JEFE_CONTRATACION,
       [environment.ESTADOS_INTERNOS.APROBADO_JEFE]: textos.JEFE_ENVIAR_A_ORDENADOR,
+      // Sin aprobación del jefe y sin envío al ordenador (falló C16, #437).
+      [environment.ESTADOS_INTERNOS.SIN_APROBACION_JEFE]: textos.JEFE_ENVIAR_A_ORDENADOR,
     },
     ORDENADOR_DEL_GASTO: {
       [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: textos.ORDENADOR,
