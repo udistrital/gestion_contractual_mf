@@ -115,6 +115,7 @@
               #pasoObligaciones
               [contratoGeneral]="contratoGeneral"
               (stepCompleted)="onPasoEstructuraCompleted($event)"
+              (contratoGuardado)="onObligacionesGuardadas()"
               (nextStep)="goToNextStep()"
               (prevStep)="goToPreviousStep()"
               [viewMode]="viewMode()"
@@ -151,6 +152,8 @@
           <mat-step [editable]="true">
             <app-paso-clausulas-paragrafos
               [contratoGeneral]="contratoGeneral"
+              [activo]="esPasoClausulasActivo"
+              [esRegistroNuevo]="!editMode() && !viewMode()"
               [viewMode]="viewMode()"
               (stepCompleted)="onPasoClausulasCompleted($event)"
               (prevStep)="goToPreviousStep()"

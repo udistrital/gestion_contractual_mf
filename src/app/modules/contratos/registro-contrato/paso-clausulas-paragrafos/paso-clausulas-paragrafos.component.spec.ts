@@ -881,5 +881,122 @@ describe('PasoClausulasParagrafosComponent', () => {
         expect(dialog.open).toHaveBeenCalledTimes(1);
       });
     });
+
+    describe('Estabilización de carga y reactividad (#426)', () => {
+      it('en registro nuevo no consulta GET contratos/:id mientras está inactivo, consulta primero las plantillas filtradas y usa tipo-contrato sin filtro solo como respaldo', () => {
+        const clausulasService = TestBed.inject(ClausulasParagrafosService);
+        const getSpy = (clausulasService.get as jest.Mock).mockImplementation((url: string) => {
+          if (url === 'plantilla-tipo-contratos/tipo-contrato/6540') {
+            return of({
+              Success: true,
+              Data: [
+                {
+                  _id: 'tpl-obj',
+                  nombre: 'OBJETO CONTRACTUAL',
+                  descripcion: 'El objeto es: {{objeto}}',
+                  predeterminado: true,
+                  es_editable: false,
+                  paragrafos: [],
+                },
+              ],
+            });
+          }
+          return throwError(() => ({ status: 404 }));
+        });
+        getSpy.mockClear();
+
+        fixture.componentRef.setInput('activo', false);
+        fixture.componentRef.setInput('esRegistroNuevo', true);
+        fixture.componentRef.setInput('contratoGeneral', {
+          id: 88,
+          tipo_contrato_id: 6540,
+          unidad_ejecutora_id: 6818,
+        });
+        fixture.detectChanges();
+
+        expect(getSpy).not.toHaveBeenCalled();
+
+        fixture.componentRef.setInput('activo', true);
+        fixture.detectChanges();
+
+        const llamadas = getSpy.mock.calls.map(([u]) => u);
+        expect(llamadas).not.toContain('contratos/88');
+        expect(llamadas[0]).toContain('query=reversion_saldo:');
+        expect(llamadas[0]).toContain('unidad_ejecutora_id:6818');
+        const idxSinFiltro = llamadas.indexOf('plantilla-tipo-contratos/tipo-contrato/6540');
+        expect(idxSinFiltro).toBeGreaterThan(0);
+        expect(component.clausulas.length).toBe(1);
+      });
+
+      it('si la plantilla filtrada responde cláusulas, no cae a la consulta sin filtros', () => {
+        const clausulasService = TestBed.inject(ClausulasParagrafosService);
+        const urlFiltrada =
+          'plantilla-tipo-contratos/tipo-contrato/6540?query=reversion_saldo:false;aplica_poliza:true;unidad_ejecutora_id:6818';
+        const getSpy = (clausulasService.get as jest.Mock).mockImplementation((url: string) => {
+          if (url === urlFiltrada) {
+            return of({
+              Success: true,
+              Data: [
+                {
+                  _id: 'tpl-filtrada',
+                  nombre: 'CLÁUSULA ESPECÍFICA',
+                  descripcion: 'Texto filtrado',
+                  predeterminado: true,
+                  es_editable: false,
+                  paragrafos: [],
+                },
+              ],
+            });
+          }
+          return throwError(() => ({ status: 404 }));
+        });
+        getSpy.mockClear();
+
+        fixture.componentRef.setInput('activo', true);
+        fixture.componentRef.setInput('esRegistroNuevo', true);
+        fixture.componentRef.setInput('contratoGeneral', {
+          id: 89,
+          tipo_contrato_id: 6540,
+          unidad_ejecutora_id: 6818,
+          aplica_poliza: true,
+          clausula_registro_presupuestal: false,
+        });
+        fixture.detectChanges();
+
+        expect(getSpy).toHaveBeenCalledTimes(1);
+        expect(getSpy).toHaveBeenCalledWith(urlFiltrada);
+        expect(component.clausulas.at(0).get('nombre')?.value).toBe('CLÁUSULA ESPECÍFICA');
+      });
+
+      it('al actualizar contratoGeneral con objeto y actividades tras cargar cláusulas, renderiza inmediatamente los valores nuevos', () => {
+        fixture.componentRef.setInput('esRegistroNuevo', true);
+        fixture.componentRef.setInput('contratoGeneral', {
+          id: 90,
+          tipo_contrato_id: 6540,
+          unidad_ejecutora_id: 6818,
+        });
+        fixture.detectChanges();
+
+        const plantilla = 'Objeto: {{objeto}}. Actividades: {{actividades}}';
+        let htmlSinDatos = (component.renderizarDescripcionClausula(plantilla) as any).changingThisBreaksApplicationSecurity;
+        expect(htmlSinDatos).toContain('Objeto del contrato pendiente de definir');
+        expect(htmlSinDatos).toContain('Actividades específicas pendientes de registrar');
+
+        fixture.componentRef.setInput('contratoGeneral', {
+          id: 90,
+          tipo_contrato_id: 6540,
+          unidad_ejecutora_id: 6818,
+          objeto: 'Prestar servicios de arquitectura',
+          actividades: '01. Diseñar módulos',
+        });
+        fixture.detectChanges();
+
+        const htmlActualizado = (component.renderizarDescripcionClausula(plantilla) as any).changingThisBreaksApplicationSecurity;
+        expect(htmlActualizado).toContain('Prestar servicios de arquitectura');
+        expect(htmlActualizado).toContain('01. Diseñar módulos');
+        expect(htmlActualizado).not.toContain('pendiente de definir');
+        expect(htmlActualizado).not.toContain('pendientes de registrar');
+      });
+    });
   });
 });

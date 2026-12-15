@@ -192,11 +192,14 @@ describe('ConsultaContratoComponent', () => {
     expect(comp.unidadesPanel).toEqual(unidades);
   });
 
-  it('debe permitir cambiar de rol en modo pruebas', () => {
-    component.cambiarRolPruebas('ABOGADO');
-    expect(component.rolActivo).toBe('ABOGADO');
-    component.cambiarRolPruebas('JEFE');
-    expect(component.rolActivo).toBe('JEFE');
+  it('debe permitir cambiar entre los 4 roles en modo pruebas locales y recargar consulta', () => {
+    mockContratoMidService.getContratos.mockClear();
+    component.documentoUsuario = '10203040';
+    for (const rol of ['ABOGADO', 'ORDENADOR', 'PROVEEDOR', 'JEFE'] as const) {
+      component.cambiarRolPruebas(rol);
+      expect(component.rolActivo).toBe(rol);
+    }
+    expect(mockContratoMidService.getContratos).toHaveBeenCalledTimes(4);
   });
 
   it('debe reaccionar al cambio de vigencia y consultar nuevamente', () => {
@@ -334,14 +337,16 @@ describe('ConsultaContratoComponent', () => {
     expect(component.getEstadoBadgeClass({ estados: { nombre_estado: 'Declinado' } } as any)).toBe('status-declinado');
   });
 
-  it('debe retornar el nombre de la unidad ejecutora correctamente', () => {
+  it('debe retornar el nombre de la unidad ejecutora correctamente o Sin asignar si falta', () => {
     component.unidadEjecutora = [
       { Id: 1, Nombre: '01 - Rectoría' },
       { Id: 2, Nombre: '02 - IDEXUD' },
     ];
     expect(component.getNombreUnidadEjecutora(1)).toBe('01 - Rectoría');
     expect(component.getNombreUnidadEjecutora(2)).toBe('02 - IDEXUD');
-    expect(component.getNombreUnidadEjecutora(null)).toBe('01 - Rectoría');
+    expect(component.getNombreUnidadEjecutora(6819)).toBe('02 - IDEXUD');
+    expect(component.getNombreUnidadEjecutora('01 - Rectoría')).toBe('01 - Rectoría');
+    expect(component.getNombreUnidadEjecutora(null)).toBe('Sin asignar');
   });
 
   it('debe limpiar los filtros y recargar la vista manteniendo la vigencia presente por defecto', () => {
@@ -381,18 +386,23 @@ describe('ConsultaContratoComponent', () => {
     expect(component.isLoading).toBe(false);
   });
 
-  it('debe resolver nombres y fallbacks N/A para tipo de contrato, persona y contratista', () => {
+  it('debe resolver nombres y fallbacks acordes en lugar de N/A para tipo de contrato, persona y contratista', () => {
     component.tipoContratoId = [{ Id: 1, Nombre: 'Prestación de Servicios' }];
     component.tipoPersona = [{ Id: 1, Nombre: 'Natural' }];
 
     expect(component.getNombreTipoContrato(1)).toBe('Prestación de Servicios');
-    expect(component.getNombreTipoContrato(null)).toBe('N/A');
+    expect(component.getNombreTipoContrato('Prestación de Servicios')).toBe('Prestación de Servicios');
+    expect(component.getNombreTipoContrato(null)).toBe('Sin definir');
 
     expect(component.getTipoPersona({ contratista: { tipo_persona_id: 1 } })).toBe('Natural');
-    expect(component.getTipoPersona(null)).toBe('N/A');
+    expect(component.getTipoPersona({ contratista: { tipo_persona: 'Natural' } })).toBe('Natural');
+    expect(component.getTipoPersona({ contratista: { tipo_persona: 'NATURAL' } })).toBe('Persona Natural');
+    expect(component.getTipoPersona({ contratista: { tipo_persona: 'JURIDICA' } })).toBe('Persona Jurídica');
+    expect(component.getTipoPersona({ contratista: { tipo_persona_id: 6711 } })).toBe('Sin registrar');
+    expect(component.getTipoPersona(null)).toBe('Sin registrar');
 
     expect(component.getNombreContratista({ contratista: { nombre: 'CONTRATISTA CUATRO DE PRUEBA' } })).toBe('CONTRATISTA CUATRO DE PRUEBA');
-    expect(component.getNombreContratista(null)).toBe('N/A');
+    expect(component.getNombreContratista(null)).toBe('Sin asignar');
     expect(component.getDocumentoContratista({ contratista: { numero_documento: '123' } })).toBe('123');
     expect(component.getDocumentoContratista(null)).toBeNull();
   });
@@ -404,9 +414,35 @@ describe('ConsultaContratoComponent', () => {
 
     expect(component.getValorContrato({ valor_pesos: 50000000 })).toContain('50.000.000');
     expect(component.getValorContrato({ valor_contrato_me: 12500000 })).toContain('12.500.000');
+    expect(
+      component.getValorContrato({ valor_contrato_me: 12500, tipo_moneda_codigo: 'USD' })
+    ).toBe('USD 12.500');
+    expect(
+      component.getValorContrato({ valor_contrato_me: 12500, tipo_moneda_id: 'Dólar Estadounidense' })
+    ).toBe('USD 12.500');
+    expect(
+      component.getValorContrato({ valor_contrato_me: 8400, tipo_moneda_id: 'Euro' })
+    ).toBe('EUR 8.400');
     expect(component.getValorContrato({ valor: '3500000' })).toContain('3.500.000');
-    expect(component.getValorContrato({ valor_pesos: null, valor: undefined })).toBe('N/A');
-    expect(component.getValorContrato(null)).toBe('N/A');
+    expect(component.getValorContrato({ valor_pesos: null, valor: undefined })).toBe('Por definir');
+    expect(component.getValorContrato(null)).toBe('Por definir');
+  });
+
+  it('resuelve número/consecutivo, fecha_creacion en snake_case, selector Material de vigencia y acciones stickyEnd (#426)', () => {
+    expect(component.getNumeroContratoDisplay({ numero_contrato: 'REC-009', consecutivo_elaboracion: '12', id: 5 })).toBe('REC-009');
+    expect(component.getNumeroContratoDisplay({ numero_contrato: null, consecutivo_elaboracion: '12', id: 5 })).toBe('Elab. 12');
+    expect(component.getNumeroContratoDisplay({ id: 5 })).toBe('#5');
+    expect(component.getNumeroContratoDisplay({})).toBe('Por asignar');
+
+    expect(component.getFechaRegistro({ fecha_creacion: '2026-03-10T10:00:00Z' })).toBe('2026-03-10T10:00:00Z');
+    expect(component.getFechaRegistro({ fechaCreacion: '2026-03-11T10:00:00Z' })).toBe('2026-03-11T10:00:00Z');
+    expect(component.getFechaRegistro({})).toBeNull();
+
+    fixture.detectChanges();
+    const nativo = fixture.nativeElement as HTMLElement;
+    expect(nativo.querySelector('mat-form-field.vigencia-header-field mat-select')).not.toBeNull();
+    expect(nativo.querySelector('select.vigencia-select-native')).toBeNull();
+    expect(component.displayedColumns[component.displayedColumns.length - 1]).toBe('acciones');
   });
 
   describe('Flujo de Aprobación y Rechazo Masivo (Issue #382)', () => {

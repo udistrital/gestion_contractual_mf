@@ -247,6 +247,15 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
     }
   }
 
+  get esPasoClausulasActivo(): boolean {
+    return this.pasosDinamicos[this.selectedIndex]?.id === 'clausulas';
+  }
+
+  onObligacionesGuardadas() {
+    this.marcarPasoGuardado('estructura');
+    this.cargarContratoGeneral({ forzar: true });
+  }
+
   onPresupuestalGuardado() {
     this.marcarPasoGuardado('general');
     this.cargarContratoGeneral({ forzar: true });
@@ -308,6 +317,12 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
           this.pasosConAlerta.add(prevPaso.id);
         }
       }
+    }
+
+    // Al entrar al paso de Cláusulas, refrescar contratoGeneral para reflejar objeto, actividades y valor guardados en pasos previos.
+    const currPaso = this.pasosDinamicos[currIndex];
+    if (currPaso?.id === 'clausulas' && this.contratoGeneralId() > 0) {
+      this.cargarContratoGeneral({ forzar: true });
     }
   }
 

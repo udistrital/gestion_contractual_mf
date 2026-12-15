@@ -46,30 +46,52 @@
               <mat-icon>work</mat-icon>
               Abogado
             </button>
+            <button
+              type="button"
+              class="btn-role-tab"
+              [class.active]="rolActivo === 'ORDENADOR'"
+              (click)="cambiarRolPruebas('ORDENADOR')"
+            >
+              <mat-icon>verified_user</mat-icon>
+              Ordenador
+            </button>
+            <button
+              type="button"
+              class="btn-role-tab"
+              [class.active]="rolActivo === 'PROVEEDOR'"
+              (click)="cambiarRolPruebas('PROVEEDOR')"
+            >
+              <mat-icon>badge</mat-icon>
+              Proveedor
+            </button>
           </div>
         </div>
 
         <!-- Selector de Vigencia -->
         @if (rolActivo) {
-          <div class="vigencia-picker-box">
-            <mat-icon class="vigencia-icon">calendar_month</mat-icon>
-            <span class="vigencia-label">Vigencia:</span>
-            <select
-              class="vigencia-select-native"
-              [ngModel]="vigenciaSeleccionada"
-              (ngModelChange)="onVigenciaChange($event)"
+          <mat-form-field
+            appearance="outline"
+            subscriptSizing="dynamic"
+            class="vigencia-header-field"
+          >
+            <mat-label>Vigencia</mat-label>
+            <mat-icon matPrefix class="vigencia-icon">calendar_month</mat-icon>
+            <mat-select
+              [value]="vigenciaSeleccionada"
+              (selectionChange)="onVigenciaChange($event.value)"
+              aria-label="Seleccionar vigencia"
             >
-              <option value="">Todas las vigencias</option>
+              <mat-option value="">Todas las vigencias</mat-option>
               @for (v of vigencia; track v.Id || v.Nombre) {
-                <option [value]="v.Nombre">{{ v.Nombre }}</option>
+                <mat-option [value]="v.Nombre">{{ v.Nombre }}</mat-option>
               }
               @if (vigencia.length === 0) {
-                <option value="2026">2026</option>
-                <option value="2025">2025</option>
-                <option value="2024">2024</option>
+                <mat-option value="2026">2026</mat-option>
+                <mat-option value="2025">2025</mat-option>
+                <mat-option value="2024">2024</mat-option>
               }
-            </select>
-          </div>
+            </mat-select>
+          </mat-form-field>
         }
 
         <!-- Botón Validar Contratista (Ágora) - Solo Jefe y Abogado -->
@@ -373,7 +395,7 @@
                 <td mat-cell *matCellDef="let row">
                   <span class="contrato-id-pill">
                     <mat-icon class="contrato-doc-icon">description</mat-icon>
-                    <span>{{ row.id || row.numero_contrato || '-' }}</span>
+                    <span>{{ getNumeroContratoDisplay(row) }}</span>
                   </span>
                 </td>
               </ng-container>
@@ -382,7 +404,7 @@
               <ng-container matColumnDef="vigencia">
                 <th mat-header-cell *matHeaderCellDef style="text-align: center;"><b>Vigencia</b></th>
                 <td mat-cell *matCellDef="let row" style="text-align: center; font-weight: 600;">
-                  {{ row.vigencia || "N/A" }}
+                  <span [class.celda-pendiente]="!row.vigencia">{{ row.vigencia || 'Sin definir' }}</span>
                 </td>
               </ng-container>
 
@@ -390,7 +412,9 @@
               <ng-container matColumnDef="tipoContratoId">
                 <th mat-header-cell *matHeaderCellDef><b>Tipo de Contrato</b></th>
                 <td mat-cell *matCellDef="let row">
-                  {{ getNombreTipoContrato(row.tipoContratoId) }}
+                  @if (getNombreTipoContrato(row.tipo_contrato ?? row.tipo_contrato_id ?? row.tipoContratoId); as tipoNombre) {
+                    <span [class.celda-pendiente]="tipoNombre === 'Sin definir'">{{ tipoNombre }}</span>
+                  }
                 </td>
               </ng-container>
 
@@ -398,7 +422,9 @@
               <ng-container matColumnDef="tipo_persona">
                 <th mat-header-cell *matHeaderCellDef><b>Tipo Persona</b></th>
                 <td mat-cell *matCellDef="let row">
-                  {{ getTipoPersona(row) }}
+                  @if (getTipoPersona(row); as tipoPersonaNombre) {
+                    <span [class.celda-pendiente]="tipoPersonaNombre === 'Sin registrar'">{{ tipoPersonaNombre }}</span>
+                  }
                 </td>
               </ng-container>
 
@@ -407,7 +433,14 @@
                 <th mat-header-cell *matHeaderCellDef><b>Contratista</b></th>
                 <td mat-cell *matCellDef="let row">
                   <div class="contratista-cell-box">
-                    <span class="contratista-name">{{ getNombreContratista(row) }}</span>
+                    @if (getNombreContratista(row); as nombreContratista) {
+                      <span
+                        class="contratista-name"
+                        [class.celda-pendiente]="nombreContratista === 'Sin asignar'"
+                      >
+                        {{ nombreContratista }}
+                      </span>
+                    }
                     <span class="contratista-doc" *ngIf="getDocumentoContratista(row)">
                       Doc: {{ getDocumentoContratista(row) }}
                     </span>
@@ -419,7 +452,14 @@
               <ng-container matColumnDef="valor_contrato">
                 <th mat-header-cell *matHeaderCellDef style="text-align: right;"><b>Valor</b></th>
                 <td mat-cell *matCellDef="let row" style="text-align: right; font-weight: 600; white-space: nowrap;">
-                  <span class="valor-contrato-tag">{{ getValorContrato(row) }}</span>
+                  @if (getValorContrato(row); as valorTxt) {
+                    <span
+                      class="valor-contrato-tag"
+                      [class.celda-pendiente]="valorTxt === 'Por definir'"
+                    >
+                      {{ valorTxt }}
+                    </span>
+                  }
                 </td>
               </ng-container>
 
@@ -427,7 +467,9 @@
               <ng-container matColumnDef="unidadEjecutora">
                 <th mat-header-cell *matHeaderCellDef><b>Unidad Ejecutora</b></th>
                 <td mat-cell *matCellDef="let row">
-                  {{ getNombreUnidadEjecutora(row.unidad_ejecutora_id || row.unidadEjecutora) }}
+                  @if (getNombreUnidadEjecutora(row.unidad_ejecutora ?? row.unidad_ejecutora_id ?? row.unidadEjecutora); as unidadNombre) {
+                    <span [class.celda-pendiente]="unidadNombre === 'Sin asignar'">{{ unidadNombre }}</span>
+                  }
                 </td>
               </ng-container>
 
@@ -446,21 +488,29 @@
               <!-- Fecha de Registro -->
               <ng-container matColumnDef="fecha_registro">
                 <th mat-header-cell *matHeaderCellDef><b>Fecha Registro</b></th>
-                <td mat-cell *matCellDef="let row">
-                  {{ row.fechaCreacion ? (row.fechaCreacion | date : "yyyy-MM-dd") : (row.fecha_registro ? (row.fecha_registro | date : "yyyy-MM-dd") : "N/A") }}
+                <td mat-cell *matCellDef="let row" style="white-space: nowrap;">
+                  @if (getFechaRegistro(row); as fechaReg) {
+                    {{ fechaReg | date : 'yyyy-MM-dd' }}
+                  } @else {
+                    <span class="celda-pendiente">Sin fecha</span>
+                  }
                 </td>
               </ng-container>
 
               <!-- Fecha de Aprobación -->
               <ng-container matColumnDef="fecha_aprobado">
                 <th mat-header-cell *matHeaderCellDef><b>Fecha Aprobación</b></th>
-                <td mat-cell *matCellDef="let row">
-                  {{ row.fecha_aprobado ? (row.fecha_aprobado | date : "yyyy-MM-dd") : "N/A" }}
+                <td mat-cell *matCellDef="let row" style="white-space: nowrap;">
+                  @if (row.fecha_aprobado) {
+                    {{ row.fecha_aprobado | date : 'yyyy-MM-dd' }}
+                  } @else {
+                    <span class="celda-pendiente">Pendiente</span>
+                  }
                 </td>
               </ng-container>
 
               <!-- Acciones -->
-              <ng-container matColumnDef="acciones">
+              <ng-container matColumnDef="acciones" stickyEnd>
                 <th mat-header-cell *matHeaderCellDef style="text-align: center;"><b>Acciones</b></th>
                 <td mat-cell *matCellDef="let row" style="text-align: center;">
                   @if (getAccionesPorRolYEstado(row); as accionesPorRolYEstado) {
@@ -468,6 +518,7 @@
                       <button
                         mat-icon-button
                         color="primary"
+                        class="btn-acciones-trigger"
                         [matMenuTriggerFor]="menu"
                         aria-label="Menú de acciones del contrato"
                       >
@@ -475,7 +526,11 @@
                       </button>
                       <mat-menu #menu="matMenu" class="acciones">
                         @for (accion of accionesPorRolYEstado; track accion) {
-                          <button mat-menu-item (click)="realizarAccion(row, accion)">
+                          <button
+                            mat-menu-item
+                            [class.accion-peligro]="accion === 'Declinar'"
+                            (click)="realizarAccion(row, accion)"
+                          >
                             <mat-icon class="icon">{{ getIconoAccion(accion) }}</mat-icon>
                             <span>{{ accion }}</span>
                           </button>
