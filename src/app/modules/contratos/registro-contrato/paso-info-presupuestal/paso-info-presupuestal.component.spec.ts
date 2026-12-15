@@ -7,6 +7,7 @@ import { AlertService } from 'src/app/services/alert.service';
 import { CDP, CDPContratoCRUD, ContratoGeneral } from 'src/app/types/types';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
 import { CdpsService } from 'src/app/services/cdps.service';
+import { environment } from 'src/environments/environment';
 
 describe('PasoInfoPresupuestalComponent', () => {
   let component: PasoInfoPresupuestalComponent;
@@ -40,6 +41,47 @@ describe('PasoInfoPresupuestalComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
+  });
+
+  describe('consultas a presupuesto_contractual_mid', () => {
+    const cdps = () => TestBed.inject(CdpsService);
+    const CDP_14 = { numero_disponibilidad: '14', estadocdp: 'VIGENTE', valor_contratacion: '33999000' };
+
+    beforeEach(() => cdps().updateLocalCDP([]));
+
+    it('CDPS_SERVICE incluye la versión del API', () => {
+      expect(environment.CDPS_SERVICE).toMatch(/\/presupuesto_contractual_mid\/v1\/$/);
+    });
+
+    it('lista los números de disponibilidad con los parámetros en snake_case y omite los agotados', () => {
+      const get = jest.spyOn(cdps(), 'get').mockReturnValue(
+        of({ Status: 200, Data: [CDP_14, CDP_14, { numero_disponibilidad: '1', estadocdp: 'AGOTADO' }] })
+      );
+
+      component.obtenerNumeroDisponibilidad('2024');
+
+      expect(get).toHaveBeenCalledWith('cdps/numeros-disponibilidad?vigencia=2024&unidad_ejecutora=01');
+      expect(component.cdps).toEqual([{ Id: '14', Nombre: '14' }]);
+    });
+
+    it('consulta el CDP elegido con los parámetros en snake_case', () => {
+      const get = jest.spyOn(cdps(), 'get').mockReturnValue(of({ Status: 200, Data: [CDP_14] }));
+
+      component.obtenerCDP('2024', '14');
+
+      expect(get).toHaveBeenCalledWith('cdps?vigencia=2024&unidad_ejecutora=01&numero_disponibilidad=14');
+      expect(component.selectedCDP.map((c) => c.numero_disponibilidad)).toEqual(['14']);
+    });
+
+    it('una respuesta 200 sin CDP deja la lista y la selección vacías', () => {
+      jest.spyOn(cdps(), 'get').mockReturnValue(of({ Status: 200, Data: [] }));
+
+      component.obtenerNumeroDisponibilidad('1990');
+      component.obtenerCDP('2024', '999999');
+
+      expect(component.cdps).toEqual([]);
+      expect(component.selectedCDP).toEqual([]);
+    });
   });
 
   describe('valor_a_tomar de cada CDP en el CRUD', () => {
@@ -102,6 +144,7 @@ describe('PasoInfoPresupuestalComponent', () => {
       component['cargarCDPsContrato'](31);
       await esperarPromesas();
 
+      expect(cdps().get).toHaveBeenCalledWith('cdps?vigencia=2026&unidad_ejecutora=01&numero_disponibilidad=28');
       expect(component.selectedCDP[0].valor_a_tomar).toBe(1200000.5);
       expect(cdps().getLocalCDP()[0].valor_a_tomar).toBe(1200000.5);
       expect(component.form.get('valorAcumulado')?.value).toBe(1200000.5);
