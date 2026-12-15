@@ -18,7 +18,7 @@ const UNIDADES = [
   {
     nombre: 'Rectoría',
     id: UE.RECTORIA,
-    filas: 14,
+    filas: 16,
     abogado: ROLES.ABOGADO_RECTORIA,
     ultimaFirma: EI.FIRMADO_CONTRATISTA,
   },
@@ -108,9 +108,14 @@ describe('maquina-estados', () => {
           usados.add(t.destino);
           t.origen.forEach((o) => o !== null && usados.add(o));
         });
-        const soloIdexud = [EI.EN_REVISION_ORDENADOR, EI.REVISADO_ORDENADOR];
-        const esperados = Object.values(EI).filter(
-          (estado) => id === UE.IDEXUD || !soloIdexud.includes(estado)
+        const soloIdexud = ['EN_REVISION_ORDENADOR', 'REVISADO_ORDENADOR'];
+        const soloRectoria = ['SIN_APROBACION_JEFE'];
+        const noAplican = id === UE.IDEXUD ? soloRectoria : soloIdexud;
+        // Por nombre: dos estados sin id en Parámetros comparten el 0.
+        const esperados = new Set(
+          Object.entries(EI)
+            .filter(([nombre]) => !noAplican.includes(nombre))
+            .map(([, estado]) => estado)
         );
         expect([...usados].sort()).toEqual([...esperados].sort());
       });
@@ -320,5 +325,72 @@ describe('maquina-estados: consultas para el flujo', () => {
         transicionActiva(I, EI.FIRMADO_ORDENADOR, EVENTOS.SOLICITAR_AJUSTE, ROLES.ABOGADO_IDEXUD)
       ).toBeNull();
     });
+  });
+
+  // Mientras Parámetros no cree SIN_APROBACION_JEFE (id 0), el jefe no puede continuar sin aprobación.
+  (EI.SIN_APROBACION_JEFE === 0 ? describe : describe.skip)('SIN_APROBACION_JEFE sin id (#437)', () => {
+    it('no ofrece continuar sin aprobación al jefe de Rectoría', () => {
+      expect(eventosDisponibles(R, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA])).not.toContain(
+        EVENTOS.CONTINUAR_SIN_APROBACION
+      );
+      expect(
+        transicionActiva(R, EI.EN_REVISION_JEFE, EVENTOS.CONTINUAR_SIN_APROBACION, ROLES.JEFE_RECTORIA)
+      ).toBeNull();
+    });
+  });
+});
+
+describe('maquina-estados: sin aprobación del jefe en Rectoría, C15/C16 (#437), con el id de Parámetros', () => {
+  const ID_SIN_APROBACION = 99998;
+  let maquina: typeof import('./maquina-estados');
+
+  beforeAll(() => {
+    // Copia aislada de los módulos: el id se asigna solo en ella, antes de cargar la tabla.
+    jest.isolateModules(() => {
+      jest.requireActual<typeof import('src/environments/environment')>(
+        'src/environments/environment'
+      ).environment.ESTADOS_INTERNOS.SIN_APROBACION_JEFE = ID_SIN_APROBACION;
+      maquina = jest.requireActual<typeof import('./maquina-estados')>('./maquina-estados');
+    });
+  });
+
+  it('el jefe de Rectoría puede continuar sin aprobación desde EN_REVISION_JEFE', () => {
+    expect(
+      maquina.eventosDisponibles(UE.RECTORIA, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA])
+    ).toContain(EVENTOS.CONTINUAR_SIN_APROBACION);
+  });
+
+  it('C15 registra SIN_APROBACION_JEFE (no APROBADO_JEFE) y C16 continúa a EN_FIRMA_ORDENADOR', () => {
+    const c15 = maquina.transicionActiva(
+      UE.RECTORIA,
+      EI.EN_REVISION_JEFE,
+      EVENTOS.CONTINUAR_SIN_APROBACION,
+      ROLES.JEFE_RECTORIA
+    );
+    expect(c15).toMatchObject({ destino: ID_SIN_APROBACION, estadoGeneral: EG.POR_SUSCRIBIR });
+    const c16 = maquina.transicionActiva(
+      UE.RECTORIA,
+      ID_SIN_APROBACION,
+      EVENTOS.ENVIAR_A_ORDENADOR,
+      ROLES.JEFE_RECTORIA
+    );
+    expect(c16).toMatchObject({ destino: EI.EN_FIRMA_ORDENADOR, estadoGeneral: EG.SUSCRITO });
+  });
+
+  it('solo el jefe de Rectoría, solo desde EN_REVISION_JEFE y no en IDEXUD', () => {
+    const { RECTORIA, IDEXUD } = UE;
+    const evento = EVENTOS.CONTINUAR_SIN_APROBACION;
+    expect(maquina.transicionActiva(RECTORIA, EI.EN_REVISION_JEFE, evento, ROLES.ABOGADO_RECTORIA)).toBeNull();
+    expect(maquina.transicionActiva(RECTORIA, EI.EN_REVISION_JEFE, evento, ROLES.JEFE_IDEXUD)).toBeNull();
+    expect(maquina.transicionActiva(RECTORIA, EI.BORRADOR, evento, ROLES.JEFE_RECTORIA)).toBeNull();
+    expect(maquina.transicionActiva(IDEXUD, EI.EN_REVISION_JEFE, evento, ROLES.JEFE_IDEXUD)).toBeNull();
+  });
+
+  it('la aprobación del jefe (individual y masiva) no cambia: sigue por APROBADO_JEFE', () => {
+    expect(
+      maquina
+        .pasosDeAprobacion(UE.RECTORIA, EI.EN_REVISION_JEFE, ROLES.JEFE_RECTORIA)
+        .map((t) => t.destino)
+    ).toEqual([EI.APROBADO_JEFE, EI.EN_FIRMA_ORDENADOR]);
   });
 });

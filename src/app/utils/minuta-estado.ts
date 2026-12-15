@@ -3,6 +3,7 @@ import { environment } from 'src/environments/environment';
 const {
   EN_REVISION_JEFE,
   APROBADO_JEFE,
+  SIN_APROBACION_JEFE,
   EN_REVISION_ORDENADOR,
   REVISADO_ORDENADOR,
   EN_FIRMA_ORDENADOR,
@@ -25,6 +26,8 @@ const {
 export const ESTADOS_MINUTA_CARGADA: readonly number[] = [
   EN_REVISION_JEFE,
   APROBADO_JEFE,
+  // Sin aprobación del jefe (#437): la minuta cargada al enviar al jefe, sin su visto bueno.
+  SIN_APROBACION_JEFE,
   EN_REVISION_ORDENADOR,
   REVISADO_ORDENADOR,
   EN_FIRMA_ORDENADOR,
