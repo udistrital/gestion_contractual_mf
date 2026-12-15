@@ -18,6 +18,18 @@ import { ConsultaContratoComponent } from './consulta-contrato.component';
 import { ModalSeleccionarUeComponent } from './modal-seleccionar-ue/modal-seleccionar-ue.component';
 import { ModalValidarContratistaComponent } from './modal-validar-contratista/modal-validar-contratista.component';
 
+// Id provisional de SIN_APROBACION_JEFE solo en este spec: con 0 (aún sin parámetro) la acción
+// del jefe está inactiva y no se podría probar su flujo (#437).
+jest.mock('src/environments/environment', () => {
+  const { environment: real } = jest.requireActual('src/environments/environment');
+  return {
+    environment: {
+      ...real,
+      ESTADOS_INTERNOS: { ...real.ESTADOS_INTERNOS, SIN_APROBACION_JEFE: 99998 },
+    },
+  };
+});
+
 const RECTORIA = environment.UNIDADES_EJECUTORAS.RECTORIA;
 const IDEXUD = environment.UNIDADES_EJECUTORAS.IDEXUD;
 
@@ -905,6 +917,115 @@ describe('ConsultaContratoComponent', () => {
         component.realizarAccion(contrato, 'Declinar');
         expect(mockAlertService.showErrorAlert).toHaveBeenCalledWith('El estado del contrato cambió');
         expect(contrato.estados.estado_interno_parametro_id).toBe(environment.ESTADOS_INTERNOS.BORRADOR);
+      });
+    });
+
+    describe('Continuar sin aprobación del jefe (C15/C16, #437)', () => {
+      const EI = environment.ESTADOS_INTERNOS;
+      const EG = environment.ESTADOS_GENERALES;
+      const enRevision = (unidad = RECTORIA): any => ({
+        id: 95,
+        unidad_ejecutora_id: unidad,
+        estados: { estado_interno_parametro_id: EI.EN_REVISION_JEFE, nombre_estado: 'Por aprobar' },
+      });
+
+      it('solo el jefe de Rectoría ve la acción, en EN_REVISION_JEFE', () => {
+        component.rolActivo = 'JEFE';
+        component.roles = ['JEFE_CONTRATACION_RECTOR'];
+        expect(component.getAccionesPorRolYEstado(enRevision())).toContain('Continuar sin Aprobación');
+        const borrador = enRevision();
+        borrador.estados.estado_interno_parametro_id = EI.BORRADOR;
+        expect(component.getAccionesPorRolYEstado(borrador)).not.toContain('Continuar sin Aprobación');
+
+        component.roles = ['JEFE_CONTRATACION_IDEXUD'];
+        expect(component.getAccionesPorRolYEstado(enRevision(IDEXUD))).not.toContain(
+          'Continuar sin Aprobación'
+        );
+        component.rolActivo = 'ABOGADO';
+        component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
+        expect(component.getAccionesPorRolYEstado(enRevision())).not.toContain('Continuar sin Aprobación');
+      });
+
+      it('registra SIN_APROBACION_JEFE con el motivo (modal) y encadena EN_FIRMA_ORDENADOR, sin APROBADO_JEFE', () => {
+        component.roles = ['JEFE_CONTRATACION_RECTOR'];
+        mockMatDialog.open.mockReturnValue({ afterClosed: () => of({ rechazado: true }) });
+        const contrato = enRevision();
+
+        component.realizarAccion(contrato, 'Continuar sin Aprobación');
+
+        const [, config] = mockMatDialog.open.mock.calls[0];
+        expect(config.data).toEqual(
+          expect.objectContaining({
+            contrato_general_id: 95,
+            rol: 'JEFE_CONTRATACION_RECTOR',
+            transicion: expect.objectContaining({
+              destino: EI.SIN_APROBACION_JEFE,
+              estadoGeneral: EG.POR_SUSCRIBIR,
+            }),
+          })
+        );
+        const cambios = mockContratoMidService.postEstadoContrato.mock.calls.map(([, c]: any[]) => c);
+        expect(cambios).toEqual([
+          expect.objectContaining({
+            usuario_rol: 'JEFE_CONTRATACION_RECTOR',
+            estado_interno_parametro_id: EI.EN_FIRMA_ORDENADOR,
+            estado_parametro_id: EG.SUSCRITO,
+          }),
+        ]);
+        expect(cambios.some((c: any) => c.estado_interno_parametro_id === EI.APROBADO_JEFE)).toBe(false);
+        expect(contrato.estados.estado_interno_parametro_id).toBe(EI.EN_FIRMA_ORDENADOR);
+        expect(component.tieneVoBoJefatura(contrato)).toBe(false);
+        expect(mockAlertService.showSuccessAlert).toHaveBeenCalled();
+      });
+
+      it('si el MID no registra la decisión, muestra su motivo y no envía al ordenador', () => {
+        component.roles = ['JEFE_CONTRATACION_RECTOR'];
+        mockMatDialog.open.mockReturnValue({
+          afterClosed: () => of({ rechazado: false, mensaje: 'El estado del contrato cambió' }),
+        });
+        const contrato = enRevision();
+        component.realizarAccion(contrato, 'Continuar sin Aprobación');
+        expect(mockAlertService.showErrorAlert).toHaveBeenCalledWith('El estado del contrato cambió');
+        expect(mockContratoMidService.postEstadoContrato).not.toHaveBeenCalled();
+        expect(contrato.estados.estado_interno_parametro_id).toBe(EI.EN_REVISION_JEFE);
+      });
+
+      it('si falla el envío al ordenador, avisa que se completa desde «Revisar Contrato»', () => {
+        component.roles = ['JEFE_CONTRATACION_RECTOR'];
+        mockMatDialog.open.mockReturnValue({ afterClosed: () => of({ rechazado: true }) });
+        mockContratoMidService.postEstadoContrato.mockReturnValueOnce(
+          throwError(() => ({ status: 500 }))
+        );
+        const contrato = enRevision();
+
+        component.realizarAccion(contrato, 'Continuar sin Aprobación');
+
+        expect(contrato.estados.estado_interno_parametro_id).toBe(EI.SIN_APROBACION_JEFE);
+        const [mensaje] = mockAlertService.showErrorAlert.mock.calls[0];
+        expect(mensaje).toContain('complete el envío desde «Revisar Contrato»');
+        expect(mockAlertService.showSuccessAlert).not.toHaveBeenCalled();
+      });
+
+      it('en SIN_APROBACION_JEFE solo el jefe de Rectoría ve «Revisar Contrato» para completar el envío', () => {
+        const sinAprobacion = enRevision();
+        sinAprobacion.estados.estado_interno_parametro_id = EI.SIN_APROBACION_JEFE;
+        component.rolActivo = 'JEFE';
+
+        component.roles = ['JEFE_CONTRATACION_RECTOR'];
+        const acciones = component.getAccionesPorRolYEstado(sinAprobacion);
+        expect(acciones).toContain('Revisar Contrato');
+        expect(acciones).not.toContain('Continuar sin Aprobación');
+        expect(component.tieneVoBoJefatura(sinAprobacion)).toBe(false);
+
+        component.roles = ['JEFE_CONTRATACION_IDEXUD'];
+        expect(component.getAccionesPorRolYEstado(sinAprobacion)).not.toContain('Revisar Contrato');
+      });
+
+      it('sin permiso (jefe de IDEXUD) no abre el modal', () => {
+        component.roles = ['JEFE_CONTRATACION_IDEXUD'];
+        component.realizarAccion(enRevision(), 'Continuar sin Aprobación');
+        expect(mockMatDialog.open).not.toHaveBeenCalled();
+        expect(mockAlertService.showErrorAlert).toHaveBeenCalled();
       });
     });
   });

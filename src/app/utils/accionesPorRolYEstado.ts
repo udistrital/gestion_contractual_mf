@@ -120,9 +120,12 @@ export const accionesPorRolYEstado: {
   JEFE_CONTRATACION_RECTOR: {
     //JEFE_CONTRATACION_RECTOR
     [environment.ESTADOS_INTERNOS.BORRADOR]: [],
-    [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: ['Revisar Contrato'],
+    // Continuar sin aprobación (#437): se muestra solo si la máquina de estados lo permite.
+    [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: ['Revisar Contrato', 'Continuar sin Aprobación'],
     // Aprobado sin envío al ordenador (falló el segundo paso): lo completa desde la revisión.
     [environment.ESTADOS_INTERNOS.APROBADO_JEFE]: ['Revisar Contrato'],
+    // Sin aprobación y sin envío al ordenador (falló C16, #437): lo completa desde la revisión.
+    [environment.ESTADOS_INTERNOS.SIN_APROBACION_JEFE]: ['Revisar Contrato'],
     [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: ['Ver Documentos'],

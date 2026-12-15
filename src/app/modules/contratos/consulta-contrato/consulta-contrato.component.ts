@@ -752,6 +752,7 @@ export class ConsultaContratoComponent implements OnInit {
   private static readonly EVENTOS_POR_ACCION: { [accion: string]: Evento[] } = {
     'Enviar Aprobación Jefe OC': [EVENTOS.ENVIAR_A_JEFE],
     Declinar: [EVENTOS.DECLINAR],
+    'Continuar sin Aprobación': [EVENTOS.CONTINUAR_SIN_APROBACION],
     // Los envíos cubren los estados intermedios: APROBADO_JEFE (envío al ordenador que no se
     // completó) y AJUSTE_CONTRATISTA (reenvío a firma del contratista).
     'Revisar Contrato': [
@@ -832,6 +833,7 @@ export class ConsultaContratoComponent implements OnInit {
       Declinar: 'cancel',
       'Revisar Contrato': 'find_in_page',
       'Ver Documentos': 'my_library_books',
+      'Continuar sin Aprobación': 'fast_forward',
     };
     return iconos[accion] || 'help';
   }
@@ -869,6 +871,9 @@ export class ConsultaContratoComponent implements OnInit {
         break;
       case 'Declinar':
         this.abrirModalDeclinar(contrato);
+        break;
+      case 'Continuar sin Aprobación':
+        this.abrirModalContinuarSinAprobacion(contrato);
         break;
       default:
         break;
@@ -912,6 +917,75 @@ export class ConsultaContratoComponent implements OnInit {
       this.actualizarMetricasYAlertas();
       this.alertService.showSuccessAlert('El contrato fue declinado.');
       this.consultar(false);
+    });
+  }
+
+  /**
+   * El jefe no da su visto bueno, pero el contrato continúa (#437). El modal de motivos
+   * registra SIN_APROBACION_JEFE (C15) con la decisión del jefe; luego se encadena el envío
+   * al ordenador del gasto (C16). No pasa por APROBADO_JEFE. El MID valida cada paso.
+   */
+  abrirModalContinuarSinAprobacion(contrato: ContratoGeneral): void {
+    const permitida = this.transicionContrato(contrato, EVENTOS.CONTINUAR_SIN_APROBACION);
+    if (!permitida) {
+      this.alertService.showErrorAlert(
+        'Solo el jefe de contratación de Rectoría puede continuar sin aprobación un contrato en revisión.'
+      );
+      return;
+    }
+    const { rol, transicion } = permitida;
+    const envio = transicionActiva(
+      Number(contrato.unidad_ejecutora_id),
+      transicion.destino,
+      EVENTOS.ENVIAR_A_ORDENADOR,
+      rol
+    );
+    if (!envio) return;
+
+    const dialogRef = this.dialog.open(ModalMotivosRechazoComponent, {
+      width: '70vw',
+      data: {
+        contrato_general_id: contrato.id as number,
+        usuario_id: this.usuarioId || 1,
+        rol,
+        transicion,
+        textos: {
+          etiqueta: 'Motivo para continuar sin aprobación',
+          boton: 'Continuar sin aprobación',
+          confirmacion:
+            '¿Confirma que el contrato continúa sin su aprobación? Se enviará al ordenador del gasto.',
+        },
+      },
+    });
+
+    dialogRef.afterClosed().subscribe((res: ResultadoModalMotivos | undefined) => {
+      if (!res) return;
+      if (!res.rechazado) {
+        this.alertService.showErrorAlert(
+          res.mensaje || 'No fue posible continuar el contrato sin aprobación.'
+        );
+        return;
+      }
+      this.marcarEstado(contrato, transicion);
+      this.registrarTransiciones(contrato.id as number, rol, [envio]).subscribe({
+        next: () => {
+          this.marcarEstado(contrato, envio);
+          this.actualizarMetricasYAlertas();
+          this.alertService.showSuccessAlert(
+            'El contrato continúa sin aprobación del jefe y fue enviado al ordenador del gasto.'
+          );
+          this.consultar(false);
+        },
+        error: (err: unknown) => {
+          this.actualizarMetricasYAlertas();
+          // C15 quedó registrado: el envío se completa desde «Revisar Contrato».
+          this.alertService.showErrorAlert(
+            `${motivoDelMid(err, 'No fue posible enviar el contrato al ordenador del gasto.')} ` +
+              '(el contrato continúa sin aprobación; complete el envío desde «Revisar Contrato»)'
+          );
+          this.consultar(false);
+        },
+      });
     });
   }
 
