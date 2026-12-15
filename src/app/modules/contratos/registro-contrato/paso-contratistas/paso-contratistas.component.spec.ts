@@ -161,6 +161,28 @@ describe('PasoContratistasComponent', () => {
     expect(mockAlertService.showSuccessAlert).toHaveBeenCalled();
   });
 
+  it('sin el tipo de persona no guarda ni avanza', async () => {
+    const prevalidado = {
+      proveedor: { tipo_persona: 'JURIDICA', numero_documento: '900000001', nombre_completo_proveedor: 'EMPRESA DE PRUEBA' },
+      contratos: [],
+    };
+    fixture.componentRef.setInput('bloquearContratista', true);
+    fixture.componentRef.setInput('contratistaPrevalidado', prevalidado);
+    fixture.componentRef.setInput('contratoGeneral', { id: 105, numero_contrato: '123' } as any);
+    fixture.detectChanges();
+    await tick();
+    const nextStepSpy = jest.fn();
+    component.nextStep.subscribe(nextStepSpy);
+
+    component.guardarYContinuar();
+
+    expect(mockContratoGeneralCrudService.put).not.toHaveBeenCalled();
+    expect(nextStepSpy).not.toHaveBeenCalled();
+    expect(mockAlertService.showErrorAlert).toHaveBeenCalledWith(
+      expect.stringContaining('tipo de persona')
+    );
+  });
+
   describe('clase de contratista guardada', () => {
     it('al editar carga la clase guardada en clase_proveedor_id', async () => {
       mockContratoGeneralCrudService.get.mockReturnValueOnce(
