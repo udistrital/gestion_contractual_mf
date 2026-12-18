@@ -4,7 +4,7 @@ import { environment } from 'src/environments/environment';
  * Máquina de estados del flujo de aprobación de minuta.
  *
  * Cada fila reproduce una fila de las matrices validadas de la documentación
- * (Rectoría, IDEXUD). En Rectoría la máquina termina en MINUTA_APROBADA, que se registra
+ * (Rectoría, IDEXUD). En Rectoría la máquina termina en MINUTA_APROBADA, que el MID registra
  * sin actor cuando firman las dos partes (C17); en IDEXUD, en FIRMAS_COMPLETAS, cuando el
  * abogado (a) revisa el contrato firmado por las partes y no requiere modificación.
  * El tramo posterior (registro de la póliza y acta de aprobación) no se incluye.
@@ -207,7 +207,7 @@ const TRANSICIONES_RECTORIA: TransicionEstado[] = [
     firmas: 'pendiente',
   },
   {
-    // C17: sin actor; se encadena a la segunda firma (C11 o C13) en el mismo clic.
+    // C17: sin actor; el MID la registra en la misma solicitud de la segunda firma (C11 o C13).
     origen: [EI.FIRMADO_ORDENADOR, EI.FIRMADO_CONTRATISTA],
     evento: EVENTOS.AUTOMATICO,
     actividad: 'Ambas firmas completas',
@@ -384,6 +384,15 @@ export function resolverTransicion(
   );
 }
 
+/**
+ * Fila que registra el MID y no el MF: el paso automático que depende de que la ronda tenga
+ * las dos firmas (C17 de Rectoría, → MINUTA_APROBADA). El MID la registra en la misma
+ * solicitud de la segunda firma y rechaza que un cliente la envíe.
+ */
+export function registraElServidor(t: TransicionEstado): boolean {
+  return t.evento === EVENTOS.AUTOMATICO && t.firmas === 'completas';
+}
+
 /** Id de un estado que Parámetros aún no ha creado (p. ej. AJUSTE_CONTRATISTA en 0). */
 const SIN_ID = 0;
 
@@ -477,8 +486,8 @@ const EVENTOS_ENCADENADOS: Evento[] = [
  * revisar o firmar y, si desde su destino sigue un envío o un paso automático del mismo
  * actor (o sin actor), también esa (un clic, dos estados). Si en ese estado el actor solo
  * puede enviar (retorno desde AJUSTE_CONTRATISTA en IDEXUD, E16), ese envío es el paso.
- * Con `historial`, la segunda firma de Rectoría encadena C17 (MINUTA_APROBADA).
- * Devuelve `[]` si no está permitida.
+ * La segunda firma de Rectoría es un solo paso: el cierre (C17, MINUTA_APROBADA) lo registra
+ * el MID en la misma solicitud. Devuelve `[]` si no está permitida.
  */
 export function pasosDeAprobacion(
   unidadEjecutora: number,
@@ -496,7 +505,9 @@ export function pasosDeAprobacion(
   const tras = [...historialOActual(historial, origen), primera.destino];
   const siguiente = filasActivasDesde(unidadEjecutora, primera.destino, tras).find(
     (t) =>
-      EVENTOS_ENCADENADOS.includes(t.evento) && (t.roles.length === 0 || t.roles.includes(rol))
+      EVENTOS_ENCADENADOS.includes(t.evento) &&
+      !registraElServidor(t) &&
+      (t.roles.length === 0 || t.roles.includes(rol))
   );
   return siguiente ? [primera, siguiente] : [primera];
 }

@@ -41,7 +41,7 @@ const textos = {
     false
   ),
   // Rectoría: el ordenador o el contratista que tomó el contrato carga su firma (C11, C13).
-  // Si la otra parte ya firmó, el mismo clic registra MINUTA_APROBADA (C17).
+  // Si la otra parte ya firmó, el MID registra MINUTA_APROBADA (C17) en la misma solicitud.
   FIRMA_RECTORIA: generarEstado(
     'Firmar Contrato',
     '¿Está seguro(a) de firmar el contrato?',

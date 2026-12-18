@@ -481,23 +481,31 @@ describe('maquina-estados: Rectoría con los ids de Parámetros, sin aprobación
       ).toEqual([EI.FIRMADO_ORDENADOR]);
     });
 
-    it('C17: la segunda firma encadena MINUTA_APROBADA en el mismo clic', () => {
+    it('C17: la segunda firma es un solo paso; MINUTA_APROBADA la registra el MID', () => {
       const tomadoPorContratista = [...ordenadorFirmo(), EI.EN_FIRMA_CONTRATISTA];
-      const pasos = maquina.pasosDeAprobacion(
-        RECTORIA,
-        EI.EN_FIRMA_CONTRATISTA,
-        ROLES.PROVEEDOR,
-        tomadoPorContratista
-      );
-      expect(pasos.map((t) => t.destino)).toEqual([EI.FIRMADO_CONTRATISTA, ID_MINUTA_APROBADA]);
-      expect(pasos[1]).toMatchObject({ evento: EVENTOS.AUTOMATICO, estadoGeneral: EG.SUSCRITO });
+      expect(
+        maquina
+          .pasosDeAprobacion(RECTORIA, EI.EN_FIRMA_CONTRATISTA, ROLES.PROVEEDOR, tomadoPorContratista)
+          .map((t) => t.destino)
+      ).toEqual([EI.FIRMADO_CONTRATISTA]);
 
       const tomadoPorOrdenador = [...contratistaFirmo(), EI.EN_FIRMA_ORDENADOR];
       expect(
         maquina
           .pasosDeAprobacion(RECTORIA, EI.EN_FIRMA_ORDENADOR, ROLES.ORDENADOR, tomadoPorOrdenador)
           .map((t) => t.destino)
-      ).toEqual([EI.FIRMADO_ORDENADOR, ID_MINUTA_APROBADA]);
+      ).toEqual([EI.FIRMADO_ORDENADOR]);
+
+      // La fila C17 sigue en la tabla (igual que en la matriz), marcada como del servidor.
+      const c17 = maquina.TRANSICIONES[RECTORIA].filter(maquina.registraElServidor);
+      expect(c17).toEqual([
+        expect.objectContaining({
+          evento: EVENTOS.AUTOMATICO,
+          destino: ID_MINUTA_APROBADA,
+          estadoGeneral: EG.SUSCRITO,
+          roles: [],
+        }),
+      ]);
     });
 
     it('con las dos firmas nadie vuelve a tomarlo', () => {

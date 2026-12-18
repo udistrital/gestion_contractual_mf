@@ -147,26 +147,24 @@ describe('RevisionContratoComponent', () => {
 
 describe('RevisionContratoComponent: estados y número de contrato desde el MID', () => {
   const { RECTORIA } = environment.UNIDADES_EJECUTORAS;
-  const { EN_FIRMA_ORDENADOR, EN_FIRMA_CONTRATISTA, FIRMADO_CONTRATISTA } = environment.ESTADOS_INTERNOS;
-  const { SUSCRITO } = environment.ESTADOS_GENERALES;
-  const textos = { enviado: 'Su firma quedó registrada en el contrato' };
-  // Firmó primero el contratista y el ordenador tomó el contrato: su firma completa las dos
-  // (C11 + C17, dos estados en un clic). Del más reciente al más antiguo, como el CRUD.
-  const segundaFirmaDelOrdenador = () => ({
-    Data: [EN_FIRMA_ORDENADOR, FIRMADO_CONTRATISTA, EN_FIRMA_CONTRATISTA, ID_CONTRAPARTES].map(
-      (id) => ({ estado_interno_parametro_id: id })
-    ),
-  });
+  const { EN_REVISION_JEFE, APROBADO_JEFE } = environment.ESTADOS_INTERNOS;
+  const { SUSCRITO, POR_SUSCRIBIR } = environment.ESTADOS_GENERALES;
+  const JEFE = 'JEFE_CONTRATACION_RECTOR';
+  const textos = { enviado: 'El contrato fue enviado a firma del ordenador del gasto y del contratista' };
+  // El jefe de Rectoría aprueba y envía a firma de las partes (C5 + C7, dos estados en un
+  // clic); el envío pasa a SUSCRITO y el MID asigna el número. Del más reciente al más
+  // antiguo, como el CRUD.
+  const enRevisionDelJefe = () => ({ Data: [{ estado_interno_parametro_id: EN_REVISION_JEFE }] });
   const respuesta = (numero_contrato: string | null, id = 1) => of({ Data: { estado: { id }, numero_contrato } });
 
   let crud: Record<string, jest.Mock>;
   let mid: Record<string, jest.Mock>;
   let alertas: Record<string, jest.Mock>;
 
-  function montar(contrato: Record<string, unknown>) {
+  function montar(contrato: Record<string, unknown>, roles: string[] = [JEFE]) {
     crud = {
       get: jest.fn().mockReturnValue(of({ Data: { unidad_ejecutora_id: RECTORIA, ...contrato } })),
-      getEstados: jest.fn().mockReturnValue(of(segundaFirmaDelOrdenador())),
+      getEstados: jest.fn().mockReturnValue(of(enRevisionDelJefe())),
       put: jest.fn(),
       postEstadoContrato: jest.fn(),
     };
@@ -187,7 +185,7 @@ describe('RevisionContratoComponent: estados y número de contrato desde el MID'
         { provide: ContratoGeneralMidService, useValue: mid },
         { provide: GestorDocumentalService, useValue: { getDocumento: jest.fn() } },
         { provide: MinutasMidService, useValue: { getMinutaPdf: jest.fn().mockReturnValue(of('JVBERi0xLjQK')) } },
-        { provide: RolService, useValue: { getRol: () => ['ORDENADOR_DEL_GASTO'] } },
+        { provide: RolService, useValue: { getRol: () => roles } },
         { provide: UserService, useValue: { getPersonaId: jest.fn().mockResolvedValue(9) } },
       ],
     });
@@ -208,12 +206,12 @@ describe('RevisionContratoComponent: estados y número de contrato desde el MID'
     expect(mid['postEstadoContrato']).toHaveBeenCalledTimes(2);
     const [[id1, primero], [id2, segundo]] = mid['postEstadoContrato'].mock.calls;
     expect([id1, id2]).toEqual([42, 42]);
-    expect(segundo.estado_parametro_id).toBe(SUSCRITO);
-    expect(segundo.estado_interno_parametro_id).toBe(ID_MINUTA_APROBADA);
+    expect([primero.estado_interno_parametro_id, primero.estado_parametro_id]).toEqual([APROBADO_JEFE, POR_SUSCRIBIR]);
+    expect([segundo.estado_interno_parametro_id, segundo.estado_parametro_id]).toEqual([ID_CONTRAPARTES, SUSCRITO]);
     for (const cambio of [primero, segundo]) {
       expect(cambio).not.toHaveProperty('contrato_general_id');
       expect(cambio).not.toHaveProperty('numero_contrato');
-      expect(cambio).toEqual(expect.objectContaining({ usuario_id: 9, usuario_rol: 'ORDENADOR_DEL_GASTO' }));
+      expect(cambio).toEqual(expect.objectContaining({ usuario_id: 9, usuario_rol: JEFE }));
     }
   });
 
@@ -381,7 +379,7 @@ describe('RevisionContratoComponent: estados y número de contrato desde el MID'
     });
 
     it('al recargar en FIRMADO_ORDENADOR tras la primera firma, el ordenador no tiene botones: el contratista toma el contrato (C15)', async () => {
-      const component = montar({ numero_contrato: '' });
+      const component = montar({ numero_contrato: '' }, ['ORDENADOR_DEL_GASTO']);
       crud['getEstados'].mockReturnValueOnce(
         of({
           Data: [
@@ -404,10 +402,13 @@ describe('RevisionContratoComponent: estados y número de contrato desde el MID'
     });
 
     it('en IDEXUD, FIRMADO_ORDENADOR es turno del abogado(a): el ordenador no ve botones ni rechazo', () => {
-      const component = montar({
-        unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.IDEXUD,
-        numero_contrato: '',
-      });
+      const component = montar(
+        {
+          unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.IDEXUD,
+          numero_contrato: '',
+        },
+        ['ORDENADOR_DEL_GASTO']
+      );
       crud['get'].mockReturnValue(
         of({ Data: { unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.IDEXUD, numero_contrato: '' } })
       );
@@ -449,8 +450,8 @@ describe('RevisionContratoComponent: estados y número de contrato desde el MID'
       component.abrirModalRechazo();
       expect(component.cambioPendiente).toBeNull();
 
-      // 3) En la misma sesión vuelve a cargarse en estado normal EN_FIRMA_ORDENADOR y aprueba
-      crud['getEstados'].mockReturnValue(of(segundaFirmaDelOrdenador()));
+      // 3) En la misma sesión vuelve a cargarse en estado normal EN_REVISION_JEFE y aprueba
+      crud['getEstados'].mockReturnValue(of(enRevisionDelJefe()));
       component.cargarDatosIniciales();
       component.textos = textos;
       expect(component.cambioPendiente).toBeNull();
@@ -463,8 +464,8 @@ describe('RevisionContratoComponent: estados y número de contrato desde el MID'
       component.aprobarContrato();
       // Ejecuta el flujo completo de 2 pasos (automático + destino), no un cambioPendiente viejo
       expect(mid['postEstadoContrato']).toHaveBeenCalledTimes(2);
-      expect(mid['postEstadoContrato'].mock.calls[0][1].estado_interno_parametro_id).toBe(E.FIRMADO_ORDENADOR);
-      expect(mid['postEstadoContrato'].mock.calls[1][1].estado_interno_parametro_id).toBe(ID_MINUTA_APROBADA);
+      expect(mid['postEstadoContrato'].mock.calls[0][1].estado_interno_parametro_id).toBe(E.APROBADO_JEFE);
+      expect(mid['postEstadoContrato'].mock.calls[1][1].estado_interno_parametro_id).toBe(ID_CONTRAPARTES);
     });
   });
 });
@@ -881,7 +882,7 @@ describe('RevisionContratoComponent: transiciones desde la máquina de estados (
     expect(mid['postEstadoContrato']).not.toHaveBeenCalled();
   });
 
-  it('Rectoría: la segunda firma registra MINUTA_APROBADA en el mismo clic (C13 + C17)', async () => {
+  it('Rectoría: la segunda firma registra solo su firma; MINUTA_APROBADA la registra el MID (C13; C17 en el servidor)', async () => {
     const component = await montar(RECTORIA, EI.EN_FIRMA_CONTRATISTA, ['PROVEEDOR'], [
       ID_CONTRAPARTES,
       EI.EN_FIRMA_ORDENADOR,
@@ -889,19 +890,14 @@ describe('RevisionContratoComponent: transiciones desde la máquina de estados (
     ]);
     expect(component.textos?.accion).toBe('Firmar Contrato');
     component.aprobarContrato();
-    expect(registrados()).toEqual([
-      [EI.FIRMADO_CONTRATISTA, EG.SUSCRITO],
-      [ID_MINUTA_APROBADA, EG.SUSCRITO],
-    ]);
+    expect(registrados()).toEqual([[EI.FIRMADO_CONTRATISTA, EG.SUSCRITO]]);
+    expect(registrados()).not.toContainEqual([ID_MINUTA_APROBADA, EG.SUSCRITO]);
+    expect(component.cambioPendiente).toBeNull();
   });
 
   it('un rechazo registrado descarta el paso pendiente de una aprobación fallida', async () => {
-    const component = await montar(RECTORIA, EI.EN_FIRMA_ORDENADOR, ['ORDENADOR_DEL_GASTO'], [
-      ID_CONTRAPARTES,
-      EI.EN_FIRMA_CONTRATISTA,
-      EI.FIRMADO_CONTRATISTA,
-    ]);
-    // Firma registrada y cierre (C17) fallido: queda el segundo paso pendiente.
+    const component = await montar(RECTORIA, EI.EN_REVISION_JEFE, ['JEFE_CONTRATACION_RECTOR']);
+    // Aprobación registrada y envío a firma (C7) fallido: queda el segundo paso pendiente.
     mid['postEstadoContrato']
       .mockReturnValueOnce(of({ Data: { estado: { id: 1 } } }))
       .mockReturnValueOnce(throwError(() => ({ status: 500 })));
