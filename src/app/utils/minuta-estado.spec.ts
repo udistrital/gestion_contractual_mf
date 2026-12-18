@@ -35,8 +35,37 @@ describe('minutaEditable (regla del 18/11 y revisión del PR)', () => {
       E.BORRADOR, E.RECHAZADO, E.DECLINADO, E.EN_REVISION_JEFE, E.APROBADO_JEFE, E.EN_REVISION_ORDENADOR,
       E.REVISADO_ORDENADOR, E.EN_FIRMA_ORDENADOR, E.FIRMADO_ORDENADOR, E.EN_FIRMA_CONTRATISTA,
       E.FIRMADO_CONTRATISTA, E.AJUSTE_CONTRATISTA, E.FIRMAS_COMPLETAS,
+      E.ENVIADO_SIN_APROBACION, E.EN_REVISION_CONTRAPARTES, E.MINUTA_APROBADA,
     ];
     expect(new Set(Object.values(E))).toEqual(new Set(cubiertos));
+  });
+});
+
+describe('minutaEditable con los ids de Parámetros de los estados nuevos de Rectoría', () => {
+  const ID_SIN_APROBACION = 99998;
+  const ID_CONTRAPARTES = 99997;
+  const ID_MINUTA_APROBADA = 99996;
+  let editable: typeof minutaEditable;
+
+  beforeAll(() => {
+    // Copia aislada de los módulos: los ids se asignan solo en ella, antes de cargar la lista.
+    jest.isolateModules(() => {
+      const estados = jest.requireActual<typeof import('src/environments/environment')>(
+        'src/environments/environment'
+      ).environment.ESTADOS_INTERNOS;
+      estados.ENVIADO_SIN_APROBACION = ID_SIN_APROBACION;
+      estados.EN_REVISION_CONTRAPARTES = ID_CONTRAPARTES;
+      estados.MINUTA_APROBADA = ID_MINUTA_APROBADA;
+      editable = jest.requireActual<typeof import('./minuta-estado')>('./minuta-estado').minutaEditable;
+    });
+  });
+
+  it.each<[string, number]>([
+    ['Sin aprobación del jefe', ID_SIN_APROBACION],
+    ['En revisión de las contrapartes (por tomar para firma)', ID_CONTRAPARTES],
+    ['Minuta aprobada (las dos firmas)', ID_MINUTA_APROBADA],
+  ])('%s → se muestra la minuta cargada', (_caso, estado) => {
+    expect(editable(estado)).toBe(false);
   });
 });
 

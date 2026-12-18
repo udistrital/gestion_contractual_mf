@@ -60,6 +60,8 @@ export class RevisionContratoComponent {
   roles: string[] = [];
   estadoInternoActual: number = 0;
   estadoInternoAnterior: number = 0;
+  /** Estados internos del contrato, del más antiguo al actual (máquina de estados, C15–C17). */
+  historialEstados: number[] = [];
   mostrarBotones: boolean = false;
   guardando: boolean = false;
   cambioPendiente: { cambio: CambioEstadoContrato; numeroAntes: string } | null = null;
@@ -119,14 +121,25 @@ export class RevisionContratoComponent {
 
   /** Rol con el que el usuario actúa en este contrato, según su unidad ejecutora y estado. */
   getRolPorEstado(): string {
-    return rolEnTurno(this.unidad_ejecutora_id, this.estadoInternoActual, this.roles);
+    return rolEnTurno(
+      this.unidad_ejecutora_id,
+      this.estadoInternoActual,
+      this.roles,
+      this.historialEstados
+    );
   }
 
   /** Rechazo permitido por la máquina de estados para el rol en turno, o `null`. */
   private transicionRechazo(): TransicionEstado | null {
     const rol = this.getRolPorEstado();
     if (!rol) return null;
-    return transicionActiva(this.unidad_ejecutora_id, this.estadoInternoActual, EVENTOS.RECHAZAR, rol);
+    return transicionActiva(
+      this.unidad_ejecutora_id,
+      this.estadoInternoActual,
+      EVENTOS.RECHAZAR,
+      rol,
+      this.historialEstados
+    );
   }
 
   cargarDatosIniciales() {
@@ -163,6 +176,11 @@ export class RevisionContratoComponent {
           this.estadoInternoAnterior =
             estados[1]?.estado_interno_parametro_id || 0;
         }
+        // Del más antiguo al actual: decide si la firma completa las dos (C17, Rectoría).
+        this.historialEstados = estados
+          .map((e: any) => Number(e?.estado_interno_parametro_id))
+          .filter((id: number) => id > 0)
+          .reverse();
 
         this.getTextosMensajes();
         this.getMinuta();
@@ -349,6 +367,22 @@ export class RevisionContratoComponent {
     return this.transicionAjuste() !== null;
   }
 
+  /** El jefe no da su visto bueno, pero el contrato continúa (C6). */
+  private transicionSinAprobacion(): TransicionEstado | null {
+    const rol = this.getRolPorEstado();
+    if (!rol) return null;
+    return transicionActiva(
+      this.unidad_ejecutora_id,
+      this.estadoInternoActual,
+      EVENTOS.CONTINUAR_SIN_APROBACION,
+      rol
+    );
+  }
+
+  mostrarBotonSinAprobacion(): boolean {
+    return this.transicionSinAprobacion() !== null;
+  }
+
   requiereCargueArchivo(): boolean {
     return Boolean(this.textos?.requiereArchivo);
   }
@@ -423,11 +457,57 @@ export class RevisionContratoComponent {
     );
   }
 
-  /** Acción con motivo obligatorio (rechazo o solicitud de ajuste) en el modal de motivos. */
+  /**
+   * El jefe continúa sin aprobación: el modal registra ENVIADO_SIN_APROBACION (C6) con el
+   * motivo y luego se envía a firma de las partes (C8), sin pasar por APROBADO_JEFE.
+   */
+  abrirModalSinAprobacion(): void {
+    const transicion = this.transicionSinAprobacion();
+    const rol = this.getRolPorEstado();
+    const envio = transicion
+      ? transicionActiva(this.unidad_ejecutora_id, transicion.destino, EVENTOS.ENVIAR_A_ORDENADOR, rol)
+      : null;
+    if (!transicion || !envio) return;
+    this.abrirModalMotivos(
+      transicion,
+      {
+        etiqueta: 'Motivo para continuar sin aprobación',
+        boton: 'Continuar sin aprobación',
+        confirmacion:
+          '¿Confirma que el contrato continúa sin su aprobación? Se enviará a firma del ordenador del gasto y del contratista.',
+      },
+      {
+        exito: '',
+        titulo: '',
+        error: 'No fue posible continuar el contrato sin aprobación',
+      },
+      () => {
+        // C6 ya quedó registrado: el estado local pasa a ENVIADO_SIN_APROBACION para que, si el
+        // envío falla, solo quede el reintento «Enviar a Ordenador» (no aprobar ni rechazar).
+        this.estadoInternoAnterior = this.estadoInternoActual;
+        this.estadoInternoActual = transicion.destino;
+        this.getTextosMensajes();
+        this.mostrarBotones = false;
+        this.guardando = true;
+        this.crearEstadoContrato({
+          usuario_id: this.usuario_id,
+          usuario_rol: rol,
+          estado_parametro_id: envio.estadoGeneral,
+          estado_interno_parametro_id: envio.destino,
+        });
+      }
+    );
+  }
+
+  /**
+   * Acción con motivo obligatorio (rechazo, solicitud de ajuste o continuar sin aprobación) en el
+   * modal de motivos. `alRegistrar` reemplaza el aviso de éxito cuando sigue otro paso.
+   */
   private abrirModalMotivos(
     transicion: TransicionEstado | null,
     textos: TextosModalMotivos | undefined,
-    mensajes: { exito: string; titulo: string; error: string }
+    mensajes: { exito: string; titulo: string; error: string },
+    alRegistrar?: () => void
   ): void {
     if (this.guardando || !transicion) return;
     const dialogRef = this.dialog.open(ModalMotivosRechazoComponent, {
@@ -448,6 +528,10 @@ export class RevisionContratoComponent {
           this.cambioPendiente = null;
           this.guardando = false;
           this.mostrarBotones = false;
+          if (alRegistrar) {
+            alRegistrar();
+            return;
+          }
           this.alertService.showSuccessAlert(mensajes.exito, mensajes.titulo);
           this.cargarDatosIniciales();
         } else {
@@ -479,7 +563,12 @@ export class RevisionContratoComponent {
     // automático del mismo actor, el siguiente (un clic, dos estados).
     const rol = this.getRolPorEstado();
     const pasos = rol
-      ? pasosDeAprobacion(this.unidad_ejecutora_id, this.estadoInternoActual, rol)
+      ? pasosDeAprobacion(
+          this.unidad_ejecutora_id,
+          this.estadoInternoActual,
+          rol,
+          this.historialEstados
+        )
       : [];
 
     if (!pasos.length) {
