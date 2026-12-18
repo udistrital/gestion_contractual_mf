@@ -524,5 +524,28 @@ describe('maquina-estados: Rectoría con los ids de Parámetros, sin aprobación
         maquina.transicionActiva(RECTORIA, EI.FIRMADO_CONTRATISTA, evento, ROLES.ORDENADOR, historial)
       ).not.toBeNull();
     });
+
+    it('sin EN_REVISION_CONTRAPARTES en el historial (flujo anterior), el rechazo también cierra la ronda', () => {
+      const historial = [
+        EI.BORRADOR,
+        EI.EN_REVISION_JEFE,
+        EI.APROBADO_JEFE,
+        EI.EN_FIRMA_CONTRATISTA,
+        EI.FIRMADO_CONTRATISTA,
+        EI.RECHAZADO,
+        EI.EN_REVISION_JEFE,
+        EI.APROBADO_JEFE,
+        EI.EN_FIRMA_ORDENADOR,
+        EI.FIRMADO_ORDENADOR,
+      ];
+      expect(maquina.firmasDeLaRonda(historial)).toEqual({ ordenador: true, contratista: false });
+      // Falta la firma del contratista: C15 y no el cierre (C17).
+      expect(
+        maquina.transicionActiva(RECTORIA, EI.FIRMADO_ORDENADOR, evento, ROLES.PROVEEDOR, historial)
+      ).not.toBeNull();
+      expect(
+        maquina.transicionActiva(RECTORIA, EI.FIRMADO_ORDENADOR, EVENTOS.AUTOMATICO, undefined, historial)
+      ).toBeNull();
+    });
   });
 });

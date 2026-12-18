@@ -12,6 +12,8 @@ const {
   FIRMADO_CONTRATISTA,
   AJUSTE_CONTRATISTA,
   FIRMAS_COMPLETAS,
+  EN_REVISION_CONTRAPARTES,
+  MINUTA_APROBADA,
 } = environment.ESTADOS_INTERNOS;
 
 /**
@@ -28,6 +30,10 @@ export const ESTADOS_MINUTA_CARGADA: readonly number[] = [
   APROBADO_JEFE,
   // Sin aprobación del jefe (#437): la minuta cargada al enviar al jefe, sin su visto bueno.
   SIN_APROBACION_JEFE,
+  // Rectoría: disponible para que ordenador y contratista la tomen para firma, y cerrada con
+  // las dos firmas. Mientras sus ids sean 0, minutaEditable los trata como "sin estado".
+  EN_REVISION_CONTRAPARTES,
+  MINUTA_APROBADA,
   EN_REVISION_ORDENADOR,
   REVISADO_ORDENADOR,
   EN_FIRMA_ORDENADOR,
