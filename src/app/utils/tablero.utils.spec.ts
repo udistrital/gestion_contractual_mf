@@ -1,6 +1,7 @@
 import { contratoPrueba } from '../testing/contratos-prueba';
 import { environment } from 'src/environments/environment';
-import { DIAS_ALERTA_POR_ESTADO } from '../types/tablero.models';
+import { DIAS_ALERTA_POR_ESTADO, idEstadoInterno } from '../types/tablero.models';
+import { flujoEstados } from './rolesEstados';
 
 // Los estados nuevos de IDEXUD aún no existen en Parámetros (id 0): se simulan sus ids.
 jest.mock('src/environments/environment', () => {
@@ -219,14 +220,22 @@ describe('tablero.utils: estados internos', () => {
     expect(alertaDe(c, hoy)?.texto).toBe('Legalizado hace 4 días, sin acta de inicio');
   });
 
+  it('un contrato legalizado que conserva Firmas completas alerta por los días desde que se legalizó', () => {
+    const c = contratoPrueba({ estado: 'legalizado', diasEnEstado: 11, estadoInternoId: EI.FIRMAS_COMPLETAS, diasEnEstadoInterno: 775 });
+    expect(alertaDe(c, hoy)).toMatchObject({ dias: 11, prioridad: 'alta', texto: 'Legalizado hace 11 días, sin acta de inicio' });
+    const reciente = contratoPrueba({ estado: 'legalizado', diasEnEstado: 2, estadoInternoId: EI.FIRMAS_COMPLETAS, diasEnEstadoInterno: 775 });
+    expect(alertaDe(reciente, hoy)).toBeNull();
+  });
+
   it('arma las etapas de cada estado general según el flujo de la unidad', () => {
     expect(etapasDelEstado(RECTORIA, 'porSuscribir')).toEqual([EI.BORRADOR, EI.EN_REVISION_JEFE, EI.APROBADO_JEFE]);
     expect(etapasDelEstado(RECTORIA, 'suscrito')).toEqual([
+      idEstadoInterno('EN_REVISION_CONTRAPARTES'),
       EI.EN_FIRMA_ORDENADOR,
       EI.FIRMADO_ORDENADOR,
       EI.EN_FIRMA_CONTRATISTA,
       EI.FIRMADO_CONTRATISTA,
-      EI.FIRMAS_COMPLETAS,
+      idEstadoInterno('MINUTA_APROBADA'),
     ]);
     expect(etapasDelEstado(IDEXUD, 'porSuscribir')).toEqual([
       EI.BORRADOR,
@@ -246,6 +255,22 @@ describe('tablero.utils: estados internos', () => {
     expect(etapasDelEstado(undefined, 'suscrito')).toEqual([]);
   });
 
+  // Rectoría no se compara: su flujoEstados aún no refleja la firma en paralelo de la #437
+  it('el catálogo de IDEXUD sigue el orden de su flujoEstados (con ids simulados)', () => {
+    const recorrer = (unidad: number, inicio: number) => {
+      const flujo = flujoEstados[unidad];
+      const cadena = [EI.BORRADOR, inicio];
+      for (let actual = inicio; flujo[actual] && cadena.length < 20; ) {
+        const [automatico, siguiente] = flujo[actual] as [number, number];
+        cadena.push(automatico, siguiente);
+        actual = siguiente;
+      }
+      return cadena;
+    };
+    const catalogo = (unidad: number) => [...etapasDelEstado(unidad, 'porSuscribir'), ...etapasDelEstado(unidad, 'suscrito')];
+    expect(catalogo(IDEXUD)).toEqual(recorrer(IDEXUD, EI.EN_REVISION_PROYECTO));
+  });
+
   it('marca las etapas recorridas con la fecha de entrada, la actual y las pendientes del estado general actual', () => {
     const { POR_SUSCRIBIR, SUSCRITO } = environment.ESTADOS_GENERALES;
     const historial = [
@@ -258,12 +283,46 @@ describe('tablero.utils: estados internos', () => {
     ];
     const c = contratoPrueba({ estado: 'suscrito', unidadId: RECTORIA, estadoInternoId: EI.EN_FIRMA_CONTRATISTA });
     expect(etapasInternas(c, historial)).toEqual([
+      { id: idEstadoInterno('EN_REVISION_CONTRAPARTES'), nombre: 'En revisión de las partes', situacion: 'completada', fecha: null },
       { id: EI.EN_FIRMA_ORDENADOR, nombre: 'En firma del ordenador', situacion: 'completada', fecha: '03/10/2026' },
       { id: EI.FIRMADO_ORDENADOR, nombre: 'Firmado por el ordenador', situacion: 'completada', fecha: '06/10/2026' },
       { id: EI.EN_FIRMA_CONTRATISTA, nombre: 'En firma del contratista', situacion: 'actual', fecha: '06/10/2026' },
       { id: EI.FIRMADO_CONTRATISTA, nombre: 'Firmado por el contratista', situacion: 'pendiente', fecha: null },
-      { id: EI.FIRMAS_COMPLETAS, nombre: 'Firmas completas', situacion: 'pendiente', fecha: null },
+      { id: idEstadoInterno('MINUTA_APROBADA'), nombre: 'Minuta aprobada', situacion: 'pendiente', fecha: null },
     ]);
+  });
+
+  it('Rectoría: si el contratista firma primero, sus etapas van antes que las del ordenador', () => {
+    const { SUSCRITO } = environment.ESTADOS_GENERALES;
+    const historial = [
+      reg(SUSCRITO, EI.EN_FIRMA_CONTRATISTA, '2026-10-04T09:00:00Z'),
+      reg(SUSCRITO, EI.FIRMADO_CONTRATISTA, '2026-10-05T09:00:00Z'),
+      reg(SUSCRITO, EI.EN_FIRMA_ORDENADOR, '2026-10-06T09:00:00Z', true),
+    ];
+    const c = contratoPrueba({ estado: 'suscrito', unidadId: RECTORIA, estadoInternoId: EI.EN_FIRMA_ORDENADOR });
+    expect(etapasInternas(c, historial).map((e) => [e.nombre, e.situacion, e.fecha])).toEqual([
+      ['En revisión de las partes', 'completada', null],
+      ['En firma del contratista', 'completada', '04/10/2026'],
+      ['Firmado por el contratista', 'completada', '05/10/2026'],
+      ['En firma del ordenador', 'actual', '06/10/2026'],
+      ['Firmado por el ordenador', 'pendiente', null],
+      ['Minuta aprobada', 'pendiente', null],
+    ]);
+    // Sin historial se decide por el estado actual
+    const sinHistorial = contratoPrueba({ estado: 'suscrito', unidadId: RECTORIA, estadoInternoId: EI.FIRMADO_CONTRATISTA });
+    expect(etapasInternas(sinHistorial, []).map((e) => e.situacion)).toEqual([
+      'completada', 'completada', 'actual', 'pendiente', 'pendiente', 'pendiente',
+    ]);
+  });
+
+  it('Rectoría: un contrato que cerró con Firmas completas ocupa el lugar de Minuta aprobada', () => {
+    const c = contratoPrueba({ estado: 'suscrito', unidadId: RECTORIA, estadoInternoId: EI.FIRMAS_COMPLETAS });
+    const etapas = etapasInternas(c, []);
+    expect(etapas.map((e) => e.situacion)).toEqual(['completada', 'completada', 'completada', 'completada', 'completada', 'actual']);
+    expect(etapas[5].nombre).toBe('Firmas completas');
+    // En IDEXUD Firmas completas sí es una etapa de su catálogo
+    const idexud = contratoPrueba({ estado: 'suscrito', unidadId: IDEXUD, estadoInternoId: EI.FIRMAS_COMPLETAS });
+    expect(etapasInternas(idexud, []).map((e) => e.situacion)).toEqual(['completada', 'completada', 'completada', 'completada', 'actual']);
   });
 
   it('un rechazo ocupa el lugar de Borrador y toma la fecha de la vuelta más reciente', () => {
