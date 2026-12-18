@@ -15,15 +15,20 @@ import { UserService } from 'src/app/services/user.service';
 import { environment } from 'src/environments/environment';
 import { ROLES } from 'src/app/utils/maquina-estados';
 
-// SIN_APROBACION_JEFE aún no existe en Parámetros (id 0). Aquí se simula un id para probar
-// el botón del jefe en la revisión (C15 + C16, #437) como quedará.
+// SIN_APROBACION_JEFE y EN_REVISION_CONTRAPARTES aún no existen en Parámetros (id 0). Aquí se
+// simulan sus ids para probar el botón del jefe en la revisión (C6 + C8) como quedará:
+// el envío continúa a firma de las partes.
 const ID_SIN_APROBACION = 99998;
 jest.mock('src/environments/environment', () => {
   const real = jest.requireActual('src/environments/environment').environment;
   return {
     environment: {
       ...real,
-      ESTADOS_INTERNOS: { ...real.ESTADOS_INTERNOS, SIN_APROBACION_JEFE: 99998 },
+      ESTADOS_INTERNOS: {
+        ...real.ESTADOS_INTERNOS,
+        SIN_APROBACION_JEFE: 99998,
+        EN_REVISION_CONTRAPARTES: 99997,
+      },
     },
   };
 });
@@ -87,10 +92,10 @@ describe('RevisionContratoComponent: continuar sin aprobación del jefe (#437)',
     const texto = fixture.nativeElement.textContent;
     expect(texto).toContain('Continuar sin aprobación');
     expect(texto).toContain('Rechazar Contrato');
-    expect(texto).toContain('Aprobar y Enviar a Ordenador');
+    expect(texto).toContain('Aprobar y Enviar a Firma');
   });
 
-  it('registra SIN_APROBACION_JEFE en el modal de motivos y luego EN_FIRMA_ORDENADOR, sin APROBADO_JEFE', async () => {
+  it('registra SIN_APROBACION_JEFE en el modal de motivos y luego EN_REVISION_CONTRAPARTES, sin APROBADO_JEFE', async () => {
     const { component } = await montar(RECTORIA, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA]);
     component.abrirModalSinAprobacion();
 
@@ -104,7 +109,7 @@ describe('RevisionContratoComponent: continuar sin aprobación del jefe (#437)',
     expect(cambios).toEqual([
       expect.objectContaining({
         usuario_rol: ROLES.JEFE_RECTORIA,
-        estado_interno_parametro_id: EI.EN_FIRMA_ORDENADOR,
+        estado_interno_parametro_id: EI.EN_REVISION_CONTRAPARTES,
         estado_parametro_id: EG.SUSCRITO,
       }),
     ]);
@@ -112,7 +117,7 @@ describe('RevisionContratoComponent: continuar sin aprobación del jefe (#437)',
     expect(alertas['showSuccessAlert']).toHaveBeenCalled();
   });
 
-  it('si el MID no registra la decisión, no envía al ordenador', async () => {
+  it('si el MID no registra la decisión, no envía a firma', async () => {
     const { component } = await montar(RECTORIA, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA]);
     dialogo.open.mockReturnValue({ afterClosed: () => of({ rechazado: false, mensaje: 'El estado del contrato cambió' }) });
     component.abrirModalSinAprobacion();
@@ -120,46 +125,46 @@ describe('RevisionContratoComponent: continuar sin aprobación del jefe (#437)',
     expect(mid['postEstadoContrato']).not.toHaveBeenCalled();
   });
 
-  it('si falla el envío al ordenador, queda pendiente y el botón principal lo reintenta', async () => {
+  it('si falla el envío a firma, queda pendiente y el botón principal lo reintenta', async () => {
     const { component, fixture } = await montar(RECTORIA, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA]);
     mid['postEstadoContrato'].mockReturnValueOnce(throwError(() => ({ status: 500 })));
     component.abrirModalSinAprobacion();
     expect(component.cambioPendiente?.cambio).toEqual(
-      expect.objectContaining({ estado_interno_parametro_id: EI.EN_FIRMA_ORDENADOR })
+      expect.objectContaining({ estado_interno_parametro_id: EI.EN_REVISION_CONTRAPARTES })
     );
     expect(component.mostrarBotones).toBe(true);
 
-    // C15 quedó registrado: solo queda el reintento del envío, sin aprobar ni rechazar.
+    // C6 quedó registrado: solo queda el reintento del envío, sin aprobar ni rechazar.
     expect(component.estadoInternoActual).toBe(ID_SIN_APROBACION);
     expect(component.mostrarBotonSinAprobacion()).toBe(false);
     expect(component.mostrarBotonRechazo()).toBe(false);
     fixture.detectChanges();
     const texto = fixture.nativeElement.textContent;
-    expect(texto).toContain('Enviar a Ordenador');
-    expect(texto).not.toContain('Aprobar y Enviar a Ordenador');
+    expect(texto).toContain('Enviar a Firma');
+    expect(texto).not.toContain('Aprobar y Enviar a Firma');
     expect(texto).not.toContain('Rechazar Contrato');
 
     component.aprobarContrato();
     const destinos = mid['postEstadoContrato'].mock.calls.map(([, c]) => c.estado_interno_parametro_id);
-    expect(destinos).toEqual([EI.EN_FIRMA_ORDENADOR, EI.EN_FIRMA_ORDENADOR]);
+    expect(destinos).toEqual([EI.EN_REVISION_CONTRAPARTES, EI.EN_REVISION_CONTRAPARTES]);
     expect(component.cambioPendiente).toBeNull();
   });
 
-  it('al recargar en SIN_APROBACION_JEFE, el jefe solo puede completar el envío al ordenador', async () => {
+  it('al recargar en SIN_APROBACION_JEFE, el jefe solo puede completar el envío a firma', async () => {
     const { component, fixture } = await montar(RECTORIA, ID_SIN_APROBACION, [ROLES.JEFE_RECTORIA]);
     expect(component.mostrarBotones).toBe(true);
     expect(component.mostrarBotonSinAprobacion()).toBe(false);
     expect(component.mostrarBotonRechazo()).toBe(false);
     const texto = fixture.nativeElement.textContent;
-    expect(texto).toContain('Enviar a Ordenador');
-    expect(texto).not.toContain('Aprobar y Enviar a Ordenador');
+    expect(texto).toContain('Enviar a Firma');
+    expect(texto).not.toContain('Aprobar y Enviar a Firma');
 
     component.aprobarContrato();
     const cambios = mid['postEstadoContrato'].mock.calls.map(([, c]) => c);
     expect(cambios).toEqual([
       expect.objectContaining({
         usuario_rol: ROLES.JEFE_RECTORIA,
-        estado_interno_parametro_id: EI.EN_FIRMA_ORDENADOR,
+        estado_interno_parametro_id: EI.EN_REVISION_CONTRAPARTES,
         estado_parametro_id: EG.SUSCRITO,
       }),
     ]);

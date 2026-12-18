@@ -20,7 +20,8 @@ import { environment } from 'src/environments/environment';
 import { EVENTOS, ROLES, eventosDisponibles, pasosDeAprobacion } from 'src/app/utils/maquina-estados';
 
 // AJUSTE_CONTRATISTA aún no existe en Parámetros (id 0). Aquí se simula un id para probar
-// el «Sí» del abogado (C12) y el retorno a la firma del contratista (C14) como quedarán.
+// el «Sí» del abogado y el retorno a la firma del contratista (E16) como quedarán. Solo
+// IDEXUD: en Rectoría las partes cierran en MINUTA_APROBADA (C17), sin revisión del abogado.
 const ID_AJUSTE = 99999;
 jest.mock('src/environments/environment', () => {
   const real = jest.requireActual('src/environments/environment').environment;
@@ -42,25 +43,22 @@ describe('ajuste tras la firma con AJUSTE_CONTRATISTA creado en Parámetros', ()
   });
 
   describe('máquina de estados', () => {
-    it('el abogado(a) puede aprobar sin modificaciones o solicitar ajuste tras la última firma', () => {
-      expect(
-        eventosDisponibles(RECTORIA, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA]).sort()
-      ).toEqual([EVENTOS.APROBAR, EVENTOS.SOLICITAR_AJUSTE].sort());
+    it('el abogado(a) de IDEXUD puede aprobar sin modificaciones o solicitar ajuste tras la última firma', () => {
       expect(
         eventosDisponibles(IDEXUD, EI.FIRMADO_ORDENADOR, [ROLES.ABOGADO_IDEXUD]).sort()
       ).toEqual([EVENTOS.APROBAR, EVENTOS.SOLICITAR_AJUSTE].sort());
     });
 
-    it('desde AJUSTE_CONTRATISTA el abogado(a) envía de nuevo a firma del contratista (C14/E16)', () => {
-      [
-        [RECTORIA, ROLES.ABOGADO_RECTORIA],
-        [IDEXUD, ROLES.ABOGADO_IDEXUD],
-      ].forEach(([unidad, rol]) =>
-        expect(
-          pasosDeAprobacion(unidad as number, ID_AJUSTE, rol as string).map((t) => [t.destino, t.estadoGeneral])
-        ).toEqual([[EI.EN_FIRMA_CONTRATISTA, EG.SUSCRITO]])
-      );
-      expect(pasosDeAprobacion(RECTORIA, ID_AJUSTE, ROLES.PROVEEDOR)).toEqual([]);
+    it('Rectoría no tiene ajuste del abogado(a): ni tras la firma del contratista ni desde AJUSTE_CONTRATISTA', () => {
+      expect(eventosDisponibles(RECTORIA, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA])).toEqual([]);
+      expect(pasosDeAprobacion(RECTORIA, ID_AJUSTE, ROLES.ABOGADO_RECTORIA)).toEqual([]);
+    });
+
+    it('desde AJUSTE_CONTRATISTA el abogado(a) de IDEXUD envía de nuevo a firma del contratista (E16)', () => {
+      expect(
+        pasosDeAprobacion(IDEXUD, ID_AJUSTE, ROLES.ABOGADO_IDEXUD).map((t) => [t.destino, t.estadoGeneral])
+      ).toEqual([[EI.EN_FIRMA_CONTRATISTA, EG.SUSCRITO]]);
+      expect(pasosDeAprobacion(IDEXUD, ID_AJUSTE, ROLES.PROVEEDOR)).toEqual([]);
     });
   });
 
@@ -87,7 +85,7 @@ describe('ajuste tras la firma con AJUSTE_CONTRATISTA creado en Parámetros', ()
           {
             provide: ContratoGeneralCrudService,
             useValue: {
-              get: jest.fn().mockReturnValue(of({ Data: { unidad_ejecutora_id: RECTORIA, numero_contrato: '7' } })),
+              get: jest.fn().mockReturnValue(of({ Data: { unidad_ejecutora_id: IDEXUD, numero_contrato: '7' } })),
               getEstados: jest.fn().mockReturnValue(of({ Data: [{ estado_interno_parametro_id: estado }] })),
             },
           },
@@ -110,8 +108,8 @@ describe('ajuste tras la firma con AJUSTE_CONTRATISTA creado en Parámetros', ()
       return { component, fixture };
     }
 
-    it('tras la firma del contratista, el abogado(a) ve «Solicitar ajuste» junto a «Aprobar sin modificaciones»', async () => {
-      const { component, fixture } = await montar(EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA]);
+    it('tras la última firma, el abogado(a) ve «Solicitar ajuste» junto a «Aprobar sin modificaciones»', async () => {
+      const { component, fixture } = await montar(EI.FIRMADO_ORDENADOR, [ROLES.ABOGADO_IDEXUD]);
       expect(component.mostrarBotonAjuste()).toBe(true);
       expect(component.mostrarBotonRechazo()).toBe(false);
       const texto = fixture.nativeElement.textContent;
@@ -120,7 +118,7 @@ describe('ajuste tras la firma con AJUSTE_CONTRATISTA creado en Parámetros', ()
     });
 
     it('«Solicitar ajuste» abre el modal de motivos con la transición a AJUSTE_CONTRATISTA', async () => {
-      const { component } = await montar(EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA]);
+      const { component } = await montar(EI.FIRMADO_ORDENADOR, [ROLES.ABOGADO_IDEXUD]);
       component.abrirModalAjuste();
       const [, config] = dialogo.open.mock.calls[0];
       expect(config.data.transicion).toEqual(
@@ -135,13 +133,13 @@ describe('ajuste tras la firma con AJUSTE_CONTRATISTA creado en Parámetros', ()
     });
 
     it('en AJUSTE_CONTRATISTA el abogado(a) envía el contrato a firma del contratista', async () => {
-      const { component } = await montar(ID_AJUSTE, [ROLES.ABOGADO_RECTORIA]);
+      const { component } = await montar(ID_AJUSTE, [ROLES.ABOGADO_IDEXUD]);
       expect(component.textos?.accion).toBe('Enviar a firma del contratista');
       component.aprobarContrato();
       expect(mid['postEstadoContrato']).toHaveBeenCalledWith(
         42,
         expect.objectContaining({
-          usuario_rol: ROLES.ABOGADO_RECTORIA,
+          usuario_rol: ROLES.ABOGADO_IDEXUD,
           estado_interno_parametro_id: EI.EN_FIRMA_CONTRATISTA,
           estado_parametro_id: EG.SUSCRITO,
         })
@@ -169,11 +167,11 @@ describe('ajuste tras la firma con AJUSTE_CONTRATISTA creado en Parámetros', ()
       });
       const component = TestBed.createComponent(ConsultaContratoComponent).componentInstance;
       component.rolActivo = 'ABOGADO';
-      const enAjuste = { id: 42, unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: ID_AJUSTE } };
+      const enAjuste = { id: 42, unidad_ejecutora_id: IDEXUD, estados: { estado_interno_parametro_id: ID_AJUSTE } };
 
-      component.roles = [ROLES.ABOGADO_RECTORIA];
-      expect(component.getAccionesPorRolYEstado(enAjuste)).toContain('Revisar Contrato');
       component.roles = [ROLES.ABOGADO_IDEXUD];
+      expect(component.getAccionesPorRolYEstado(enAjuste)).toContain('Revisar Contrato');
+      component.roles = [ROLES.ABOGADO_RECTORIA];
       expect(component.getAccionesPorRolYEstado(enAjuste)).not.toContain('Revisar Contrato');
     });
   });

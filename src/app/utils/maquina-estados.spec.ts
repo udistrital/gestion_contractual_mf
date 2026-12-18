@@ -18,7 +18,7 @@ const UNIDADES = [
   {
     nombre: 'Rectoría',
     id: UE.RECTORIA,
-    filas: 16,
+    filas: 17,
     abogado: ROLES.ABOGADO_RECTORIA,
     ultimaFirma: EI.FIRMADO_CONTRATISTA,
   },
@@ -108,8 +108,14 @@ describe('maquina-estados', () => {
           usados.add(t.destino);
           t.origen.forEach((o) => o !== null && usados.add(o));
         });
-        const soloIdexud = ['EN_REVISION_ORDENADOR', 'REVISADO_ORDENADOR'];
-        const soloRectoria = ['SIN_APROBACION_JEFE'];
+        // En Rectoría las partes cierran en MINUTA_APROBADA (C17): sin revisión del abogado (a).
+        const soloIdexud = [
+          'EN_REVISION_ORDENADOR',
+          'REVISADO_ORDENADOR',
+          'AJUSTE_CONTRATISTA',
+          'FIRMAS_COMPLETAS',
+        ];
+        const soloRectoria = ['SIN_APROBACION_JEFE', 'EN_REVISION_CONTRAPARTES', 'MINUTA_APROBADA'];
         const noAplican = id === UE.IDEXUD ? soloRectoria : soloIdexud;
         // Por nombre: dos estados sin id en Parámetros comparten el 0.
         const esperados = new Set(
@@ -123,7 +129,23 @@ describe('maquina-estados', () => {
   });
 
   describe('revisión del contrato firmado por el abogado (a)', () => {
-    UNIDADES.forEach(({ nombre, id, abogado, ultimaFirma }) => {
+    it('Rectoría: no hay revisión del abogado (a) tras las firmas; la tabla cierra en MINUTA_APROBADA (C17)', () => {
+      const rectoria = TRANSICIONES[UE.RECTORIA];
+      expect(rectoria.filter((t) => t.roles.includes(ROLES.ABOGADO_RECTORIA)).map((t) => t.destino))
+        .toEqual([EI.BORRADOR, EI.EN_REVISION_JEFE, EI.DECLINADO]);
+      expect(rectoria.filter((t) => t.destino === EI.FIRMAS_COMPLETAS)).toEqual([]);
+      // Por evento: MINUTA_APROBADA comparte el 0 con otros estados aún sin id.
+      expect(rectoria.filter((t) => t.evento === EVENTOS.AUTOMATICO)).toEqual([
+        expect.objectContaining({
+          origen: [EI.FIRMADO_ORDENADOR, EI.FIRMADO_CONTRATISTA],
+          destino: EI.MINUTA_APROBADA,
+          roles: [],
+          firmas: 'completas',
+        }),
+      ]);
+    });
+
+    UNIDADES.filter(({ id }) => id === UE.IDEXUD).forEach(({ nombre, id, abogado, ultimaFirma }) => {
       it(`${nombre}: solo el «No» del abogado (a) tras la última firma registra FIRMAS_COMPLETAS`, () => {
         const hacia = TRANSICIONES[id].filter((t) => t.destino === EI.FIRMAS_COMPLETAS);
         expect(hacia).toHaveLength(1);
@@ -209,14 +231,13 @@ describe('maquina-estados: consultas para el flujo', () => {
       expect(rolEnTurno(R, EI.EN_FIRMA_CONTRATISTA, ['CONTRATISTA'])).toBe('');
     });
 
-    it('da el turno al abogado (a) de la unidad tras la última firma', () => {
-      expect(rolEnTurno(R, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA])).toBe(
-        ROLES.ABOGADO_RECTORIA
-      );
+    it('IDEXUD da el turno al abogado (a) tras la última firma; Rectoría, a la parte que falta', () => {
       expect(rolEnTurno(I, EI.FIRMADO_ORDENADOR, [ROLES.ABOGADO_IDEXUD])).toBe(
         ROLES.ABOGADO_IDEXUD
       );
-      expect(rolEnTurno(R, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_IDEXUD])).toBe('');
+      expect(rolEnTurno(R, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA])).toBe('');
+      expect(rolEnTurno(R, EI.FIRMADO_CONTRATISTA, [ROLES.ORDENADOR])).toBe(ROLES.ORDENADOR);
+      expect(rolEnTurno(R, EI.FIRMADO_ORDENADOR, [ROLES.PROVEEDOR])).toBe(ROLES.PROVEEDOR);
     });
 
     it('devuelve vacío para un usuario sin rol en ese estado o en un estado final', () => {
@@ -247,28 +268,30 @@ describe('maquina-estados: consultas para el flujo', () => {
   });
 
   describe('pasosDeAprobacion', () => {
-    it('Rectoría: aprobar del jefe pasa por APROBADO_JEFE a EN_FIRMA_ORDENADOR', () => {
-      const pasos = pasosDeAprobacion(R, EI.EN_REVISION_JEFE, ROLES.JEFE_RECTORIA);
-      expect(destinos(pasos)).toEqual([EI.APROBADO_JEFE, EI.EN_FIRMA_ORDENADOR]);
-      expect(pasos.map((t) => t.estadoGeneral)).toEqual([EG.POR_SUSCRIBIR, EG.SUSCRITO]);
-    });
+    // Con id, la aprobación continúa a EN_REVISION_CONTRAPARTES (ver el describe con los ids).
+    (EI.EN_REVISION_CONTRAPARTES === 0 ? it : it.skip)(
+      'Rectoría: mientras EN_REVISION_CONTRAPARTES esté en 0, aprobar del jefe solo registra APROBADO_JEFE',
+      () => {
+        const pasos = pasosDeAprobacion(R, EI.EN_REVISION_JEFE, ROLES.JEFE_RECTORIA);
+        expect(destinos(pasos)).toEqual([EI.APROBADO_JEFE]);
+        expect(
+          transicionActiva(R, EI.APROBADO_JEFE, EVENTOS.ENVIAR_A_ORDENADOR, ROLES.JEFE_RECTORIA)
+        ).toBeNull();
+      }
+    );
 
-    it('Rectoría: la firma del ordenador envía al contratista', () => {
-      expect(
-        destinos(pasosDeAprobacion(R, EI.EN_FIRMA_ORDENADOR, ROLES.ORDENADOR))
-      ).toEqual([EI.FIRMADO_ORDENADOR, EI.EN_FIRMA_CONTRATISTA]);
-    });
-
-    it('Rectoría: la firma del contratista se detiene en FIRMADO_CONTRATISTA', () => {
+    it('Rectoría: la primera firma de cada parte se detiene en su FIRMADO', () => {
+      expect(destinos(pasosDeAprobacion(R, EI.EN_FIRMA_ORDENADOR, ROLES.ORDENADOR))).toEqual([
+        EI.FIRMADO_ORDENADOR,
+      ]);
       expect(destinos(pasosDeAprobacion(R, EI.EN_FIRMA_CONTRATISTA, ROLES.PROVEEDOR))).toEqual([
         EI.FIRMADO_CONTRATISTA,
       ]);
     });
 
-    it('Rectoría: el «No» del abogado (a) registra FIRMAS_COMPLETAS', () => {
-      expect(
-        destinos(pasosDeAprobacion(R, EI.FIRMADO_CONTRATISTA, ROLES.ABOGADO_RECTORIA))
-      ).toEqual([EI.FIRMAS_COMPLETAS]);
+    it('Rectoría: el abogado (a) no registra pasos tras las firmas', () => {
+      expect(pasosDeAprobacion(R, EI.FIRMADO_CONTRATISTA, ROLES.ABOGADO_RECTORIA)).toEqual([]);
+      expect(pasosDeAprobacion(R, EI.FIRMADO_ORDENADOR, ROLES.ABOGADO_RECTORIA)).toEqual([]);
     });
 
     it('IDEXUD: revisión del ordenador, firma del contratista con paso automático y firma final', () => {
@@ -315,12 +338,9 @@ describe('maquina-estados: consultas para el flujo', () => {
   // Mientras Parámetros no cree AJUSTE_CONTRATISTA (id 0), el «Sí» del abogado (a) no se conecta.
   (EI.AJUSTE_CONTRATISTA === 0 ? describe : describe.skip)('estado sin id', () => {
     it('no ofrece el «Sí» del abogado (a) ni el retorno desde AJUSTE_CONTRATISTA', () => {
-      expect(eventosDisponibles(R, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA])).toEqual([
+      expect(eventosDisponibles(I, EI.FIRMADO_ORDENADOR, [ROLES.ABOGADO_IDEXUD])).toEqual([
         EVENTOS.APROBAR,
       ]);
-      expect(
-        transicionActiva(R, EI.FIRMADO_CONTRATISTA, EVENTOS.SOLICITAR_AJUSTE, ROLES.ABOGADO_RECTORIA)
-      ).toBeNull();
       expect(
         transicionActiva(I, EI.FIRMADO_ORDENADOR, EVENTOS.SOLICITAR_AJUSTE, ROLES.ABOGADO_IDEXUD)
       ).toBeNull();
@@ -328,7 +348,7 @@ describe('maquina-estados: consultas para el flujo', () => {
   });
 
   // Mientras Parámetros no cree SIN_APROBACION_JEFE (id 0), el jefe no puede continuar sin aprobación.
-  (EI.SIN_APROBACION_JEFE === 0 ? describe : describe.skip)('SIN_APROBACION_JEFE sin id (#437)', () => {
+  (EI.SIN_APROBACION_JEFE === 0 ? describe : describe.skip)('SIN_APROBACION_JEFE sin id', () => {
     it('no ofrece continuar sin aprobación al jefe de Rectoría', () => {
       expect(eventosDisponibles(R, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA])).not.toContain(
         EVENTOS.CONTINUAR_SIN_APROBACION
@@ -340,16 +360,21 @@ describe('maquina-estados: consultas para el flujo', () => {
   });
 });
 
-describe('maquina-estados: sin aprobación del jefe en Rectoría, C15/C16 (#437), con el id de Parámetros', () => {
+describe('maquina-estados: Rectoría con los ids de Parámetros, sin aprobación del jefe y tomar para firma', () => {
   const ID_SIN_APROBACION = 99998;
+  const ID_CONTRAPARTES = 99997;
+  const ID_MINUTA_APROBADA = 99996;
   let maquina: typeof import('./maquina-estados');
 
   beforeAll(() => {
-    // Copia aislada de los módulos: el id se asigna solo en ella, antes de cargar la tabla.
+    // Copia aislada de los módulos: los ids se asignan solo en ella, antes de cargar la tabla.
     jest.isolateModules(() => {
-      jest.requireActual<typeof import('src/environments/environment')>(
+      const estados = jest.requireActual<typeof import('src/environments/environment')>(
         'src/environments/environment'
-      ).environment.ESTADOS_INTERNOS.SIN_APROBACION_JEFE = ID_SIN_APROBACION;
+      ).environment.ESTADOS_INTERNOS;
+      estados.SIN_APROBACION_JEFE = ID_SIN_APROBACION;
+      estados.EN_REVISION_CONTRAPARTES = ID_CONTRAPARTES;
+      estados.MINUTA_APROBADA = ID_MINUTA_APROBADA;
       maquina = jest.requireActual<typeof import('./maquina-estados')>('./maquina-estados');
     });
   });
@@ -360,7 +385,7 @@ describe('maquina-estados: sin aprobación del jefe en Rectoría, C15/C16 (#437)
     ).toContain(EVENTOS.CONTINUAR_SIN_APROBACION);
   });
 
-  it('C15 registra SIN_APROBACION_JEFE (no APROBADO_JEFE) y C16 continúa a EN_FIRMA_ORDENADOR', () => {
+  it('C6 registra SIN_APROBACION_JEFE (no APROBADO_JEFE) y C8 continúa a EN_REVISION_CONTRAPARTES', () => {
     const c15 = maquina.transicionActiva(
       UE.RECTORIA,
       EI.EN_REVISION_JEFE,
@@ -374,7 +399,7 @@ describe('maquina-estados: sin aprobación del jefe en Rectoría, C15/C16 (#437)
       EVENTOS.ENVIAR_A_ORDENADOR,
       ROLES.JEFE_RECTORIA
     );
-    expect(c16).toMatchObject({ destino: EI.EN_FIRMA_ORDENADOR, estadoGeneral: EG.SUSCRITO });
+    expect(c16).toMatchObject({ destino: ID_CONTRAPARTES, estadoGeneral: EG.SUSCRITO });
   });
 
   it('solo el jefe de Rectoría, solo desde EN_REVISION_JEFE y no en IDEXUD', () => {
@@ -386,11 +411,118 @@ describe('maquina-estados: sin aprobación del jefe en Rectoría, C15/C16 (#437)
     expect(maquina.transicionActiva(IDEXUD, EI.EN_REVISION_JEFE, evento, ROLES.JEFE_IDEXUD)).toBeNull();
   });
 
-  it('la aprobación del jefe (individual y masiva) no cambia: sigue por APROBADO_JEFE', () => {
+  it('la aprobación del jefe (individual y masiva) pasa por APROBADO_JEFE a EN_REVISION_CONTRAPARTES', () => {
+    const pasos = maquina.pasosDeAprobacion(UE.RECTORIA, EI.EN_REVISION_JEFE, ROLES.JEFE_RECTORIA);
+    expect(pasos.map((t) => t.destino)).toEqual([EI.APROBADO_JEFE, ID_CONTRAPARTES]);
+    expect(pasos.map((t) => t.estadoGeneral)).toEqual([EG.POR_SUSCRIBIR, EG.SUSCRITO]);
+  });
+
+  it('tomar para firma: en EN_REVISION_CONTRAPARTES el ordenador y el proveedor pueden tomarlo, nadie más', () => {
+    const { RECTORIA } = UE;
+    const evento = EVENTOS.TOMAR_PARA_FIRMA;
+    expect(maquina.transicionActiva(RECTORIA, ID_CONTRAPARTES, evento, ROLES.ORDENADOR)).toMatchObject({
+      destino: EI.EN_FIRMA_ORDENADOR,
+      estadoGeneral: EG.SUSCRITO,
+    });
+    expect(maquina.transicionActiva(RECTORIA, ID_CONTRAPARTES, evento, ROLES.PROVEEDOR)).toMatchObject({
+      destino: EI.EN_FIRMA_CONTRATISTA,
+      estadoGeneral: EG.SUSCRITO,
+    });
+    [ROLES.JEFE_RECTORIA, ROLES.ABOGADO_RECTORIA].forEach((rol) =>
+      expect(maquina.transicionActiva(RECTORIA, ID_CONTRAPARTES, evento, rol)).toBeNull()
+    );
     expect(
-      maquina
-        .pasosDeAprobacion(UE.RECTORIA, EI.EN_REVISION_JEFE, ROLES.JEFE_RECTORIA)
-        .map((t) => t.destino)
-    ).toEqual([EI.APROBADO_JEFE, EI.EN_FIRMA_ORDENADOR]);
+      maquina.eventosDisponibles(RECTORIA, ID_CONTRAPARTES, [ROLES.JEFE_RECTORIA, ROLES.ABOGADO_RECTORIA])
+    ).toEqual([]);
+  });
+
+  it('tomar para firma: cuando una parte lo tomó, la otra ya no puede tomarlo', () => {
+    const evento = EVENTOS.TOMAR_PARA_FIRMA;
+    expect(maquina.transicionActiva(UE.RECTORIA, EI.EN_FIRMA_ORDENADOR, evento, ROLES.PROVEEDOR)).toBeNull();
+    expect(maquina.transicionActiva(UE.RECTORIA, EI.EN_FIRMA_CONTRATISTA, evento, ROLES.ORDENADOR)).toBeNull();
+  });
+
+  describe('segunda firma (C15, C16) y cierre (C17)', () => {
+    const { RECTORIA } = UE;
+    const evento = EVENTOS.TOMAR_PARA_FIRMA;
+    // Historial hasta la primera firma, del más antiguo al actual.
+    const ordenadorFirmo = () => [ID_CONTRAPARTES, EI.EN_FIRMA_ORDENADOR, EI.FIRMADO_ORDENADOR];
+    const contratistaFirmo = () => [ID_CONTRAPARTES, EI.EN_FIRMA_CONTRATISTA, EI.FIRMADO_CONTRATISTA];
+
+    it('C15: firmó el ordenador; solo el contratista lo toma para su firma', () => {
+      const historial = ordenadorFirmo();
+      expect(
+        maquina.transicionActiva(RECTORIA, EI.FIRMADO_ORDENADOR, evento, ROLES.PROVEEDOR, historial)
+      ).toMatchObject({ destino: EI.EN_FIRMA_CONTRATISTA, estadoGeneral: EG.SUSCRITO });
+      expect(
+        maquina.eventosDisponibles(RECTORIA, EI.FIRMADO_ORDENADOR, Object.values(ROLES), historial)
+      ).toEqual([evento]);
+      // El ordenador ya no envía al contratista (fila retirada de la tabla).
+      expect(
+        maquina.transicionActiva(RECTORIA, EI.FIRMADO_ORDENADOR, EVENTOS.ENVIAR_A_CONTRATISTA, ROLES.ORDENADOR)
+      ).toBeNull();
+    });
+
+    it('C16: firmó el contratista; solo el ordenador lo toma para su firma', () => {
+      const historial = contratistaFirmo();
+      expect(
+        maquina.transicionActiva(RECTORIA, EI.FIRMADO_CONTRATISTA, evento, ROLES.ORDENADOR, historial)
+      ).toMatchObject({ destino: EI.EN_FIRMA_ORDENADOR, estadoGeneral: EG.SUSCRITO });
+      expect(
+        maquina.eventosDisponibles(RECTORIA, EI.FIRMADO_CONTRATISTA, Object.values(ROLES), historial)
+      ).toEqual([evento]);
+    });
+
+    it('la primera firma no cierra: se detiene en su FIRMADO', () => {
+      expect(
+        maquina
+          .pasosDeAprobacion(RECTORIA, EI.EN_FIRMA_ORDENADOR, ROLES.ORDENADOR, [ID_CONTRAPARTES, EI.EN_FIRMA_ORDENADOR])
+          .map((t) => t.destino)
+      ).toEqual([EI.FIRMADO_ORDENADOR]);
+    });
+
+    it('C17: la segunda firma encadena MINUTA_APROBADA en el mismo clic', () => {
+      const tomadoPorContratista = [...ordenadorFirmo(), EI.EN_FIRMA_CONTRATISTA];
+      const pasos = maquina.pasosDeAprobacion(
+        RECTORIA,
+        EI.EN_FIRMA_CONTRATISTA,
+        ROLES.PROVEEDOR,
+        tomadoPorContratista
+      );
+      expect(pasos.map((t) => t.destino)).toEqual([EI.FIRMADO_CONTRATISTA, ID_MINUTA_APROBADA]);
+      expect(pasos[1]).toMatchObject({ evento: EVENTOS.AUTOMATICO, estadoGeneral: EG.SUSCRITO });
+
+      const tomadoPorOrdenador = [...contratistaFirmo(), EI.EN_FIRMA_ORDENADOR];
+      expect(
+        maquina
+          .pasosDeAprobacion(RECTORIA, EI.EN_FIRMA_ORDENADOR, ROLES.ORDENADOR, tomadoPorOrdenador)
+          .map((t) => t.destino)
+      ).toEqual([EI.FIRMADO_ORDENADOR, ID_MINUTA_APROBADA]);
+    });
+
+    it('con las dos firmas nadie vuelve a tomarlo', () => {
+      const ambas = [...ordenadorFirmo(), EI.EN_FIRMA_CONTRATISTA, EI.FIRMADO_CONTRATISTA];
+      expect(
+        maquina.transicionActiva(RECTORIA, EI.FIRMADO_CONTRATISTA, evento, ROLES.ORDENADOR, ambas)
+      ).toBeNull();
+      expect(
+        maquina.eventosDisponibles(RECTORIA, EI.FIRMADO_CONTRATISTA, Object.values(ROLES), ambas)
+      ).toEqual([]);
+    });
+
+    it('las firmas de una ronda anterior (antes de un rechazo) no cuentan', () => {
+      const historial = [
+        ...ordenadorFirmo(),
+        EI.EN_FIRMA_CONTRATISTA,
+        EI.RECHAZADO,
+        EI.EN_REVISION_JEFE,
+        EI.APROBADO_JEFE,
+        ...contratistaFirmo(),
+      ];
+      expect(maquina.firmasDeLaRonda(historial)).toEqual({ ordenador: false, contratista: true });
+      expect(
+        maquina.transicionActiva(RECTORIA, EI.FIRMADO_CONTRATISTA, evento, ROLES.ORDENADOR, historial)
+      ).not.toBeNull();
+    });
   });
 });

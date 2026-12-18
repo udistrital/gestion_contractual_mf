@@ -753,6 +753,7 @@ export class ConsultaContratoComponent implements OnInit {
     'Enviar Aprobación Jefe OC': [EVENTOS.ENVIAR_A_JEFE],
     Declinar: [EVENTOS.DECLINAR],
     'Continuar sin Aprobación': [EVENTOS.CONTINUAR_SIN_APROBACION],
+    'Tomar para Firma': [EVENTOS.TOMAR_PARA_FIRMA],
     // Los envíos cubren los estados intermedios: APROBADO_JEFE (envío al ordenador que no se
     // completó) y AJUSTE_CONTRATISTA (reenvío a firma del contratista).
     'Revisar Contrato': [
@@ -834,6 +835,7 @@ export class ConsultaContratoComponent implements OnInit {
       'Revisar Contrato': 'find_in_page',
       'Ver Documentos': 'my_library_books',
       'Continuar sin Aprobación': 'fast_forward',
+      'Tomar para Firma': 'draw',
     };
     return iconos[accion] || 'help';
   }
@@ -874,6 +876,9 @@ export class ConsultaContratoComponent implements OnInit {
         break;
       case 'Continuar sin Aprobación':
         this.abrirModalContinuarSinAprobacion(contrato);
+        break;
+      case 'Tomar para Firma':
+        this.tomarParaFirma(contrato);
         break;
       default:
         break;
@@ -922,8 +927,8 @@ export class ConsultaContratoComponent implements OnInit {
 
   /**
    * El jefe no da su visto bueno, pero el contrato continúa (#437). El modal de motivos
-   * registra SIN_APROBACION_JEFE (C15) con la decisión del jefe; luego se encadena el envío
-   * al ordenador del gasto (C16). No pasa por APROBADO_JEFE. El MID valida cada paso.
+   * registra SIN_APROBACION_JEFE (C6) con la decisión del jefe; luego se encadena el envío
+   * a firma de las partes (C8). No pasa por APROBADO_JEFE. El MID valida cada paso.
    */
   abrirModalContinuarSinAprobacion(contrato: ContratoGeneral): void {
     const permitida = this.transicionContrato(contrato, EVENTOS.CONTINUAR_SIN_APROBACION);
@@ -953,7 +958,7 @@ export class ConsultaContratoComponent implements OnInit {
           etiqueta: 'Motivo para continuar sin aprobación',
           boton: 'Continuar sin aprobación',
           confirmacion:
-            '¿Confirma que el contrato continúa sin su aprobación? Se enviará al ordenador del gasto.',
+            '¿Confirma que el contrato continúa sin su aprobación? Se enviará a firma del ordenador del gasto y del contratista.',
         },
       },
     });
@@ -972,20 +977,70 @@ export class ConsultaContratoComponent implements OnInit {
           this.marcarEstado(contrato, envio);
           this.actualizarMetricasYAlertas();
           this.alertService.showSuccessAlert(
-            'El contrato continúa sin aprobación del jefe y fue enviado al ordenador del gasto.'
+            'El contrato continúa sin aprobación del jefe y fue enviado a firma del ordenador del gasto y del contratista.'
           );
           this.consultar(false);
         },
         error: (err: unknown) => {
           this.actualizarMetricasYAlertas();
-          // C15 quedó registrado: el envío se completa desde «Revisar Contrato».
+          // C6 quedó registrado: el envío se completa desde «Revisar Contrato».
           this.alertService.showErrorAlert(
-            `${motivoDelMid(err, 'No fue posible enviar el contrato al ordenador del gasto.')} ` +
+            `${motivoDelMid(err, 'No fue posible enviar el contrato a firma.')} ` +
               '(el contrato continúa sin aprobación; complete el envío desde «Revisar Contrato»)'
           );
           this.consultar(false);
         },
       });
+    });
+  }
+
+  /**
+   * Prototipo (Rectoría, firmas en paralelo): la primera parte que toma el contrato lo pasa a su
+   * EN_FIRMA_ y lo bloquea para la otra hasta que cargue la minuta firmada o lo rechace. El MID
+   * valida la transición: si la otra parte lo tomó antes, el contrato ya no está en
+   * EN_REVISION_CONTRAPARTES y el registro se rechaza.
+   */
+  async tomarParaFirma(contrato: ContratoGeneral): Promise<void> {
+    const permitida = this.transicionContrato(contrato, EVENTOS.TOMAR_PARA_FIRMA);
+    if (!permitida) {
+      this.alertService.showErrorAlert(
+        'El contrato ya no está disponible para tomar: la otra parte pudo haberlo tomado.'
+      );
+      return;
+    }
+    const { rol, transicion } = permitida;
+    const otraParte =
+      transicion.destino === environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR
+        ? 'el contratista'
+        : 'el ordenador del gasto';
+    // C9/C10: la otra parte aún no firma y queda bloqueada. C15/C16: la otra parte ya firmó.
+    const primeraFirma =
+      this.estadoParaFlujo(contrato) === environment.ESTADOS_INTERNOS.EN_REVISION_CONTRAPARTES;
+    const confirmacion = await this.alertService.showConfirmAlert(
+      primeraFirma
+        ? `Al tomar el contrato para firma, ${otraParte} no podrá firmarlo hasta que usted ` +
+            'cargue la minuta firmada o rechace el contrato. ¿Desea continuar?'
+        : `${otraParte.charAt(0).toUpperCase()}${otraParte.slice(1)} ya firmó el contrato. ` +
+            '¿Desea tomarlo para su firma?',
+      'Tomar para firma'
+    );
+    if (!confirmacion?.isConfirmed) return;
+
+    this.registrarTransiciones(contrato.id as number, rol, [transicion]).subscribe({
+      next: () => {
+        this.marcarEstado(contrato, transicion);
+        this.actualizarMetricasYAlertas();
+        this.alertService.showSuccessAlert(
+          'Usted tomó el contrato para firma. Ingrese a «Revisar Contrato» para cargar la minuta firmada.'
+        );
+        this.consultar(false);
+      },
+      error: (err: unknown) => {
+        this.alertService.showErrorAlert(
+          motivoDelMid(err, 'No fue posible tomar el contrato para firma.')
+        );
+        this.consultar(false);
+      },
     });
   }
 

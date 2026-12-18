@@ -60,6 +60,8 @@ export class RevisionContratoComponent {
   roles: string[] = [];
   estadoInternoActual: number = 0;
   estadoInternoAnterior: number = 0;
+  /** Estados internos del contrato, del más antiguo al actual (máquina de estados, C15–C17). */
+  historialEstados: number[] = [];
   mostrarBotones: boolean = false;
   guardando: boolean = false;
   cambioPendiente: { cambio: CambioEstadoContrato; numeroAntes: string } | null = null;
@@ -119,14 +121,25 @@ export class RevisionContratoComponent {
 
   /** Rol con el que el usuario actúa en este contrato, según su unidad ejecutora y estado. */
   getRolPorEstado(): string {
-    return rolEnTurno(this.unidad_ejecutora_id, this.estadoInternoActual, this.roles);
+    return rolEnTurno(
+      this.unidad_ejecutora_id,
+      this.estadoInternoActual,
+      this.roles,
+      this.historialEstados
+    );
   }
 
   /** Rechazo permitido por la máquina de estados para el rol en turno, o `null`. */
   private transicionRechazo(): TransicionEstado | null {
     const rol = this.getRolPorEstado();
     if (!rol) return null;
-    return transicionActiva(this.unidad_ejecutora_id, this.estadoInternoActual, EVENTOS.RECHAZAR, rol);
+    return transicionActiva(
+      this.unidad_ejecutora_id,
+      this.estadoInternoActual,
+      EVENTOS.RECHAZAR,
+      rol,
+      this.historialEstados
+    );
   }
 
   cargarDatosIniciales() {
@@ -163,6 +176,11 @@ export class RevisionContratoComponent {
           this.estadoInternoAnterior =
             estados[1]?.estado_interno_parametro_id || 0;
         }
+        // Del más antiguo al actual: decide si la firma completa las dos (C17, Rectoría).
+        this.historialEstados = estados
+          .map((e: any) => Number(e?.estado_interno_parametro_id))
+          .filter((id: number) => id > 0)
+          .reverse();
 
         this.getTextosMensajes();
         this.getMinuta();
@@ -349,7 +367,7 @@ export class RevisionContratoComponent {
     return this.transicionAjuste() !== null;
   }
 
-  /** El jefe no da su visto bueno, pero el contrato continúa (C15, #437). */
+  /** El jefe no da su visto bueno, pero el contrato continúa (C6). */
   private transicionSinAprobacion(): TransicionEstado | null {
     const rol = this.getRolPorEstado();
     if (!rol) return null;
@@ -440,8 +458,8 @@ export class RevisionContratoComponent {
   }
 
   /**
-   * El jefe continúa sin aprobación (#437): el modal registra SIN_APROBACION_JEFE (C15) con el
-   * motivo y luego se envía al ordenador del gasto (C16), sin pasar por APROBADO_JEFE.
+   * El jefe continúa sin aprobación: el modal registra SIN_APROBACION_JEFE (C6) con el
+   * motivo y luego se envía a firma de las partes (C8), sin pasar por APROBADO_JEFE.
    */
   abrirModalSinAprobacion(): void {
     const transicion = this.transicionSinAprobacion();
@@ -456,7 +474,7 @@ export class RevisionContratoComponent {
         etiqueta: 'Motivo para continuar sin aprobación',
         boton: 'Continuar sin aprobación',
         confirmacion:
-          '¿Confirma que el contrato continúa sin su aprobación? Se enviará al ordenador del gasto.',
+          '¿Confirma que el contrato continúa sin su aprobación? Se enviará a firma del ordenador del gasto y del contratista.',
       },
       {
         exito: '',
@@ -464,7 +482,7 @@ export class RevisionContratoComponent {
         error: 'No fue posible continuar el contrato sin aprobación',
       },
       () => {
-        // C15 ya quedó registrado: el estado local pasa a SIN_APROBACION_JEFE para que, si el
+        // C6 ya quedó registrado: el estado local pasa a SIN_APROBACION_JEFE para que, si el
         // envío falla, solo quede el reintento «Enviar a Ordenador» (no aprobar ni rechazar).
         this.estadoInternoAnterior = this.estadoInternoActual;
         this.estadoInternoActual = transicion.destino;
@@ -545,7 +563,12 @@ export class RevisionContratoComponent {
     // automático del mismo actor, el siguiente (un clic, dos estados).
     const rol = this.getRolPorEstado();
     const pasos = rol
-      ? pasosDeAprobacion(this.unidad_ejecutora_id, this.estadoInternoActual, rol)
+      ? pasosDeAprobacion(
+          this.unidad_ejecutora_id,
+          this.estadoInternoActual,
+          rol,
+          this.historialEstados
+        )
       : [];
 
     if (!pasos.length) {
