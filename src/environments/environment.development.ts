@@ -8,7 +8,7 @@ export const environment = {
   PROVEEDORES_SERVICE:
     'https://autenticacion.portaloas.udistrital.edu.co/apioas/proveedores_mid/',
   CDPS_SERVICE:
-    'https://autenticacion.portaloas.udistrital.edu.co/apioas/presupuesto_contractual_mid/',
+    'https://autenticacion.portaloas.udistrital.edu.co/apioas/presupuesto_contractual_mid/v1/',
   CLAUSULAS_PARAGRAFOS_SERVICE:
     'https://autenticacion.portaloas.udistrital.edu.co/apioas/clausulas_paragrafos_crud/',
   GESTION_CONTRACTUAL_CRUD_SERVICE:
