@@ -458,7 +458,7 @@ export class RevisionContratoComponent {
   }
 
   /**
-   * El jefe continúa sin aprobación: el modal registra SIN_APROBACION_JEFE (C6) con el
+   * El jefe continúa sin aprobación: el modal registra ENVIADO_SIN_APROBACION (C6) con el
    * motivo y luego se envía a firma de las partes (C8), sin pasar por APROBADO_JEFE.
    */
   abrirModalSinAprobacion(): void {
@@ -482,7 +482,7 @@ export class RevisionContratoComponent {
         error: 'No fue posible continuar el contrato sin aprobación',
       },
       () => {
-        // C6 ya quedó registrado: el estado local pasa a SIN_APROBACION_JEFE para que, si el
+        // C6 ya quedó registrado: el estado local pasa a ENVIADO_SIN_APROBACION para que, si el
         // envío falla, solo quede el reintento «Enviar a Ordenador» (no aprobar ni rechazar).
         this.estadoInternoAnterior = this.estadoInternoActual;
         this.estadoInternoActual = transicion.destino;

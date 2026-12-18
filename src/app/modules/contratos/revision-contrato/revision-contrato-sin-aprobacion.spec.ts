@@ -15,7 +15,7 @@ import { UserService } from 'src/app/services/user.service';
 import { environment } from 'src/environments/environment';
 import { ROLES } from 'src/app/utils/maquina-estados';
 
-// SIN_APROBACION_JEFE y EN_REVISION_CONTRAPARTES aún no existen en Parámetros (id 0). Aquí se
+// ENVIADO_SIN_APROBACION y EN_REVISION_CONTRAPARTES aún no existen en Parámetros (id 0). Aquí se
 // simulan sus ids para probar el botón del jefe en la revisión (C6 + C8) como quedará:
 // el envío continúa a firma de las partes.
 const ID_SIN_APROBACION = 99998;
@@ -26,7 +26,7 @@ jest.mock('src/environments/environment', () => {
       ...real,
       ESTADOS_INTERNOS: {
         ...real.ESTADOS_INTERNOS,
-        SIN_APROBACION_JEFE: 99998,
+        ENVIADO_SIN_APROBACION: 99998,
         EN_REVISION_CONTRAPARTES: 99997,
       },
     },
@@ -83,7 +83,7 @@ describe('RevisionContratoComponent: continuar sin aprobación del jefe (#437)',
   }
 
   it('el id simulado está activo', () => {
-    expect(EI.SIN_APROBACION_JEFE).toBe(ID_SIN_APROBACION);
+    expect(EI.ENVIADO_SIN_APROBACION).toBe(ID_SIN_APROBACION);
   });
 
   it('el jefe de Rectoría en EN_REVISION_JEFE ve «Continuar sin aprobación» junto a aprobar y rechazar', async () => {
@@ -95,7 +95,7 @@ describe('RevisionContratoComponent: continuar sin aprobación del jefe (#437)',
     expect(texto).toContain('Aprobar y Enviar a Firma');
   });
 
-  it('registra SIN_APROBACION_JEFE en el modal de motivos y luego EN_REVISION_CONTRAPARTES, sin APROBADO_JEFE', async () => {
+  it('registra ENVIADO_SIN_APROBACION en el modal de motivos y luego EN_REVISION_CONTRAPARTES, sin APROBADO_JEFE', async () => {
     const { component } = await montar(RECTORIA, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA]);
     component.abrirModalSinAprobacion();
 
@@ -150,7 +150,7 @@ describe('RevisionContratoComponent: continuar sin aprobación del jefe (#437)',
     expect(component.cambioPendiente).toBeNull();
   });
 
-  it('al recargar en SIN_APROBACION_JEFE, el jefe solo puede completar el envío a firma', async () => {
+  it('al recargar en ENVIADO_SIN_APROBACION, el jefe solo puede completar el envío a firma', async () => {
     const { component, fixture } = await montar(RECTORIA, ID_SIN_APROBACION, [ROLES.JEFE_RECTORIA]);
     expect(component.mostrarBotones).toBe(true);
     expect(component.mostrarBotonSinAprobacion()).toBe(false);

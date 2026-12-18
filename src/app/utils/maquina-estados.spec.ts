@@ -115,7 +115,7 @@ describe('maquina-estados', () => {
           'AJUSTE_CONTRATISTA',
           'FIRMAS_COMPLETAS',
         ];
-        const soloRectoria = ['SIN_APROBACION_JEFE', 'EN_REVISION_CONTRAPARTES', 'MINUTA_APROBADA'];
+        const soloRectoria = ['ENVIADO_SIN_APROBACION', 'EN_REVISION_CONTRAPARTES', 'MINUTA_APROBADA'];
         const noAplican = id === UE.IDEXUD ? soloRectoria : soloIdexud;
         // Por nombre: dos estados sin id en Parámetros comparten el 0.
         const esperados = new Set(
@@ -347,8 +347,8 @@ describe('maquina-estados: consultas para el flujo', () => {
     });
   });
 
-  // Mientras Parámetros no cree SIN_APROBACION_JEFE (id 0), el jefe no puede continuar sin aprobación.
-  (EI.SIN_APROBACION_JEFE === 0 ? describe : describe.skip)('SIN_APROBACION_JEFE sin id', () => {
+  // Mientras Parámetros no cree ENVIADO_SIN_APROBACION (id 0), el jefe no puede continuar sin aprobación.
+  (EI.ENVIADO_SIN_APROBACION === 0 ? describe : describe.skip)('ENVIADO_SIN_APROBACION sin id', () => {
     it('no ofrece continuar sin aprobación al jefe de Rectoría', () => {
       expect(eventosDisponibles(R, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA])).not.toContain(
         EVENTOS.CONTINUAR_SIN_APROBACION
@@ -372,7 +372,7 @@ describe('maquina-estados: Rectoría con los ids de Parámetros, sin aprobación
       const estados = jest.requireActual<typeof import('src/environments/environment')>(
         'src/environments/environment'
       ).environment.ESTADOS_INTERNOS;
-      estados.SIN_APROBACION_JEFE = ID_SIN_APROBACION;
+      estados.ENVIADO_SIN_APROBACION = ID_SIN_APROBACION;
       estados.EN_REVISION_CONTRAPARTES = ID_CONTRAPARTES;
       estados.MINUTA_APROBADA = ID_MINUTA_APROBADA;
       maquina = jest.requireActual<typeof import('./maquina-estados')>('./maquina-estados');
@@ -385,7 +385,7 @@ describe('maquina-estados: Rectoría con los ids de Parámetros, sin aprobación
     ).toContain(EVENTOS.CONTINUAR_SIN_APROBACION);
   });
 
-  it('C6 registra SIN_APROBACION_JEFE (no APROBADO_JEFE) y C8 continúa a EN_REVISION_CONTRAPARTES', () => {
+  it('C6 registra ENVIADO_SIN_APROBACION (no APROBADO_JEFE) y C8 continúa a EN_REVISION_CONTRAPARTES', () => {
     const c15 = maquina.transicionActiva(
       UE.RECTORIA,
       EI.EN_REVISION_JEFE,

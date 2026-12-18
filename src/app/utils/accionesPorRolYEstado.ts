@@ -123,7 +123,7 @@ export const accionesPorRolYEstado: {
     // Aprobado sin envío al ordenador (falló el segundo paso): lo completa desde la revisión.
     [environment.ESTADOS_INTERNOS.APROBADO_JEFE]: ['Revisar Contrato'],
     // Sin aprobación y sin envío a firma (falló C8): lo completa desde la revisión.
-    [environment.ESTADOS_INTERNOS.SIN_APROBACION_JEFE]: ['Revisar Contrato'],
+    [environment.ESTADOS_INTERNOS.ENVIADO_SIN_APROBACION]: ['Revisar Contrato'],
     [environment.ESTADOS_INTERNOS.EN_REVISION_CONTRAPARTES]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: ['Ver Documentos'],

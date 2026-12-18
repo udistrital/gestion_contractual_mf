@@ -35,7 +35,7 @@ describe('minutaEditable (regla del 18/11 y revisión del PR)', () => {
       E.BORRADOR, E.RECHAZADO, E.DECLINADO, E.EN_REVISION_JEFE, E.APROBADO_JEFE, E.EN_REVISION_ORDENADOR,
       E.REVISADO_ORDENADOR, E.EN_FIRMA_ORDENADOR, E.FIRMADO_ORDENADOR, E.EN_FIRMA_CONTRATISTA,
       E.FIRMADO_CONTRATISTA, E.AJUSTE_CONTRATISTA, E.FIRMAS_COMPLETAS,
-      E.SIN_APROBACION_JEFE, E.EN_REVISION_CONTRAPARTES, E.MINUTA_APROBADA,
+      E.ENVIADO_SIN_APROBACION, E.EN_REVISION_CONTRAPARTES, E.MINUTA_APROBADA,
     ];
     expect(new Set(Object.values(E))).toEqual(new Set(cubiertos));
   });
@@ -53,7 +53,7 @@ describe('minutaEditable con los ids de Parámetros de los estados nuevos de Rec
       const estados = jest.requireActual<typeof import('src/environments/environment')>(
         'src/environments/environment'
       ).environment.ESTADOS_INTERNOS;
-      estados.SIN_APROBACION_JEFE = ID_SIN_APROBACION;
+      estados.ENVIADO_SIN_APROBACION = ID_SIN_APROBACION;
       estados.EN_REVISION_CONTRAPARTES = ID_CONTRAPARTES;
       estados.MINUTA_APROBADA = ID_MINUTA_APROBADA;
       editable = jest.requireActual<typeof import('./minuta-estado')>('./minuta-estado').minutaEditable;

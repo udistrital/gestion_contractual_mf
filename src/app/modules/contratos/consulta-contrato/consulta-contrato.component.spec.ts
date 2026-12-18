@@ -18,7 +18,7 @@ import { ConsultaContratoComponent } from './consulta-contrato.component';
 import { ModalSeleccionarUeComponent } from './modal-seleccionar-ue/modal-seleccionar-ue.component';
 import { ModalValidarContratistaComponent } from './modal-validar-contratista/modal-validar-contratista.component';
 
-// Ids provisionales de SIN_APROBACION_JEFE y EN_REVISION_CONTRAPARTES solo en este spec: con 0
+// Ids provisionales de ENVIADO_SIN_APROBACION y EN_REVISION_CONTRAPARTES solo en este spec: con 0
 // (aún sin parámetro) las acciones del jefe y de las partes están inactivas y no se podrían probar.
 jest.mock('src/environments/environment', () => {
   const { environment: real } = jest.requireActual('src/environments/environment');
@@ -27,7 +27,7 @@ jest.mock('src/environments/environment', () => {
       ...real,
       ESTADOS_INTERNOS: {
         ...real.ESTADOS_INTERNOS,
-        SIN_APROBACION_JEFE: 99998,
+        ENVIADO_SIN_APROBACION: 99998,
         EN_REVISION_CONTRAPARTES: 99997,
       },
     },
@@ -951,7 +951,7 @@ describe('ConsultaContratoComponent', () => {
         expect(component.getAccionesPorRolYEstado(enRevision())).not.toContain('Continuar sin Aprobación');
       });
 
-      it('registra SIN_APROBACION_JEFE con el motivo (modal) y encadena EN_REVISION_CONTRAPARTES, sin APROBADO_JEFE', () => {
+      it('registra ENVIADO_SIN_APROBACION con el motivo (modal) y encadena EN_REVISION_CONTRAPARTES, sin APROBADO_JEFE', () => {
         component.roles = ['JEFE_CONTRATACION_RECTOR'];
         mockMatDialog.open.mockReturnValue({ afterClosed: () => of({ rechazado: true }) });
         const contrato = enRevision();
@@ -964,7 +964,7 @@ describe('ConsultaContratoComponent', () => {
             contrato_general_id: 95,
             rol: 'JEFE_CONTRATACION_RECTOR',
             transicion: expect.objectContaining({
-              destino: EI.SIN_APROBACION_JEFE,
+              destino: EI.ENVIADO_SIN_APROBACION,
               estadoGeneral: EG.POR_SUSCRIBIR,
             }),
           })
@@ -1005,15 +1005,15 @@ describe('ConsultaContratoComponent', () => {
 
         component.realizarAccion(contrato, 'Continuar sin Aprobación');
 
-        expect(contrato.estados.estado_interno_parametro_id).toBe(EI.SIN_APROBACION_JEFE);
+        expect(contrato.estados.estado_interno_parametro_id).toBe(EI.ENVIADO_SIN_APROBACION);
         const [mensaje] = mockAlertService.showErrorAlert.mock.calls[0];
         expect(mensaje).toContain('complete el envío desde «Revisar Contrato»');
         expect(mockAlertService.showSuccessAlert).not.toHaveBeenCalled();
       });
 
-      it('en SIN_APROBACION_JEFE solo el jefe de Rectoría ve «Revisar Contrato» para completar el envío', () => {
+      it('en ENVIADO_SIN_APROBACION solo el jefe de Rectoría ve «Revisar Contrato» para completar el envío', () => {
         const sinAprobacion = enRevision();
-        sinAprobacion.estados.estado_interno_parametro_id = EI.SIN_APROBACION_JEFE;
+        sinAprobacion.estados.estado_interno_parametro_id = EI.ENVIADO_SIN_APROBACION;
         component.rolActivo = 'JEFE';
 
         component.roles = ['JEFE_CONTRATACION_RECTOR'];

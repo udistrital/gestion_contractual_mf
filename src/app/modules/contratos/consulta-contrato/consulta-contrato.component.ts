@@ -927,7 +927,7 @@ export class ConsultaContratoComponent implements OnInit {
 
   /**
    * El jefe no da su visto bueno, pero el contrato continúa (#437). El modal de motivos
-   * registra SIN_APROBACION_JEFE (C6) con la decisión del jefe; luego se encadena el envío
+   * registra ENVIADO_SIN_APROBACION (C6) con la decisión del jefe; luego se encadena el envío
    * a firma de las partes (C8). No pasa por APROBADO_JEFE. El MID valida cada paso.
    */
   abrirModalContinuarSinAprobacion(contrato: ContratoGeneral): void {
