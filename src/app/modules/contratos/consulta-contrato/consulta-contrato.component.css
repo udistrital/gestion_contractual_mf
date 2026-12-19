@@ -134,18 +134,10 @@
   font-weight: 700;
 }
 
-/* Selector de Vigencia */
-.vigencia-picker-box {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+/* Selector de Vigencia con Angular Material */
+.vigencia-header-field {
+  min-width: 190px;
   background: #ffffff;
-  border: 1.5px solid #cbd5e1;
-  padding: 5px 12px;
-  border-radius: 8px;
-  font-size: 14.5px;
-  font-weight: 600;
-  color: #334155;
 }
 
 .vigencia-icon {
@@ -153,16 +145,7 @@
   width: 18px;
   height: 18px;
   color: #731514;
-}
-
-.vigencia-select-native {
-  border: none;
-  background: transparent;
-  outline: none;
-  font-size: 14.5px;
-  font-weight: 700;
-  color: #0f172a;
-  cursor: pointer;
+  margin-right: 4px;
 }
 
 /* Botones de Cabecera */
@@ -510,19 +493,47 @@
   font-size: 14px;
   text-transform: uppercase;
   letter-spacing: 0.3px;
-  padding: 12px 14px;
+  padding: 10px 12px;
   white-space: nowrap;
 }
 
 .canonical-argo-table td {
-  padding: 12px 14px;
+  padding: 10px 12px;
   border-bottom: 1px solid #e2e8f0;
-  font-size: 15px;
+  font-size: 14.5px;
   color: #1e293b;
 }
 
 .canonical-argo-table tr:hover td {
   background-color: #fbf5f5;
+}
+
+.canonical-argo-table th.mat-column-acciones {
+  background-color: #731514 !important;
+  box-shadow: -4px 0 8px rgba(15, 23, 42, 0.14);
+}
+
+.canonical-argo-table td.mat-column-acciones {
+  background-color: #ffffff !important;
+  box-shadow: -4px 0 8px rgba(15, 23, 42, 0.08);
+}
+
+.canonical-argo-table tr:hover td.mat-column-acciones {
+  background-color: #fbf5f5 !important;
+}
+
+.canonical-argo-table tr.row-selected td.mat-column-acciones {
+  background-color: #fef2f2 !important;
+}
+
+.btn-acciones-trigger {
+  color: var(--md-primary-500, #731514) !important;
+}
+
+.celda-pendiente {
+  color: #64748b;
+  font-style: italic;
+  font-weight: 400;
 }
 
 /* ==========================================================

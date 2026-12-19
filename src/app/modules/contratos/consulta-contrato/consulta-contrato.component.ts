@@ -303,13 +303,10 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   cambiarRolPruebas(nuevoRol: RolConsulta): void {
-    const sinRolPrevio = this.rolActivo === null;
     this.rolActivo = nuevoRol;
     this.seleccionContratos.clear();
     this.actualizarMetricasYAlertas();
-    if (sinRolPrevio) {
-      this.consultar();
-    }
+    this.consultar();
   }
 
   onVigenciaChange(nuevaVigencia: string): void {
@@ -601,8 +598,20 @@ export class ConsultaContratoComponent implements OnInit {
     return str.charAt(0).toUpperCase() + str.slice(1).toLowerCase();
   }
 
+  getNumeroContratoDisplay(row: any): string {
+    const numero = row?.numero_contrato ? String(row.numero_contrato).trim() : '';
+    if (numero) return numero;
+    const consecutivo = row?.consecutivo_elaboracion ? String(row.consecutivo_elaboracion).trim() : '';
+    if (consecutivo) return `Elab. ${consecutivo}`;
+    return row?.id ? `#${row.id}` : 'Por asignar';
+  }
+
+  getFechaRegistro(row: any): any {
+    return row?.fecha_creacion ?? row?.fechaCreacion ?? row?.fecha_registro ?? null;
+  }
+
   getNombreTipoContrato(tipoId: any): string {
-    if (!tipoId && tipoId !== 0) return 'N/A';
+    if (!tipoId && tipoId !== 0) return 'Sin definir';
     if (this.tipoContratoId && this.tipoContratoId.length > 0) {
       const match = this.tipoContratoId.find(
         (t) => String(t.Id) === String(tipoId) || String(t.Nombre) === String(tipoId)
@@ -614,25 +623,44 @@ export class ConsultaContratoComponent implements OnInit {
 
   getTipoPersona(row: any): string {
     const tipo =
-      row?.contratista?.tipo_persona_id ||
-      row?.contratista?.tipo_persona ||
-      row?.tipo_persona_id ||
-      row?.tipo_persona;
-    if (!tipo) return 'N/A';
+      row?.contratista?.tipo_persona ??
+      row?.contratista?.tipo_persona_id ??
+      row?.tipo_persona ??
+      row?.tipo_persona_id;
+    if (tipo === undefined || tipo === null || String(tipo).trim() === '') {
+      return 'Sin registrar';
+    }
     if (this.tipoPersona && this.tipoPersona.length > 0) {
       const match = this.tipoPersona.find(
         (p) => String(p.Id) === String(tipo) || String(p.Nombre) === String(tipo)
       );
       if (match) return match.Nombre;
     }
-    return String(tipo);
+
+    const texto = String(tipo).trim();
+    if (/^\d+$/.test(texto)) {
+      return 'Sin registrar';
+    }
+
+    const normalizado = texto
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase();
+
+    if (normalizado === 'NATURAL' || normalizado === 'PERSONA NATURAL') {
+      return 'Persona Natural';
+    }
+    if (normalizado === 'JURIDICA' || normalizado === 'PERSONA JURIDICA') {
+      return 'Persona Jurídica';
+    }
+    return texto;
   }
 
   getNombreContratista(row: any): string {
-    if (!row?.contratista) return 'N/A';
+    if (!row?.contratista) return 'Sin asignar';
     const c = row.contratista;
     const nombre = c.nombre || c.NombreCompleto || c.nom_proveedor || c.razon_social;
-    return nombre ? String(nombre).trim() : 'N/A';
+    return nombre ? String(nombre).trim() : 'Sin asignar';
   }
 
   getDocumentoContratista(row: any): string | null {
@@ -641,19 +669,74 @@ export class ConsultaContratoComponent implements OnInit {
     return c.numero_documento || c.num_documento || c.identificacion || null;
   }
 
-  getValorContrato(row: any): string {
-    const rawVal =
-      row?.valor_pesos ??
-      row?.valor_contrato_me ??
-      row?.valor ??
-      row?.valor_contrato ??
-      row?.valorTotal;
+  private parsearValorNumerico(raw: unknown): number | null {
+    if (raw === undefined || raw === null || raw === '') {
+      return null;
+    }
+    const num = Number(raw);
+    return Number.isNaN(num) ? null : num;
+  }
 
-    if (rawVal === undefined || rawVal === null || rawVal === '' || isNaN(Number(rawVal))) {
-      return 'N/A';
+  private resolverMonedaExtranjera(row: any): string | null {
+    const codigo = row?.tipo_moneda_codigo
+      ? String(row.tipo_moneda_codigo).trim().toUpperCase()
+      : '';
+    if (codigo && !/^\d+$/.test(codigo)) {
+      return codigo;
     }
 
-    const num = Number(rawVal);
+    const rawMoneda = row?.tipo_moneda ?? row?.tipo_moneda_id;
+    if (rawMoneda === undefined || rawMoneda === null) {
+      return null;
+    }
+
+    const texto = String(rawMoneda).trim();
+    if (!texto) {
+      return null;
+    }
+    if (texto === String(environment.PESO_COLOMBIANO_ID)) {
+      return 'COP';
+    }
+    if (/^\d+$/.test(texto)) {
+      return null;
+    }
+    if (/^[A-Za-z]{3}$/.test(texto)) {
+      return texto.toUpperCase();
+    }
+
+    const norm = texto
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase();
+
+    if (norm.includes('DOLAR')) return 'USD';
+    if (norm.includes('EURO')) return 'EUR';
+    if (norm.includes('LIBRA')) return 'GBP';
+    if (norm.includes('PESO')) return 'COP';
+    return texto;
+  }
+
+  getValorContrato(row: any): string {
+    const valorPesos = this.parsearValorNumerico(row?.valor_pesos);
+    const valorMe = this.parsearValorNumerico(row?.valor_contrato_me);
+    const valorFallback = this.parsearValorNumerico(
+      row?.valor ?? row?.valor_contrato ?? row?.valorTotal
+    );
+
+    const usaValorMe =
+      valorMe !== null && (valorPesos === null || (valorPesos === 0 && valorMe > 0));
+    const num = usaValorMe ? valorMe : (valorPesos ?? valorFallback);
+
+    if (num === null) {
+      return 'Por definir';
+    }
+
+    const moneda = this.resolverMonedaExtranjera(row);
+    if (usaValorMe && moneda !== 'COP') {
+      const prefijo = moneda ?? 'ME';
+      return `${prefijo} ${num.toLocaleString('es-CO', { maximumFractionDigits: 2 })}`;
+    }
+
     try {
       return new Intl.NumberFormat('es-CO', {
         style: 'currency',
@@ -666,10 +749,19 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   getNombreUnidadEjecutora(ueId: any): string {
-    if (!ueId) return '01 - Rectoría';
-    const match = this.unidadEjecutora?.find((u) => String(u.Id) === String(ueId));
+    if (ueId === undefined || ueId === null || ueId === '') return 'Sin asignar';
+    const match = this.unidadEjecutora?.find(
+      (u) => String(u.Id) === String(ueId) || String(u.Nombre) === String(ueId)
+    );
     if (match) return match.Nombre;
-    return String(ueId) === '2' ? '02 - IDEXUD' : '01 - Rectoría';
+    const texto = String(ueId).trim();
+    if (texto === String(environment.UNIDADES_EJECUTORAS.RECTORIA) || texto === '1') {
+      return '01 - Rectoría';
+    }
+    if (texto === String(environment.UNIDADES_EJECUTORAS.IDEXUD) || texto === '2') {
+      return '02 - IDEXUD';
+    }
+    return isNaN(Number(texto)) ? texto : `Unidad ${texto}`;
   }
 
   getAccionesPorRolYEstado(contrato: ContratoGeneral): string[] {

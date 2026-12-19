@@ -41,3 +41,11 @@
   background: #bdbdbd;
   border-radius: 4px;
 }
+
+.mat-mdc-menu-panel.acciones .mat-mdc-menu-item .mat-icon.icon {
+  color: var(--md-primary-500, #731514);
+}
+
+.mat-mdc-menu-panel.acciones .mat-mdc-menu-item.accion-peligro .mat-icon.icon {
+  color: #b91c1c;
+}

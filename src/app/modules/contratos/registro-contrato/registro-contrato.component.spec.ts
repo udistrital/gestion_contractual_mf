@@ -370,5 +370,35 @@ describe('RegistroContratoComponent', () => {
         expect(paso.campoAplica('aplicaPoliza')).toBe(false);
       }
     });
+
+    it('al guardar obligaciones y al entrar al paso de cláusulas recarga contratoGeneral para reflejar objeto y actividades (#426)', () => {
+      const crud = TestBed.inject(ContratoGeneralCrudService);
+      const getSpy = jest.spyOn(crud, 'get').mockReturnValue(
+        of({
+          Data: {
+            id: 55,
+            objeto: 'Objeto actualizado en paso 3',
+            actividades: '01. Actividad guardada',
+            aplica_poliza: false,
+          },
+        })
+      );
+
+      fixture.componentRef.setInput('contratoGeneralId', 55);
+      fixture.detectChanges();
+      getSpy.mockClear();
+
+      component.onObligacionesGuardadas();
+      expect(getSpy).toHaveBeenCalledTimes(1);
+      expect(getSpy).toHaveBeenCalledWith(55);
+      expect(component.contratoGeneral?.objeto).toBe('Objeto actualizado en paso 3');
+      expect(component.contratoGeneral?.actividades).toBe('01. Actividad guardada');
+
+      getSpy.mockClear();
+      const idxClausulas = component.pasosDinamicos.find((p) => p.id === 'clausulas')!.index;
+      component.onStepSelectionChange({ previouslySelectedIndex: 2, selectedIndex: idxClausulas } as any);
+      expect(component.esPasoClausulasActivo).toBe(true);
+      expect(getSpy).toHaveBeenCalledTimes(1);
+    });
   });
 });
