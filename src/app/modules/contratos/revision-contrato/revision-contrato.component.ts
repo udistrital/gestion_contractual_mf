@@ -348,25 +348,6 @@ export class RevisionContratoComponent {
     return this.transicionRechazo() !== null;
   }
 
-  /**
-   * «Sí» del abogado(a) a «¿Requiere alguna modificación?» tras la última firma (C12/E14).
-   * Oculto mientras AJUSTE_CONTRATISTA no tenga id en Parámetros.
-   */
-  private transicionAjuste(): TransicionEstado | null {
-    const rol = this.getRolPorEstado();
-    if (!rol) return null;
-    return transicionActiva(
-      this.unidad_ejecutora_id,
-      this.estadoInternoActual,
-      EVENTOS.SOLICITAR_AJUSTE,
-      rol
-    );
-  }
-
-  mostrarBotonAjuste(): boolean {
-    return this.transicionAjuste() !== null;
-  }
-
   /** El jefe no da su visto bueno, pero el contrato continúa (C6). */
   private transicionSinAprobacion(): TransicionEstado | null {
     const rol = this.getRolPorEstado();
@@ -438,23 +419,6 @@ export class RevisionContratoComponent {
       titulo: 'CONTRATO RECHAZADO',
       error: 'Error al rechazar contrato',
     });
-  }
-
-  /** El abogado(a) indica qué se debe ajustar; el contrato pasa a AJUSTE_CONTRATISTA. */
-  abrirModalAjuste(): void {
-    this.abrirModalMotivos(
-      this.transicionAjuste(),
-      {
-        etiqueta: 'Modificaciones requeridas',
-        boton: 'Solicitar ajuste',
-        confirmacion: '¿Confirma que el contrato firmado o la póliza requieren modificación?',
-      },
-      {
-        exito: 'Se registró la solicitud de ajuste del contrato',
-        titulo: 'AJUSTE SOLICITADO',
-        error: 'Error al solicitar el ajuste del contrato',
-      }
-    );
   }
 
   /**

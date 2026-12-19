@@ -66,13 +66,6 @@ const textos = {
     'El contrato fue enviado exitosamente',
     true
   ),
-  // Retorno tras el ajuste (IDEXUD, E16): el contrato vuelve a la firma del contratista.
-  ABOGADO_ENVIAR_TRAS_AJUSTE: generarEstado(
-    'Enviar a firma del contratista',
-    '¿Está seguro(a) de enviar el contrato ajustado a firma del contratista?',
-    'El contrato fue enviado a firma del contratista',
-    false
-  ),
   // «No» a «¿Requiere alguna modificación?» sobre el contrato firmado por las partes.
   ABOGADO_REVISION_FIRMADO: generarEstado(
     'Aprobar sin modificaciones',
@@ -114,7 +107,6 @@ export const textosMensaje: any = {
     },
     ABOGADO_CONTRATACION_IDEXUD: {
       [environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR]: textos.ABOGADO_REVISION_FIRMADO,
-      [environment.ESTADOS_INTERNOS.AJUSTE_CONTRATISTA]: textos.ABOGADO_ENVIAR_TRAS_AJUSTE,
     },
   },
 };

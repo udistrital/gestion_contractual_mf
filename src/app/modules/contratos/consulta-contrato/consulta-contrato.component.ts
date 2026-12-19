@@ -754,8 +754,8 @@ export class ConsultaContratoComponent implements OnInit {
     Declinar: [EVENTOS.DECLINAR],
     'Continuar sin Aprobación': [EVENTOS.CONTINUAR_SIN_APROBACION],
     'Tomar para Firma': [EVENTOS.TOMAR_PARA_FIRMA],
-    // Los envíos cubren los estados intermedios: APROBADO_JEFE (envío al ordenador que no se
-    // completó) y AJUSTE_CONTRATISTA (reenvío a firma del contratista).
+    // Los envíos cubren los estados intermedios, como APROBADO_JEFE (envío al ordenador que no
+    // se completó).
     'Revisar Contrato': [
       EVENTOS.APROBAR,
       EVENTOS.REVISAR,

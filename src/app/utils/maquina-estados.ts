@@ -32,8 +32,6 @@ export const EVENTOS = {
   REVISAR: 'revisar',
   FIRMAR: 'firmar',
   ENVIAR_A_CONTRATISTA: 'enviar-a-contratista',
-  /** «Sí» del abogado (a) a «¿Requiere alguna modificación?» sobre el contrato firmado. */
-  SOLICITAR_AJUSTE: 'solicitar-ajuste',
   /** El jefe no da su visto bueno, pero el contrato continúa (Rectoría). */
   CONTINUAR_SIN_APROBACION: 'continuar-sin-aprobacion',
   /** Rectoría: la parte que toma el contrato para firmarlo lo bloquea para la otra (C9, C10, C15, C16). */
@@ -329,31 +327,11 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
   },
   {
     origen: [EI.FIRMADO_ORDENADOR],
-    evento: EVENTOS.SOLICITAR_AJUSTE,
-    actividad: 'Revisar Contrato Firmado por las partes y póliza',
-    roles: [ROLES.ABOGADO_IDEXUD],
-    destino: EI.AJUSTE_CONTRATISTA,
-    estadoGeneral: EG.SUSCRITO,
-    pendiente: ['P12'],
-  },
-  {
-    origen: [EI.FIRMADO_ORDENADOR],
     evento: EVENTOS.APROBAR,
     actividad: 'Revisar Contrato Firmado por las partes y póliza',
     roles: [ROLES.ABOGADO_IDEXUD],
     destino: EI.FIRMAS_COMPLETAS,
     estadoGeneral: EG.SUSCRITO,
-  },
-  {
-    // Actor por definir en la matriz: se restringe al abogado (a) que solicitó el ajuste.
-    // Al volver a EN_FIRMA_CONTRATISTA, el ordenador del gasto firma de nuevo.
-    origen: [EI.AJUSTE_CONTRATISTA],
-    evento: EVENTOS.ENVIAR_A_CONTRATISTA,
-    actividad: 'Sin actividad definida en el diagrama',
-    roles: [ROLES.ABOGADO_IDEXUD],
-    destino: EI.EN_FIRMA_CONTRATISTA,
-    estadoGeneral: EG.SUSCRITO,
-    pendiente: ['P12'],
   },
 ];
 
@@ -393,7 +371,7 @@ export function registraElServidor(t: TransicionEstado): boolean {
   return t.evento === EVENTOS.AUTOMATICO && t.firmas === 'completas';
 }
 
-/** Id de un estado que Parámetros aún no ha creado (p. ej. AJUSTE_CONTRATISTA en 0). */
+/** Id de un estado que no existe en Parámetros (p. ej. los estados anteriores de IDEXUD en 0). */
 const SIN_ID = 0;
 
 /** Una fila que pasa por un estado sin id no se conecta al flujo hasta que exista el parámetro. */
@@ -485,7 +463,7 @@ const EVENTOS_ENCADENADOS: Evento[] = [
  * Transiciones que registra la aprobación del actor en turno, en orden: la de aprobar,
  * revisar o firmar y, si desde su destino sigue un envío o un paso automático del mismo
  * actor (o sin actor), también esa (un clic, dos estados). Si en ese estado el actor solo
- * puede enviar (retorno desde AJUSTE_CONTRATISTA en IDEXUD, E16), ese envío es el paso.
+ * puede enviar, ese envío es el paso.
  * La segunda firma de Rectoría es un solo paso: el cierre (C17, MINUTA_APROBADA) lo registra
  * el MID en la misma solicitud. Devuelve `[]` si no está permitida.
  */

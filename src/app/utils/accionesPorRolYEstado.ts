@@ -92,13 +92,6 @@ export const accionesPorRolYEstado: {
       'Ver Detalle',
       'Ver Historial',
     ],
-    // Ajuste solicitado por el abogado (a): lo envía de nuevo a firma del contratista.
-    [environment.ESTADOS_INTERNOS.AJUSTE_CONTRATISTA]: [
-      'Revisar Contrato',
-      'Ver Contrato',
-      'Ver Detalle',
-      'Ver Historial',
-    ],
     [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: [
       'Ver Contrato',
       'Ver Detalle',
