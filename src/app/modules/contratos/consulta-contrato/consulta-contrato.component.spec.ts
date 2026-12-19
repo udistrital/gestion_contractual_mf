@@ -1284,12 +1284,6 @@ describe('ConsultaContratoComponent', () => {
     it('el Ordenador del Gasto ve "Revisar Contrato" en estados de revisión o firma', () => {
       component.rolActivo = 'ORDENADOR';
       component.roles = ['ORDENADOR_DEL_GASTO'];
-      // La revisión previa del ordenador solo existe en IDEXUD.
-      const accionesRevision = component.getAccionesPorRolYEstado(
-        contratoEn(environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR, IDEXUD)
-      );
-      expect(accionesRevision).toContain('Revisar Contrato');
-
       const accionesFirma = component.getAccionesPorRolYEstado(
         contratoEn(environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR)
       );

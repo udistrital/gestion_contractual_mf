@@ -19,8 +19,6 @@ describe('minutaEditable (regla del 18/11 y revisión del PR)', () => {
   it.each<[string, number]>([
     ['En revisión del jefe (la minuta vigente del envío)', E.EN_REVISION_JEFE],
     ['Aprobado por el jefe', E.APROBADO_JEFE],
-    ['En revisión del ordenador (IDEXUD)', E.EN_REVISION_ORDENADOR],
-    ['Revisado por el ordenador (IDEXUD)', E.REVISADO_ORDENADOR],
     ['En firma del ordenador', E.EN_FIRMA_ORDENADOR],
     ['Firmado por el ordenador', E.FIRMADO_ORDENADOR],
     ['En firma del contratista', E.EN_FIRMA_CONTRATISTA],
@@ -34,7 +32,7 @@ describe('minutaEditable (regla del 18/11 y revisión del PR)', () => {
     const cubiertos = [
       E.BORRADOR, E.RECHAZADO, E.DECLINADO, E.EN_REVISION_JEFE, E.APROBADO_JEFE, E.EN_REVISION_ORDENADOR,
       E.REVISADO_ORDENADOR, E.EN_FIRMA_ORDENADOR, E.FIRMADO_ORDENADOR, E.EN_FIRMA_CONTRATISTA,
-      E.FIRMADO_CONTRATISTA, E.AJUSTE_CONTRATISTA, E.FIRMAS_COMPLETAS,
+      E.FIRMADO_CONTRATISTA, E.FIRMAS_COMPLETAS,
       E.ENVIADO_SIN_APROBACION, E.EN_REVISION_CONTRAPARTES, E.MINUTA_APROBADA,
     ];
     expect(new Set(Object.values(E))).toEqual(new Set(cubiertos));

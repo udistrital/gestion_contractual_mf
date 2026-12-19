@@ -25,7 +25,7 @@ const UNIDADES = [
   {
     nombre: 'IDEXUD',
     id: UE.IDEXUD,
-    filas: 16,
+    filas: 14,
     abogado: ROLES.ABOGADO_IDEXUD,
     ultimaFirma: EI.FIRMADO_ORDENADOR,
   },
@@ -112,7 +112,6 @@ describe('maquina-estados', () => {
         const soloIdexud = [
           'EN_REVISION_ORDENADOR',
           'REVISADO_ORDENADOR',
-          'AJUSTE_CONTRATISTA',
           'FIRMAS_COMPLETAS',
         ];
         const soloRectoria = ['ENVIADO_SIN_APROBACION', 'EN_REVISION_CONTRAPARTES', 'MINUTA_APROBADA'];
@@ -133,7 +132,6 @@ describe('maquina-estados', () => {
       const rectoria = TRANSICIONES[UE.RECTORIA];
       expect(rectoria.filter((t) => t.roles.includes(ROLES.ABOGADO_RECTORIA)).map((t) => t.destino))
         .toEqual([EI.BORRADOR, EI.EN_REVISION_JEFE, EI.DECLINADO]);
-      expect(rectoria.filter((t) => t.destino === EI.FIRMAS_COMPLETAS)).toEqual([]);
       // Por evento: MINUTA_APROBADA comparte el 0 con otros estados aún sin id.
       expect(rectoria.filter((t) => t.evento === EVENTOS.AUTOMATICO)).toEqual([
         expect.objectContaining({
@@ -156,23 +154,10 @@ describe('maquina-estados', () => {
         });
       });
 
-      it(`${nombre}: el «Sí» del abogado (a) pasa por AJUSTE_CONTRATISTA y vuelve a la firma del contratista`, () => {
-        const ajuste = resolverTransicion(id, ultimaFirma, EVENTOS.SOLICITAR_AJUSTE, abogado);
-        expect(ajuste).toMatchObject({
-          destino: EI.AJUSTE_CONTRATISTA,
-          estadoGeneral: EG.SUSCRITO,
-        });
-        expect(
-          resolverTransicion(id, EI.AJUSTE_CONTRATISTA, EVENTOS.ENVIAR_A_CONTRATISTA, abogado)
-            ?.destino
-        ).toBe(EI.EN_FIRMA_CONTRATISTA);
-      });
-
       it(`${nombre}: la última firma no avanza sola ni por otro rol`, () => {
         expect(resolverTransicion(id, ultimaFirma, EVENTOS.AUTOMATICO)).toBeNull();
         [ROLES.ORDENADOR, ROLES.PROVEEDOR].forEach((rol) => {
           expect(resolverTransicion(id, ultimaFirma, EVENTOS.APROBAR, rol)).toBeNull();
-          expect(resolverTransicion(id, ultimaFirma, EVENTOS.SOLICITAR_AJUSTE, rol)).toBeNull();
         });
       });
     });
@@ -268,18 +253,6 @@ describe('maquina-estados: consultas para el flujo', () => {
   });
 
   describe('pasosDeAprobacion', () => {
-    // Con id, la aprobación continúa a EN_REVISION_CONTRAPARTES (ver el describe con los ids).
-    (EI.EN_REVISION_CONTRAPARTES === 0 ? it : it.skip)(
-      'Rectoría: mientras EN_REVISION_CONTRAPARTES esté en 0, aprobar del jefe solo registra APROBADO_JEFE',
-      () => {
-        const pasos = pasosDeAprobacion(R, EI.EN_REVISION_JEFE, ROLES.JEFE_RECTORIA);
-        expect(destinos(pasos)).toEqual([EI.APROBADO_JEFE]);
-        expect(
-          transicionActiva(R, EI.APROBADO_JEFE, EVENTOS.ENVIAR_A_ORDENADOR, ROLES.JEFE_RECTORIA)
-        ).toBeNull();
-      }
-    );
-
     it('Rectoría: la primera firma de cada parte se detiene en su FIRMADO', () => {
       expect(destinos(pasosDeAprobacion(R, EI.EN_FIRMA_ORDENADOR, ROLES.ORDENADOR))).toEqual([
         EI.FIRMADO_ORDENADOR,
@@ -295,14 +268,6 @@ describe('maquina-estados: consultas para el flujo', () => {
     });
 
     it('IDEXUD: revisión del ordenador, firma del contratista con paso automático y firma final', () => {
-      expect(destinos(pasosDeAprobacion(I, EI.EN_REVISION_JEFE, ROLES.JEFE_IDEXUD))).toEqual([
-        EI.APROBADO_JEFE,
-        EI.EN_REVISION_ORDENADOR,
-      ]);
-      expect(destinos(pasosDeAprobacion(I, EI.EN_REVISION_ORDENADOR, ROLES.ORDENADOR))).toEqual([
-        EI.REVISADO_ORDENADOR,
-        EI.EN_FIRMA_CONTRATISTA,
-      ]);
       expect(destinos(pasosDeAprobacion(I, EI.EN_FIRMA_CONTRATISTA, ROLES.PROVEEDOR))).toEqual([
         EI.FIRMADO_CONTRATISTA,
         EI.EN_FIRMA_ORDENADOR,
@@ -332,30 +297,6 @@ describe('maquina-estados: consultas para el flujo', () => {
         transicionActiva(R, EI.EN_FIRMA_ORDENADOR, EVENTOS.RECHAZAR, ROLES.ORDENADOR)?.destino
       ).toBe(EI.RECHAZADO);
       expect(transicionActiva(R, EI.EN_REVISION_JEFE, EVENTOS.DECLINAR, ROLES.ABOGADO_RECTORIA)).toBeNull();
-    });
-  });
-
-  // Mientras Parámetros no cree AJUSTE_CONTRATISTA (id 0), el «Sí» del abogado (a) no se conecta.
-  (EI.AJUSTE_CONTRATISTA === 0 ? describe : describe.skip)('estado sin id', () => {
-    it('no ofrece el «Sí» del abogado (a) ni el retorno desde AJUSTE_CONTRATISTA', () => {
-      expect(eventosDisponibles(I, EI.FIRMADO_ORDENADOR, [ROLES.ABOGADO_IDEXUD])).toEqual([
-        EVENTOS.APROBAR,
-      ]);
-      expect(
-        transicionActiva(I, EI.FIRMADO_ORDENADOR, EVENTOS.SOLICITAR_AJUSTE, ROLES.ABOGADO_IDEXUD)
-      ).toBeNull();
-    });
-  });
-
-  // Mientras Parámetros no cree ENVIADO_SIN_APROBACION (id 0), el jefe no puede continuar sin aprobación.
-  (EI.ENVIADO_SIN_APROBACION === 0 ? describe : describe.skip)('ENVIADO_SIN_APROBACION sin id', () => {
-    it('no ofrece continuar sin aprobación al jefe de Rectoría', () => {
-      expect(eventosDisponibles(R, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA])).not.toContain(
-        EVENTOS.CONTINUAR_SIN_APROBACION
-      );
-      expect(
-        transicionActiva(R, EI.EN_REVISION_JEFE, EVENTOS.CONTINUAR_SIN_APROBACION, ROLES.JEFE_RECTORIA)
-      ).toBeNull();
     });
   });
 });

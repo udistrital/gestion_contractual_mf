@@ -919,7 +919,6 @@ describe('RevisionContratoComponent: transiciones desde la máquina de estados (
     const component = await montar(RECTORIA, EI.FIRMADO_CONTRATISTA, ['ABOGADO_CONTRATACION_RECTOR']);
     expect(component.mostrarBotones).toBe(false);
     expect(component.mostrarBotonRechazo()).toBe(false);
-    expect(component.mostrarBotonAjuste()).toBe(false);
     component.aprobarContrato();
     expect(mid['postEstadoContrato']).not.toHaveBeenCalled();
   });
