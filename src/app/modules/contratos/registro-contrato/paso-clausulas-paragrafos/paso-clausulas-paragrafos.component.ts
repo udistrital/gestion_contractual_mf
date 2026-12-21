@@ -25,7 +25,8 @@ import { MENSAJES_MINUTA } from 'src/app/core/constants/mensajes-minuta';
 import { EstadosSinAlerta } from 'src/app/managers/errorManager';
 import { UserService } from 'src/app/services/user.service';
 import { finalize, lastValueFrom } from 'rxjs';
-import { ApiResponse, ContratoGeneral, EspecificacionTecnica } from 'src/app/types/types';
+import { ApiResponse, AmparoPoliza, ContratoGeneral, EspecificacionTecnica, ParametroResponse } from 'src/app/types/types';
+import { PolizasService } from 'src/app/services/polizas.service';
 import { numeroALetras } from '../paso-info-presupuestal/paso-info-presupuestal.utilidades';
 import { base64ToBlob } from 'src/app/utils/file-conversor';
 
@@ -59,6 +60,7 @@ export class PasoClausulasParagrafosComponent implements OnInit {
   nextStep = output<void>();
   prevStep = output<void>();
   stepCompleted = output<boolean>();
+  finalizarEdicion = output<void>();
   contratoGeneral = input<ContratoGeneral>();
   viewMode = input<boolean>(false);
   activo = input<boolean>(true);
@@ -89,6 +91,8 @@ export class PasoClausulasParagrafosComponent implements OnInit {
 
   // Datos contextuales para interpolación de minutas ARGO
   especificacionesList: EspecificacionTecnica[] = [];
+  amparosList: AmparoPoliza[] = [];
+  amparosCatalogo: ParametroResponse[] = [];
   cdpsList: any[] = [];
 
   // Estado para la vista tipo Explorador / Dos columnas
@@ -99,6 +103,7 @@ export class PasoClausulasParagrafosComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly dialog = inject(MatDialog);
   private readonly contratoGeneralCrudService = inject(ContratoGeneralCrudService);
+  private readonly polizasService = inject(PolizasService);
   private readonly userService = inject(UserService);
   private readonly clausulasParagrafosService = inject(ClausulasParagrafosService);
   private readonly minutaDocumentoService = inject(MinutaDocumentoService);
@@ -122,6 +127,7 @@ export class PasoClausulasParagrafosComponent implements OnInit {
   ngOnInit(): void {
     this.getIdUsuario();
     this.cargarIndices();
+    this.cargarCatalogoAmparos();
     this.cargarDatosContextoMinuta();
     if (this.contratoGeneral() && this.activo()) {
       this.sincronizarContratoGeneral();
@@ -173,9 +179,12 @@ export class PasoClausulasParagrafosComponent implements OnInit {
   }
 
   getIdUsuario() {
-    this.userService.getPersonaId().then((usuario_id) => {
-      this.usuario_id = usuario_id;
-    });
+    this.userService
+      .getPersonaId()
+      .then((usuario_id) => {
+        this.usuario_id = usuario_id;
+      })
+      .catch(() => {});
   }
 
   getEstadoActual() {
@@ -1603,36 +1612,60 @@ export class PasoClausulasParagrafosComponent implements OnInit {
             }
             resolve(true);
           } else {
-            this.stepCompleted.emit(true);
+            this.stepCompleted.emit(false);
             resolve(false);
           }
         },
         error: (error) => {
           console.warn('POST contratos/:id no respondió con éxito, manteniendo en cache local:', error);
-          this.stepCompleted.emit(true);
+          this.stepCompleted.emit(false);
           resolve(false);
         },
       });
   }
 
   guardarYContinuar() {
-    if (this.form.valid) {
-      if (!this.validarIndices()) {
-        return;
-      }
-      this.actualizarContrato()
-        .then(() => {
-          this.stepper.next();
-        })
-        .catch((error) =>
-          this.handleError('Error al guardar y continuar', error)
-        );
-    } else {
+    if (!this.form.valid) {
       this.alertService.showAlert(
         'Por favor, complete todos los campos requeridos',
         'Formulario inválido'
       );
+      return;
     }
+    if (!this.validarIndices()) {
+      return;
+    }
+    const contratoId =
+      this.contratoId ||
+      Number(this.contratoGeneral()?.id ?? (this.contratoGeneral() as any)?.Id) ||
+      0;
+    if (contratoId <= 0) {
+      this.alertService.showErrorAlert(
+        'No se ha guardado el contrato general. Por favor, complete la información general antes de continuar.'
+      );
+      return;
+    }
+    this.actualizarContrato(false)
+      .then(async (guardado) => {
+        if (!guardado) {
+          this.alertService.showErrorAlert(
+            'No fue posible guardar el clausulado del contrato. Por favor, intente nuevamente.'
+          );
+          return;
+        }
+        const resultado = await this.alertService.showSuccessChoiceAlert(
+          'El clausulado contractual se guardó correctamente. ¿Desea terminar la edición y volver a la tabla de gestión de contratos o seguir editando?',
+          'Clausulado guardado exitosamente',
+          'Terminar edición',
+          'Seguir editando'
+        );
+        if (resultado?.isConfirmed) {
+          this.finalizarEdicion.emit();
+        }
+      })
+      .catch((error) =>
+        this.handleError('Error al guardar y continuar', error)
+      );
   }
 
   private validarIndices(): boolean {
@@ -1757,7 +1790,7 @@ export class PasoClausulasParagrafosComponent implements OnInit {
       });
     }
 
-    // Especificaciones Técnicas: consultar al entrar al paso cuando ya hay contratoId.
+    // Especificaciones Técnicas y Amparos: consultar al entrar al paso cuando ya hay contratoId.
     const contratoId = this.contratoGeneral()?.id ?? this.contratoId;
     if (this.activo() && contratoId && contratoId > 0) {
       this.contratoGeneralCrudService
@@ -1774,7 +1807,66 @@ export class PasoClausulasParagrafosComponent implements OnInit {
           },
           error: (err: any) => console.log('Sin especificaciones previas en backend:', err),
         });
+
+      this.polizasService
+        ?.getAmparos?.({
+          query: `contrato_general_id.id:${contratoId},activo:true`,
+          sortby: 'id',
+          order: 'asc',
+          limit: 0,
+        })
+        ?.subscribe?.({
+          next: (res: any) => {
+            const lista = Array.isArray(res?.Data) ? res.Data : Array.isArray(res) ? res : [];
+            this.amparosList = lista;
+            this.cdr.detectChanges();
+          },
+          error: (err: any) => console.log('Sin amparos previos en backend:', err),
+        });
     }
+  }
+
+  private cargarCatalogoAmparos(): void {
+    this.parametrosService
+      ?.get?.(
+        `parametro?query=TipoParametroId:${environment.AMPARO_ID},Activo:true&limit=0&fields=Id,Nombre`
+      )
+      ?.subscribe?.({
+        next: (response: any) => {
+          const data = response?.Data ?? response?.Body ?? response;
+          if (Array.isArray(data)) {
+            this.amparosCatalogo = data;
+          } else if (Array.isArray(data?.Data)) {
+            this.amparosCatalogo = data.Data;
+          }
+          this.cdr.detectChanges();
+        },
+        error: () => {},
+      });
+  }
+
+  tieneVariablesPlantilla(contenido: string | null | undefined): boolean {
+    if (!contenido || typeof contenido !== 'string') return false;
+    return /\{\{[\s\S]*?\}\}|(?:\{%|\[%)[\s\S]*?(?:%\}|%\])/.test(contenido);
+  }
+
+  private obtenerNombreAmparo(amparoId: number | string | null | undefined): string {
+    const id = Number(amparoId);
+    if (!id) return 'Amparo';
+    const encontrado = this.amparosCatalogo.find((a) => Number(a.Id) === id);
+    return encontrado?.Nombre || `Amparo #${id}`;
+  }
+
+  private formatearSuficienciaAmparo(amparo: AmparoPoliza): string {
+    const valor = amparo?.suficiencia;
+    if (valor === null || valor === undefined || `${valor}`.trim() === '') {
+      return '-';
+    }
+    const esSalarios =
+      Number(amparo.tipo_valor_amparo_id) === 1 ||
+      Number(amparo.tipo_valor_amparo_id) === environment.SUFICIENCIA_SMLV_ID ||
+      Number(amparo.amparo_id) === environment.AMPARO_CREC_ID;
+    return esSalarios ? `${valor} SMLMV` : `${valor}%`;
   }
 
   obtenerListaCDPs(): any[] {
@@ -1885,9 +1977,54 @@ export class PasoClausulasParagrafosComponent implements OnInit {
             </div>
           </div>
         `;
-        render = render.replace(regexBloqueEsp, tablaEspHtml);
+        render = render.replace(regexBloqueEsp, () => tablaEspHtml);
       } else {
         render = render.replace(regexBloqueEsp, '');
+      }
+    }
+
+    // 1b. Manejo del bloque Jinja2 de amparos / garantías:
+    // {% if amparos %}...{% endif %} o [% if amparos %]...[% endif %]
+    const regexBloqueAmparos =
+      /(?:\{%|\[%|%)\s*if\s+amparos\s*(?:%\}|%\]|%)([\s\S]*?)(?:\{%|\[%|%)\s*endif\s*(?:%\}|%\]|%)/gi;
+    if (regexBloqueAmparos.test(render)) {
+      if (this.amparosList && this.amparosList.length > 0) {
+        const filasAmparos = this.amparosList
+          .map(
+            (amparo) => `
+            <tr>
+              <td style="text-align: left; font-weight: 600;">${this.obtenerNombreAmparo(amparo.amparo_id)}</td>
+              <td style="text-align: center; font-weight: 600;">${this.formatearSuficienciaAmparo(amparo)}</td>
+              <td style="text-align: left;">${amparo.descripcion || ''}</td>
+            </tr>
+          `
+          )
+          .join('');
+
+        const tablaAmparosHtml = `
+          <div class="amparos-minuta-render my-3">
+            <div class="table-responsive">
+              <table class="table-minuta-render">
+                <thead>
+                  <tr>
+                    <th style="width: 34%; text-align: left;">AMPARO</th>
+                    <th style="width: 18%; text-align: center;">SUFICIENCIA</th>
+                    <th style="width: 48%; text-align: left;">DESCRIPCIÓN</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${filasAmparos}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+        render = render.replace(regexBloqueAmparos, () => tablaAmparosHtml);
+      } else {
+        render = render.replace(
+          regexBloqueAmparos,
+          '<span class="minuta-var-placeholder">[Amparos y garantías pendientes de registrar]</span>'
+        );
       }
     }
 
@@ -1895,7 +2032,7 @@ export class PasoClausulasParagrafosComponent implements OnInit {
     const objeto = this.obtenerObjetoContrato();
     render = render.replace(
       /\{\{\s*objeto\s*\}\}/gi,
-      objeto || '<span class="minuta-var-placeholder">[Objeto del contrato pendiente de definir]</span>'
+      () => objeto || '<span class="minuta-var-placeholder">[Objeto del contrato pendiente de definir]</span>'
     );
 
     // 3. Interpolación de Actividades Específicas
@@ -1912,19 +2049,19 @@ export class PasoClausulasParagrafosComponent implements OnInit {
             ${actividadesFormateadas}
           </div>
         `;
-        render = render.replace(/\{\{\s*actividades\s*\}\}/gi, actividadesHtml);
+        render = render.replace(/\{\{\s*actividades\s*\}\}/gi, () => actividadesHtml);
       } else {
         render = render.replace(
           /\{\{\s*actividades\s*\}\}/gi,
-          '<span class="minuta-var-placeholder">[Actividades específicas pendientes de registrar]</span>'
+          () => '<span class="minuta-var-placeholder">[Actividades específicas pendientes de registrar]</span>'
         );
       }
     }
 
     // 4. Cláusula de Valor y Presupuesto (Manejo singular y Múltiples CDPs)
     const { valorTexto, valorPesos } = this.obtenerValorContrato();
-    render = render.replace(/\{\{\s*valorTexto\s*\}\}/gi, valorTexto || '[VALOR EN LETRAS]');
-    render = render.replace(/\{\{\s*valorPesos\s*\}\}/gi, valorPesos || '0');
+    render = render.replace(/\{\{\s*valorTexto\s*\}\}/gi, () => valorTexto || '[VALOR EN LETRAS]');
+    render = render.replace(/\{\{\s*(?:valorPesos|valor_pesos)\s*\}\}/gi, () => valorPesos || '0');
 
     const cdps = this.obtenerListaCDPs();
 
@@ -1987,20 +2124,14 @@ export class PasoClausulasParagrafosComponent implements OnInit {
       const regexFraseSingularCdp = /con\s+cargo\s+al\s+certificado\s+de\s+Disponibilidad\s+Presupuestal\s+No\.?\s*\{\{\s*numero_cdp_id\s*\}\}\s*del\s+a(?:ñ|n)o\s*\{\{\s*vigencia_cdp\s*\}\}\.?\s*Rubro:\s*\{\{\s*rubro_cdp\s*\}\}\.?/gi;
 
       if (regexFraseSingularCdp.test(render)) {
-        render = render.replace(regexFraseSingularCdp, tablaCdpsHtml);
+        render = render.replace(regexFraseSingularCdp, () => tablaCdpsHtml);
       } else {
-        render = render.replace(
-          /\{\{\s*numero_cdp_id\s*\}\}/gi,
-          cdps.map((c) => c.numero_disponibilidad || c.numero_cdp_id).join(', ')
-        );
-        render = render.replace(
-          /\{\{\s*vigencia_cdp\s*\}\}/gi,
-          [...new Set(cdps.map((c) => c.vigencia || c.vigencia_cdp_id))].join(', ')
-        );
-        render = render.replace(
-          /\{\{\s*rubro_cdp\s*\}\}/gi,
-          cdps.map((c) => c.descripcion || c.rubro || c.nombre_dependencia).filter(Boolean).join('; ')
-        );
+        const numerosCdps = cdps.map((c) => c.numero_disponibilidad || c.numero_cdp_id).join(', ');
+        const vigenciasCdps = [...new Set(cdps.map((c) => c.vigencia || c.vigencia_cdp_id))].join(', ');
+        const rubrosCdps = cdps.map((c) => c.descripcion || c.rubro || c.nombre_dependencia).filter(Boolean).join('; ');
+        render = render.replace(/\{\{\s*numero_cdp_id\s*\}\}/gi, () => numerosCdps);
+        render = render.replace(/\{\{\s*vigencia_cdp\s*\}\}/gi, () => vigenciasCdps);
+        render = render.replace(/\{\{\s*rubro_cdp\s*\}\}/gi, () => rubrosCdps);
       }
     } else if (cdps && cdps.length === 1) {
       // CASO UN SOLO CDP:
@@ -2009,22 +2140,46 @@ export class PasoClausulasParagrafosComponent implements OnInit {
       const vig = (cdp.vigencia || cdp.vigencia_cdp_id || '').toString();
       const rubro = cdp.descripcion || cdp.rubro || cdp.nombre_dependencia || '';
 
-      render = render.replace(/\{\{\s*numero_cdp_id\s*\}\}/gi, noCdp || '<span class="minuta-var-placeholder">[No. CDP]</span>');
-      render = render.replace(/\{\{\s*vigencia_cdp\s*\}\}/gi, vig || '<span class="minuta-var-placeholder">[Vigencia]</span>');
-      render = render.replace(/\{\{\s*rubro_cdp\s*\}\}/gi, rubro || '<span class="minuta-var-placeholder">[Rubro]</span>');
+      render = render.replace(/\{\{\s*numero_cdp_id\s*\}\}/gi, () => noCdp || '<span class="minuta-var-placeholder">[No. CDP]</span>');
+      render = render.replace(/\{\{\s*vigencia_cdp\s*\}\}/gi, () => vig || '<span class="minuta-var-placeholder">[Vigencia]</span>');
+      render = render.replace(/\{\{\s*rubro_cdp\s*\}\}/gi, () => rubro || '<span class="minuta-var-placeholder">[Rubro]</span>');
     } else {
       // CASO SIN CDPS AÚN:
-      render = render.replace(/\{\{\s*numero_cdp_id\s*\}\}/gi, '<span class="minuta-var-placeholder">[No. CDP pendiente]</span>');
-      render = render.replace(/\{\{\s*vigencia_cdp\s*\}\}/gi, '<span class="minuta-var-placeholder">[Vigencia]</span>');
-      render = render.replace(/\{\{\s*rubro_cdp\s*\}\}/gi, '<span class="minuta-var-placeholder">[Rubro pendiente]</span>');
+      render = render.replace(/\{\{\s*numero_cdp_id\s*\}\}/gi, () => '<span class="minuta-var-placeholder">[No. CDP pendiente]</span>');
+      render = render.replace(/\{\{\s*vigencia_cdp\s*\}\}/gi, () => '<span class="minuta-var-placeholder">[Vigencia]</span>');
+      render = render.replace(/\{\{\s*rubro_cdp\s*\}\}/gi, () => '<span class="minuta-var-placeholder">[Rubro pendiente]</span>');
     }
 
     // 5. Otras variables de minuta
     // El plazo va con su unidad ("6 MESES"), igual que en la minuta
     if (this.contratoGeneral()?.plazo_ejecucion) {
       const plazo = formatearPlazo(this.contratoGeneral()?.plazo_ejecucion, this.unidadPlazoNombre);
-      render = render.replace(/\{\{\s*(?:plazo|plazo_ejecucion)\s*\}\}/gi, plazo);
+      render = render.replace(/\{\{\s*(?:plazo|plazo_ejecucion)\s*\}\}/gi, () => plazo);
+    } else {
+      render = render.replace(
+        /\{\{\s*(?:plazo|plazo_ejecucion)\s*\}\}/gi,
+        () => '<span class="minuta-var-placeholder">[Plazo de ejecución pendiente]</span>'
+      );
     }
+
+    const modoPago = (this.contratoGeneral()?.modo_pago || '').trim();
+    render = render.replace(
+      /\{\{\s*(?:modoPago|modo_pago|forma_pago)\s*\}\}/gi,
+      () => modoPago || '<span class="minuta-var-placeholder">[Forma de pago pendiente]</span>'
+    );
+
+    const justificacion = (this.contratoGeneral()?.justificacion || '').trim();
+    render = render.replace(
+      /\{\{\s*justificacion\s*\}\}/gi,
+      () => justificacion || '<span class="minuta-var-placeholder">[Justificación pendiente]</span>'
+    );
+
+    const fechaEstudioRaw = this.contratoGeneral()?.fecha_suscripcion_estudio;
+    const fechaEstudio = fechaEstudioRaw ? String(fechaEstudioRaw).slice(0, 10) : '';
+    render = render.replace(
+      /\{\{\s*(?:fecha_suscripcion_estudios|fecha_suscripcion_estudio)\s*\}\}/gi,
+      () => fechaEstudio || '<span class="minuta-var-placeholder">[Fecha de estudios previos pendiente]</span>'
+    );
 
     return this.sanitizer.bypassSecurityTrustHtml(render);
   }

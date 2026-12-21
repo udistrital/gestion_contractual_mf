@@ -20,6 +20,13 @@ import { ApiResponse, CDP, CDPContratoCRUD, CDPData, CDPItem, ContratoGeneral, O
 import { OrdenadoresSupervisoresContratacionMidService } from 'src/app/services/ordenadores-supervisores-contratacion-mid.service';
 import { cdpConstructorTabla, numeroALetras } from './paso-info-presupuestal.utilidades';
 import { AlertService } from 'src/app/services/alert.service';
+import {
+  filtrarMonedas,
+  filtrarOrigenesRecursos,
+  filtrarOrigenPresupuestoPorUnidad,
+  filtrarTiposGasto,
+  resolverTemaGastoDefectoId,
+} from '../selectores-registro.utils';
 
 @Component({
     selector: 'app-paso-info-presupuestal',
@@ -36,6 +43,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
 
   unidadEjecutora: string = '01'; //Valor que debe ser obtenido de algún flujo superior.
   contratoGeneral = input<ContratoGeneral>();
+  unidadEjecutoraId = input<number | null>(null);
   viewMode = input<boolean>(false);
 
   form = this._formBuilder.group({
@@ -52,9 +60,6 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     temaGasto: [null as number | null, Validators.required],
     monedaExtranjera: [0, Validators.required],
     tasaCambio: [0],
-    medioPago: [null as number | null, Validators.required],
-    clausulaRegistroPresupuestal: [false, Validators.required],
-    reversarSaldos: [false],
     formaPago: ['', Validators.required],
   });
 
@@ -93,7 +98,12 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   origen_recursos: ParametroResponse[] = [];
   origen_presupuestos: ParametroResponse[] = [];
   tema_gasto: ParametroResponse[] = [];
-  medios_pago: ParametroResponse[] = [];
+
+  private monedasCatalogo: ParametroResponse[] = [];
+  private gastosCatalogo: ParametroResponse[] = [];
+  private origenRecursosCatalogo: ParametroResponse[] = [];
+  private origenPresupuestosCatalogo: ParametroResponse[] = [];
+  private temaGastoCatalogo: ParametroResponse[] = [];
 
   tiposParametrosRequeridos = [
     environment.TIPO_MONEDA,
@@ -101,7 +111,6 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     environment.ORIGEN_RECURSOS_ID,
     environment.ORIGEN_PRESUPUESTO_ID,
     environment.TEMA_GASTO_ID,
-    environment.MEDIO_PAGO_ID,
   ]
 
   showCambioMonedaFields = false;
@@ -141,8 +150,14 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     private ordenadoresSupervisoresMidService: OrdenadoresSupervisoresContratacionMidService,
   ) {
     effect(() => {
-      if (this.loadedData() && this.contratoGeneral()?.id) {
-        this.loadSavedData();
+      const contrato = this.contratoGeneral();
+      // Registrar unidadEjecutoraId como dependencia del efecto para re-filtrar origen de presupuesto
+      this.unidadEjecutoraId();
+      if (this.loadedData()) {
+        this.aplicarFiltrosYDefectosCatalogos();
+        if (contrato?.id) {
+          this.loadSavedData();
+        }
       }
     });
   }
@@ -181,18 +196,99 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   private async loadInitialData(): Promise<void> {
     return this.parametrosService.getParametrosPorTipo(this.tiposParametrosRequeridos).then(
       (data: Record<number, ParametroResponse[]>) => {
-        this.monedas = data[environment.TIPO_MONEDA];
-        this.gastos = data[environment.TIPO_GASTO_ID];
-        this.origen_recursos = data[environment.ORIGEN_RECURSOS_ID];
-        this.origen_presupuestos = data[environment.ORIGEN_PRESUPUESTO_ID];
-        this.tema_gasto = data[environment.TEMA_GASTO_ID];
-        this.medios_pago = data[environment.MEDIO_PAGO_ID];
+        this.monedasCatalogo = data[environment.TIPO_MONEDA] || [];
+        this.gastosCatalogo = data[environment.TIPO_GASTO_ID] || [];
+        this.origenRecursosCatalogo = data[environment.ORIGEN_RECURSOS_ID] || [];
+        this.origenPresupuestosCatalogo = data[environment.ORIGEN_PRESUPUESTO_ID] || [];
+        this.temaGastoCatalogo = data[environment.TEMA_GASTO_ID] || [];
+        this.aplicarFiltrosYDefectosCatalogos();
         this.loadedData.set(true);
         this.cdRef.detectChanges();
       }).catch((error: any) => {
         this.handleError(error);
       }
     );
+  }
+
+  private aplicarFiltrosYDefectosCatalogos(): void {
+    const contrato = this.contratoGeneral();
+    const ueId = Number(this.unidadEjecutoraId() ?? contrato?.unidad_ejecutora_id) || null;
+    const soloLectura = this.viewMode();
+
+    this.monedas = filtrarMonedas(this.monedasCatalogo, contrato?.tipo_moneda_id, soloLectura);
+    this.gastos = filtrarTiposGasto(this.gastosCatalogo, contrato?.tipo_gasto_id, soloLectura);
+    this.origen_recursos = filtrarOrigenesRecursos(
+      this.origenRecursosCatalogo,
+      contrato?.origen_recursos_id,
+      soloLectura
+    );
+    this.origen_presupuestos = filtrarOrigenPresupuestoPorUnidad(
+      this.origenPresupuestosCatalogo,
+      ueId,
+      contrato?.origen_presupuesto_id,
+      soloLectura
+    );
+    this.tema_gasto = this.temaGastoCatalogo;
+
+    if (!soloLectura) {
+      const actual = this.form.getRawValue();
+      const validarControl = (
+        controlName: 'tipoMoneda' | 'tipoGasto' | 'origenRecurso',
+        filtrados: ParametroResponse[],
+        catalogoRaw: ParametroResponse[]
+      ) => {
+        const valor = actual[controlName];
+        const validado = this.validarEnCatalogo(valor, filtrados, catalogoRaw);
+        if (valor != null && validado === null) {
+          this.form.get(controlName)?.setValue(null);
+        }
+      };
+
+      validarControl('tipoMoneda', this.monedas, this.monedasCatalogo);
+      validarControl('tipoGasto', this.gastos, this.gastosCatalogo);
+      validarControl('origenRecurso', this.origen_recursos, this.origenRecursosCatalogo);
+
+      const origenCtrl = this.form.get('origenPresupuesto');
+      if (this.origen_presupuestos.length === 1) {
+        const unicoId = Number(this.origen_presupuestos[0].Id);
+        if (Number(actual.origenPresupuesto) !== unicoId) {
+          origenCtrl?.setValue(unicoId);
+        }
+      } else if (this.origen_presupuestos.length > 1) {
+        const actualOrigen = Number(actual.origenPresupuesto);
+        if (actualOrigen && !this.origen_presupuestos.some((p) => Number(p.Id) === actualOrigen)) {
+          origenCtrl?.setValue(null);
+        }
+      } else if (this.origenPresupuestosCatalogo.length > 0 && actual.origenPresupuesto != null) {
+        origenCtrl?.setValue(null);
+      }
+
+      if (!contrato?.tema_gasto_inversion_id && !actual.temaGasto) {
+        const defectoTema = resolverTemaGastoDefectoId(this.tema_gasto);
+        if (defectoTema !== null) {
+          this.form.get('temaGasto')?.setValue(defectoTema);
+        }
+      }
+    }
+    this.cdRef.detectChanges();
+  }
+
+  /**
+   * En edición descarta un ID guardado que ya no existe en el catálogo filtrado.
+   * En visualización o si el catálogo aún no tiene registros, conserva el valor.
+   */
+  private validarEnCatalogo(
+    id: number | null | undefined,
+    filtrados: ParametroResponse[],
+    catalogoRaw: ParametroResponse[]
+  ): number | null {
+    if (id == null) {
+      return null;
+    }
+    if (this.viewMode() || catalogoRaw.length === 0) {
+      return Number(id);
+    }
+    return filtrados.some((p) => Number(p.Id) === Number(id)) ? Number(id) : null;
   }
 
   private loadSavedData(): void {
@@ -202,17 +298,49 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
 
       this.contratoCargadoId = contratoGeneral.id;
       this.cargandoPresupuestal = true;
-        const formValues = {
-          tipoGasto: contratoGeneral.tipo_gasto_id,
-          origenPresupuesto: contratoGeneral.origen_presupuesto_id,
-          temaGasto: contratoGeneral.tema_gasto_inversion_id,
-          medioPago: contratoGeneral.medio_pago_id,
-          tipoMoneda: contratoGeneral.tipo_moneda_id,
-          valorContrato: String(contratoGeneral.valor_pesos ?? ''),
-          origenRecurso: contratoGeneral.origen_recursos_id,
-          clausulaRegistroPresupuestal: contratoGeneral.clausula_registro_presupuestal,
-          formaPago: contratoGeneral.modo_pago,
-        };
+      const actual = this.form.getRawValue();
+      const origenGuardado = this.validarEnCatalogo(
+        contratoGeneral.origen_presupuesto_id,
+        this.origen_presupuestos,
+        this.origenPresupuestosCatalogo
+      );
+      const origenActual = this.validarEnCatalogo(
+        actual.origenPresupuesto,
+        this.origen_presupuestos,
+        this.origenPresupuestosCatalogo
+      );
+      const formValues = {
+        tipoGasto:
+          this.validarEnCatalogo(contratoGeneral.tipo_gasto_id, this.gastos, this.gastosCatalogo) ??
+          this.validarEnCatalogo(actual.tipoGasto, this.gastos, this.gastosCatalogo),
+        origenPresupuesto:
+          origenGuardado ??
+          origenActual ??
+          (this.origen_presupuestos.length === 1 ? Number(this.origen_presupuestos[0].Id) : null),
+        temaGasto:
+          contratoGeneral.tema_gasto_inversion_id ??
+          actual.temaGasto ??
+          resolverTemaGastoDefectoId(this.tema_gasto),
+        tipoMoneda:
+          this.validarEnCatalogo(contratoGeneral.tipo_moneda_id, this.monedas, this.monedasCatalogo) ??
+          this.validarEnCatalogo(actual.tipoMoneda, this.monedas, this.monedasCatalogo),
+        valorContrato:
+          contratoGeneral.valor_pesos != null
+            ? String(contratoGeneral.valor_pesos)
+            : (actual.valorContrato || ''),
+        origenRecurso:
+          this.validarEnCatalogo(
+            contratoGeneral.origen_recursos_id,
+            this.origen_recursos,
+            this.origenRecursosCatalogo
+          ) ??
+          this.validarEnCatalogo(
+            actual.origenRecurso,
+            this.origen_recursos,
+            this.origenRecursosCatalogo
+          ),
+        formaPago: contratoGeneral.modo_pago ?? actual.formaPago ?? '',
+      };
 
         this.contratoGeneralCrudService
           .getOrdenadores(this.consultaOrdenador(contratoGeneral.id as number))
@@ -260,21 +388,21 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       this.isLoading = true;
 
       // Datos para la información presupuestal
+      const raw = this.form.getRawValue();
       const formData = {
-        tipo_gasto_id: this.form.get('tipoGasto')?.value,
-        origen_presupuesto_id: this.form.get('origenPresupuesto')?.value,
-        tema_gasto_inversion_id: this.form.get('temaGasto')?.value,
-        medio_pago_id: this.form.get('medioPago')?.value,
-        tipo_moneda_id: this.form.get('tipoMoneda')?.value,
-        valor_pesos: Number(this.form.get('valorContrato')?.value),
-        origen_recursos_id: this.form.get('origenRecurso')?.value,
-        clausula_registro_presupuestal: this.form.get('clausulaRegistroPresupuestal')?.value,
-        modo_pago: this.form.get('formaPago')?.value,
+        tipo_gasto_id: raw.tipoGasto,
+        origen_presupuesto_id: raw.origenPresupuesto,
+        tema_gasto_inversion_id: raw.temaGasto,
+        tipo_moneda_id: raw.tipoMoneda,
+        valor_pesos: Number(raw.valorContrato),
+        origen_recursos_id: raw.origenRecurso,
+        clausula_registro_presupuestal: true,
+        modo_pago: raw.formaPago,
       };
 
       const contratoId = this.contratoGeneral()?.id as number;
 
-      this.ordenadorGastoId = this.form.get('ordenadorGasto')?.value as number;
+      this.ordenadorGastoId = raw.ordenadorGasto as number;
 
       // Preparar datos para el POST de OrdenadorContrato
       const ordenadorContratoData: OrdenadorContratoData = {
@@ -366,7 +494,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
                 try {
                   const responseCDP = await firstValueFrom(
                     this.cdpsService.get(
-                      `cdps?vigencia=${cdpContrato.vigencia_cdp_id}&unidadEjecutora=${this.unidadEjecutora}&numeroDisponibilidad=${cdpContrato.numero_cdp_id}`
+                      `cdps?vigencia=${cdpContrato.vigencia_cdp_id}&unidad_ejecutora=${this.unidadEjecutora}&numero_disponibilidad=${cdpContrato.numero_cdp_id}`
                     )
                   );
 
@@ -445,7 +573,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
 
     this.cdpsService
       .get(
-        `cdps/numeros-disponibilidad?vigencia=${vigencia}&unidadEjecutora=${this.unidadEjecutora}`
+        `cdps/numeros-disponibilidad?vigencia=${vigencia}&unidad_ejecutora=${this.unidadEjecutora}`
       )
       .pipe(
         takeUntil(this.destroy$),
@@ -489,7 +617,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     this.isLoading = true;
     this.cdpsService
       .get(
-        `cdps?vigencia=${vigencia}&unidadEjecutora=${this.unidadEjecutora}&numeroDisponibilidad=${numeroDisponibilidad}`
+        `cdps?vigencia=${vigencia}&unidad_ejecutora=${this.unidadEjecutora}&numero_disponibilidad=${numeroDisponibilidad}`
       )
       .pipe(
         takeUntil(this.destroy$),
@@ -714,9 +842,12 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   }
 
   CambioMoneda(id_moneda: number) {
+    const moneda = this.monedas.find((m) => Number(m.Id) === Number(id_moneda));
+    const esCop =
+      Number(id_moneda) === environment.PESO_COLOMBIANO_ID ||
+      (moneda?.CodigoAbreviacion ?? '').trim().toUpperCase() === 'COP';
 
-    this.showCambioMonedaFields =
-      id_moneda !== environment.PESO_COLOMBIANO_ID;
+    this.showCambioMonedaFields = !esCop;
 
     const monedaFields = ['monedaExtranjera', 'tasaCambio'];
 

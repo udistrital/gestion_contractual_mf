@@ -253,10 +253,10 @@ describe('PasoInfoGeneralComponent: guardado', () => {
       await montar();
       unaSolaOpcion('unidadEjecutoraId', UNIDAD);
       unaSolaOpcion('tipologiaEspecificaId', 31);
-      unaSolaOpcion('procedimientoId', 6);
+      unaSolaOpcion('regimenContratacionId', 5);
       await guardar();
       expect(crud['post']).toHaveBeenCalledWith(
-        expect.objectContaining({ tipologia_especifica_id: 31, procedimiento_id: 6 })
+        expect.objectContaining({ tipologia_especifica_id: 31, regimen_contratacion_id: 5 })
       );
     });
 
@@ -611,5 +611,192 @@ describe('PasoInfoGeneralComponent: unidades ejecutoras permitidas', () => {
       expect.stringContaining('No tiene permisos'),
       'Unidad ejecutora no autorizada'
     );
+  });
+});
+
+describe('PasoInfoGeneralComponent: selectores ajustados (#436)', () => {
+  const RECTORIA = environment.UNIDADES_EJECUTORAS.RECTORIA;
+  const IDEXUD = environment.UNIDADES_EJECUTORAS.IDEXUD;
+
+  async function montarConCatalogos(opciones: {
+    roles?: string[];
+    viewMode?: boolean;
+    contrato?: any;
+    procedimientos?: Array<{ Id: number; Nombre: string }>;
+    tiposContrato?: Array<{ Id: number; Nombre: string; ParametroPadreId?: { Id: number } }>;
+  } = {}) {
+    const crud = {
+      post: jest.fn().mockReturnValue(of({ Success: true, Status: 201, Data: { id: 77 } })),
+      put: jest.fn().mockReturnValue(of({ Success: true, Status: 200, Data: { id: 77 } })),
+    };
+    const mid = {
+      postConsecutivo: jest.fn().mockReturnValue(of({ Success: true, Status: 200, Data: '15' })),
+      postEstadoContrato: jest
+        .fn()
+        .mockReturnValue(of({ Success: true, Status: 201, Data: { estado: { id: 5 } } })),
+    };
+    const parametros = {
+      getParametrosPorTipo: jest.fn().mockResolvedValue({
+        [environment.UNIDAD_EJECUTORA_ID]: [
+          { Id: RECTORIA, Nombre: 'Rectoría' },
+          { Id: IDEXUD, Nombre: 'IDEXUD' },
+        ],
+        [environment.REGIMEN_CONTRATACION_ID]: [
+          { Id: 1, Nombre: '1 - Ley 80 de 1993' },
+          { Id: 55, Nombre: '5 - Estatuto de Contratación Universidad Distrital (Acuerdo 03)' },
+        ],
+        [environment.PROCEDIMIENTO_ID]: opciones.procedimientos ?? [
+          { Id: 10, Nombre: '1 - Licitación' },
+          { Id: 66, Nombre: '6 - Otros' },
+        ],
+        [environment.VIGENCIA_ID]: [{ Id: 9001, Nombre: String(new Date().getFullYear()) }],
+      }),
+      getParametroPorPadreIdyTipoId: jest.fn().mockReturnValue(
+        opciones.tiposContrato ?? [
+          { Id: 6546, Nombre: 'Contrato de Prestación de Servicios Profesionales' },
+          { Id: 6542, Nombre: 'Contrato de Comisión de Estudios' },
+        ]
+      ),
+    };
+
+    TestBed.configureTestingModule({
+      declarations: [PasoInfoGeneralComponent],
+      providers: [
+        { provide: AlertService, useValue: { showErrorAlert: jest.fn(), showSuccessAlert: jest.fn(), showAlert: jest.fn() } },
+        { provide: RolService, useValue: { getRol: () => opciones.roles ?? ['ABOGADO_CONTRATACION_RECTOR'] } },
+        { provide: ParametrosService, useValue: parametros },
+        { provide: ContratoGeneralCrudService, useValue: crud },
+        { provide: ContratoGeneralMidService, useValue: mid },
+        { provide: UserService, useValue: { getPersonaId: jest.fn().mockResolvedValue(1) } },
+        { provide: VigenciaService, useValue: { vigenciaActualId: jest.fn().mockReturnValue(of(9001)) } },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    });
+
+    const fixture = TestBed.createComponent(PasoInfoGeneralComponent);
+    const component = fixture.componentInstance;
+    if (opciones.contrato) {
+      fixture.componentRef.setInput('contratoGeneral', opciones.contrato);
+    }
+    if (opciones.viewMode) {
+      fixture.componentRef.setInput('viewMode', true);
+    }
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await new Promise((resuelto) => setTimeout(resuelto));
+    fixture.detectChanges();
+    return { fixture, component, crud };
+  }
+
+  it('no exige procedimientoId en el formulario y envía automáticamente el ID de "6 - Otros"', async () => {
+    const { fixture, component, crud } = await montarConCatalogos();
+    expect(fixture.nativeElement.textContent).not.toContain('Procedimiento (Código de trámite)');
+    component.formInfoGeneral.patchValue({
+      tipoCompromisoId: environment.CONTRATO_ID,
+      tipoContratoId: 6546,
+      perfilContratistaId: 1,
+      fechaSuscripcionEstudios: '2026-01-15',
+      modalidadSeleccionId: 3,
+      tipologiaEspecificaId: 4,
+      plazoEjecucion: 6,
+      unidadEjecucionId: 1,
+    });
+    expect(component.formInfoGeneral.valid).toBe(true);
+
+    component.guardarYContinuar();
+    await new Promise((resuelto) => setTimeout(resuelto));
+    expect(crud.post).toHaveBeenCalledWith(expect.objectContaining({ procedimiento_id: 66 }));
+  });
+
+  it('si el catálogo de procedimientos no trae "6 - Otros", envía null sin bloquear el guardado', async () => {
+    const { component, crud } = await montarConCatalogos({ procedimientos: [] });
+    component.formInfoGeneral.patchValue({
+      tipoCompromisoId: environment.CONTRATO_ID,
+      tipoContratoId: 6546,
+      perfilContratistaId: 1,
+      fechaSuscripcionEstudios: '2026-01-15',
+      modalidadSeleccionId: 3,
+      tipologiaEspecificaId: 4,
+      plazoEjecucion: 6,
+      unidadEjecucionId: 1,
+    });
+    expect(component.formInfoGeneral.valid).toBe(true);
+
+    component.guardarYContinuar();
+    await new Promise((resuelto) => setTimeout(resuelto));
+    expect(crud.post).toHaveBeenCalledWith(expect.objectContaining({ procedimiento_id: null }));
+  });
+
+  it('deja únicamente Estatuto de Contratación (Acuerdo 03) y lo preselecciona para Rectoría e IDEXUD', async () => {
+    const rectoria = await montarConCatalogos({ roles: ['ABOGADO_CONTRATACION_RECTOR'] });
+    expect(rectoria.component.regimenesContratacion.map((r) => r.Id)).toEqual([55]);
+    expect(rectoria.component.formInfoGeneral.getRawValue().regimenContratacionId).toBe(55);
+
+    TestBed.resetTestingModule();
+    const idexud = await montarConCatalogos({ roles: ['ABOGADO_CONTRATACION_IDEXUD'] });
+    expect(idexud.component.regimenesContratacion.map((r) => r.Id)).toEqual([55]);
+    expect(idexud.component.formInfoGeneral.getRawValue().regimenContratacionId).toBe(55);
+  });
+
+  it('excluye Contrato de Comisión de Estudios en registro/edición y lo conserva en viewMode', async () => {
+    const edicion = await montarConCatalogos();
+    edicion.component.CargartipoContratoIds(environment.CONTRATO_ID);
+    expect(edicion.component.tiposContratos.map((t) => t.Id)).toEqual([6546]);
+
+    TestBed.resetTestingModule();
+    const vista = await montarConCatalogos({
+      viewMode: true,
+      contrato: { id: 77, unidad_ejecutora_id: RECTORIA, tipo_contrato_id: 6542 },
+    });
+    vista.component.CargartipoContratoIds(environment.CONTRATO_ID);
+    expect(vista.component.tiposContratos.map((t) => t.Id)).toEqual([6546, 6542]);
+  });
+
+  it('emite unidadEjecutoraChange al seleccionar la unidad ejecutora', async () => {
+    const { component } = await montarConCatalogos({
+      roles: ['ABOGADO_CONTRATACION_RECTOR', 'ABOGADO_CONTRATACION_IDEXUD'],
+    });
+    const emitidas: Array<number | null> = [];
+    component.unidadEjecutoraChange.subscribe((ue) => emitidas.push(ue));
+
+    component.formInfoGeneral.patchValue({ unidadEjecutoraId: IDEXUD });
+    expect(emitidas).toEqual([IDEXUD]);
+  });
+
+  it('al editar un contrato con Comisión de Estudios limpia tipoContratoId tras patchValue y corrige régimen histórico', async () => {
+    const edicion = await montarConCatalogos({
+      contrato: {
+        id: 88,
+        unidad_ejecutora_id: RECTORIA,
+        tipo_compromiso_id: environment.CONTRATO_ID,
+        tipo_contrato_id: 6542,
+        regimen_contratacion_id: 1,
+        modalidad_seleccion_id: 3,
+        tipologia_especifica_id: 4,
+        plazo_ejecucion: 6,
+        unidad_ejecucion_id: 1,
+      },
+    });
+
+    expect(edicion.component.tiposContratos.map((t) => t.Id)).toEqual([6546]);
+    expect(edicion.component.formInfoGeneral.getRawValue().tipoContratoId).toBeNull();
+    expect(edicion.component.formInfoGeneral.getRawValue().regimenContratacionId).toBe(55);
+    expect(edicion.component.formInfoGeneral.valid).toBe(false);
+
+    TestBed.resetTestingModule();
+    const vista = await montarConCatalogos({
+      viewMode: true,
+      contrato: {
+        id: 89,
+        unidad_ejecutora_id: RECTORIA,
+        tipo_compromiso_id: environment.CONTRATO_ID,
+        tipo_contrato_id: 6542,
+        regimen_contratacion_id: 1,
+      },
+    });
+
+    expect(vista.component.tiposContratos.map((t) => t.Id)).toEqual([6546, 6542]);
+    expect(vista.component.formInfoGeneral.getRawValue().tipoContratoId).toBe(6542);
+    expect(vista.component.formInfoGeneral.getRawValue().regimenContratacionId).toBe(1);
   });
 });

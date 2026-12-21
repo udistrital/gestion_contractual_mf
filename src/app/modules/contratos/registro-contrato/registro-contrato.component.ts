@@ -100,6 +100,7 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
   contratistaPrevalidado: any = null;
   bloquearContratista: boolean = false;
   unidadEjecutoraInicial: any = null;
+  unidadEjecutoraSeleccionada: number | null = null;
   private contratoCargadoId: number = 0;
   private cargandoContrato: boolean = false;
 
@@ -286,7 +287,14 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
     this.stepCompleted(5, isCompleted);
     if (isCompleted) {
       this.marcarPasoGuardado('clausulas');
+    } else {
+      this.desmarcarPasoGuardado('clausulas');
     }
+  }
+
+  finalizarRegistroContrato() {
+    this.marcarPasoGuardado('clausulas');
+    this.router.navigate(['/gestion-contractual/contratos/consultar']);
   }
 
   /**
@@ -365,6 +373,8 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
 
           if (contrato && (contrato.id || (contrato as any).Id)) {
             this.contratoGeneral = contrato;
+            this.unidadEjecutoraSeleccionada =
+              Number(contrato.unidad_ejecutora_id) || this.unidadEjecutoraSeleccionada;
             if (this.contratoGeneral.id) {
               this.marcarPasoGuardado('general');
             }
@@ -433,6 +443,10 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
     }
   }
 
+  onUnidadEjecutoraChange(unidadId: number | null) {
+    this.unidadEjecutoraSeleccionada = unidadId;
+  }
+
   onContratoGuardado(contratoId: number) {
     this.contratoGeneralId.set(contratoId);
     this.marcarPasoGuardado('general');
@@ -474,6 +488,7 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
     this.stepCompleted(1, isStep2Valid);
     if (isStep2Valid) {
       this.marcarPasoGuardado('responsables');
+      this.cdRef.detectChanges();
     }
   }
 

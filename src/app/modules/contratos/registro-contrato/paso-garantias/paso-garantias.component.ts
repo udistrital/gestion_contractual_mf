@@ -37,6 +37,7 @@ export class PasoGarantiasComponent implements OnInit {
 
   form: FormGroup;
   datosExitentes = false;
+  private idsOriginales: number[] = [];
   amparos: ParametroResponse[] = [];
   displayedColumns = ['id', 'amparo', 'suficiencia', 'descripcion', 'acciones'];
   dataSource: MatTableDataSource<FormGroup>;
@@ -139,24 +140,31 @@ export class PasoGarantiasComponent implements OnInit {
         while (this.filasFormArray.length !== 0) {
           this.filasFormArray.removeAt(0);
         }
+        this.idsOriginales = [];
 
         response.Data.forEach((amparo: any) => {
           const filaFormGroup = this.crearFilaFormGroup();
+          this.configurarAmparoListener(filaFormGroup);
+          const esSalarios =
+            Number(amparo.tipo_valor_amparo_id) === 1 ||
+            Number(amparo.amparo_id) === environment.AMPARO_CREC_ID;
           filaFormGroup.patchValue({
+            id: amparo.id ?? null,
             amparo: amparo.amparo_id,
-            suficienciaPorcentaje:
-              amparo.tipo_valor_amparo_id === 2 ? amparo.suficiencia : '',
-            suficienciaSalarios:
-              amparo.tipo_valor_amparo_id === 1 ? amparo.suficiencia : '',
+            suficienciaPorcentaje: !esSalarios ? amparo.suficiencia : '',
+            suficienciaSalarios: esSalarios ? amparo.suficiencia : '',
             descripcion: amparo.descripcion,
           });
 
-          this.configurarAmparoListener(filaFormGroup);
+          if (amparo.id && Number(amparo.id) > 0) {
+            this.idsOriginales.push(Number(amparo.id));
+          }
           this.filasFormArray.push(filaFormGroup);
         });
         this.datosExitentes = true;
         this.actualizarDataSource();
       } else if (!this.viewMode()) {
+        this.idsOriginales = [];
         this.agregarFila();
       }
       this.aplicarModoVisualizacion();
@@ -198,68 +206,81 @@ export class PasoGarantiasComponent implements OnInit {
     }
 
     try {
-      let response: ApiResponse<AmparosBatchResponse | AmparoPolizaDto[]> | undefined;
+      const amparosNuevos = formData.filter((a) => !a.id);
+      const amparosExistentes = formData.filter((a) => !!a.id);
+      const idsActuales = new Set(amparosExistentes.map((a) => Number(a.id)));
+      const idsEliminados = this.idsOriginales.filter((id) => !idsActuales.has(id));
 
-      if (this.datosExitentes) {
-        response = await firstValueFrom(
-          this.polizasService.putAmparo(this.contratoGeneral()?.id as number, formData)
-        );
-      } else {
-        response = await firstValueFrom(
-          this.polizasService.postAmparos(formData)
+      // 1. Actualizar amparos existentes uno por uno (PUT /amparos-polizas/:id espera objeto individual)
+      if (amparosExistentes.length > 0) {
+        await Promise.all(
+          amparosExistentes.map((amparo) =>
+            firstValueFrom(this.polizasService.putAmparo(Number(amparo.id), amparo))
+          )
         );
       }
 
-      // El MID registra los amparos de a uno. Si alguno falla, responde Status 206
-      // con { creados, errores: [{ amparo, error }] }
-      const batchData = response?.Data as AmparosBatchResponse | undefined;
-      const esParcial = response?.Status === 206 || (batchData?.errores != null && batchData.errores.length > 0);
+      // 2. Desactivar amparos retirados por el usuario (borrado lógico)
+      if (idsEliminados.length > 0) {
+        await Promise.all(
+          idsEliminados.map((id) =>
+            firstValueFrom(this.polizasService.deleteAmparo(id))
+          )
+        );
+      }
 
-      if (esParcial) {
-        const errores = batchData?.errores || [];
-        const nombresErrores = errores.map((err) => {
-          const amparoId = err.amparo?.amparo_id;
-          const param = this.amparos.find((a) => Number(a.Id) === Number(amparoId));
-          return param ? param.Nombre : `Amparo #${amparoId || 'desconocido'}`;
-        });
+      // 3. Crear amparos nuevos en lote
+      if (amparosNuevos.length > 0) {
+        const response: ApiResponse<AmparosBatchResponse | AmparoPolizaDto[]> | undefined =
+          await firstValueFrom(this.polizasService.postAmparos(amparosNuevos));
 
-        // Actualizar los IDs de los amparos que sí se crearon para no duplicarlos
-        const creados = batchData?.creados || [];
-        if (creados.length > 0) {
-          creados.forEach((creado) => {
-            const fila = this.filasFormArray.controls.find(
-              (c) => Number(c.get('amparo')?.value) === Number(creado.amparo_id)
-            );
-            if (fila && creado.id) {
-              fila.patchValue({ id: creado.id });
-            }
+        // El MID registra los amparos de a uno. Si alguno falla, responde Status 206
+        // con { creados, errores: [{ amparo, error }] }
+        const batchData = response?.Data as AmparosBatchResponse | undefined;
+        const esParcial =
+          response?.Status === 206 ||
+          (batchData?.errores != null && batchData.errores.length > 0);
+
+        if (esParcial) {
+          const errores = batchData?.errores || [];
+          const nombresErrores = errores.map((err) => {
+            const amparoId = err.amparo?.amparo_id;
+            const param = this.amparos.find((a) => Number(a.Id) === Number(amparoId));
+            return param ? param.Nombre : `Amparo #${amparoId || 'desconocido'}`;
           });
-          this.datosExitentes = true;
+
+          // Actualizar los IDs de los amparos que sí se crearon para no duplicarlos
+          this.actualizarIdsCreados(batchData?.creados || []);
+
+          const detalle = nombresErrores.length > 0
+            ? `Los siguientes amparos no pudieron ser registrados: ${nombresErrores.join(', ')}.`
+            : 'Algunos amparos no pudieron ser registrados.';
+
+          this.alertService.showErrorAlert(
+            `${detalle} Por favor verifique los datos e intente nuevamente.`,
+            'Registro parcial de garantías'
+          );
+          return;
         }
 
-        const detalle = nombresErrores.length > 0
-          ? `Los siguientes amparos no pudieron ser registrados: ${nombresErrores.join(', ')}.`
-          : 'Algunos amparos no pudieron ser registrados.';
+        if (!response?.Success) {
+          this.alertService.showErrorAlert(
+            response?.Message || 'Ocurrió un error al guardar las garantías',
+            'Error al guardar amparos'
+          );
+          return;
+        }
 
-        this.alertService.showErrorAlert(
-          `${detalle} Por favor verifique los datos e intente nuevamente.`,
-          'Registro parcial de garantías'
-        );
-        return;
+        const creados = Array.isArray(response.Data) ? response.Data : [];
+        this.actualizarIdsCreados(creados);
       }
 
-      if (response?.Success) {
-        this.alertService.showSuccessAlert(
-          'La información de garantías se ha guardado correctamente',
-          'Datos guardados'
-        );
-        this.nextStep.emit();
-      } else {
-        this.alertService.showErrorAlert(
-          response?.Message || 'Ocurrió un error al guardar las garantías',
-          'Error al guardar amparos'
-        );
-      }
+      this.sincronizarIdsOriginales();
+      this.alertService.showSuccessAlert(
+        'La información de garantías se ha guardado correctamente',
+        'Datos guardados'
+      );
+      this.nextStep.emit();
     } catch (error: unknown) {
       const err = error as { message?: string } | undefined;
       this.alertService.showErrorAlert(
@@ -267,6 +288,26 @@ export class PasoGarantiasComponent implements OnInit {
         'Error al enviar amparo'
       );
     }
+  }
+
+  private actualizarIdsCreados(creados: AmparoPolizaDto[]): void {
+    creados.forEach((creado) => {
+      if (!creado?.id) return;
+      const fila = this.filasFormArray.controls.find(
+        (c) => Number(c.get('amparo')?.value) === Number(creado.amparo_id)
+      );
+      if (fila) {
+        fila.patchValue({ id: Number(creado.id) }, { emitEvent: false });
+      }
+    });
+    this.sincronizarIdsOriginales();
+  }
+
+  private sincronizarIdsOriginales(): void {
+    this.idsOriginales = this.filasFormArray.controls
+      .map((c) => Number(c.get('id')?.value))
+      .filter((id) => Number.isFinite(id) && id > 0);
+    this.datosExitentes = this.idsOriginales.length > 0;
   }
 
   get filasFormArray(): FormArray {
@@ -455,8 +496,9 @@ export class PasoGarantiasComponent implements OnInit {
   prepareFormData(): AmparoPolizaDto[] {
     return this.filasFormArray.controls.map((control) => {
       const formGroup = control as FormGroup;
-      return {
-        id: formGroup.get('id')?.value ?? null,
+      const idRaw = formGroup.get('id')?.value;
+      const dto: AmparoPolizaDto = {
+        ...(idRaw ? { id: Number(idRaw) } : {}),
         amparo_id: formGroup.get('amparo')?.value,
         suficiencia: Number(
           formGroup.get('suficienciaSalarios')?.enabled
@@ -469,6 +511,7 @@ export class PasoGarantiasComponent implements OnInit {
           ? 1
           : 2,
       };
+      return dto;
     });
   }
 

@@ -289,6 +289,18 @@
                           formControlName="descripcion"
                           placeholder="Ingresa la redacción oficial de la cláusula..."
                         ></app-editor-enriquecido>
+                        @if (tieneVariablesPlantilla(clausula.get('descripcion')?.value)) {
+                          <div class="clausula-preview-box mt-3">
+                            <div class="clausula-preview-header">
+                              <mat-icon>visibility</mat-icon>
+                              <span>Vista previa renderizada con los datos del contrato</span>
+                            </div>
+                            <div
+                              class="read-only-content clausula-preview-content"
+                              [innerHTML]="renderizarDescripcionClausula(clausula.get('descripcion')?.value)"
+                            ></div>
+                          </div>
+                        }
                       } @else {
                         <div
                           class="read-only-content"
@@ -332,6 +344,18 @@
                                     formControlName="descripcion"
                                     placeholder="Redacción del parágrafo..."
                                   ></app-editor-enriquecido>
+                                  @if (tieneVariablesPlantilla(paragrafo.get('descripcion')?.value)) {
+                                    <div class="clausula-preview-box mt-2">
+                                      <div class="clausula-preview-header">
+                                        <mat-icon>visibility</mat-icon>
+                                        <span>Vista previa renderizada del parágrafo</span>
+                                      </div>
+                                      <div
+                                        class="read-only-content paragrafo-read-only clausula-preview-content"
+                                        [innerHTML]="renderizarDescripcionClausula(paragrafo.get('descripcion')?.value)"
+                                      ></div>
+                                    </div>
+                                  }
                                 } @else {
                                   <div
                                     class="read-only-content paragrafo-read-only"

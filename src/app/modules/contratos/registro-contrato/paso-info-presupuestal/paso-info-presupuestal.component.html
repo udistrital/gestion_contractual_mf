@@ -164,7 +164,7 @@
               <mat-icon>payments</mat-icon>
               <span>3. VALORES CONTRACTUALES, ORDENACIÓN Y PAGOS</span>
             </div>
-            <span class="bloque-badge">10 CAMPOS OBLIGATORIOS</span>
+            <span class="bloque-badge">9 CAMPOS OBLIGATORIOS</span>
           </div>
 
           <div class="bloque-body p-3">
@@ -255,7 +255,7 @@
               </div>
 
               <!-- Tipo Gasto -->
-              <div class="col-12 col-md-4">
+              <div class="col-12 col-md-6">
                 <app-searchable-select
                   label="Tipo de Gasto"
                   icon="category"
@@ -268,25 +268,12 @@
               </div>
 
               <!-- Tema Gasto Inversión -->
-              <div class="col-12 col-md-4">
+              <div class="col-12 col-md-6">
                 <app-searchable-select
                   label="Tema Gasto Inversión"
                   icon="trending_up"
                   [items]="tema_gasto"
                   [control]="form.get('temaGasto')"
-                  [soloLectura]="viewMode()"
-                  [required]="true"
-                >
-                </app-searchable-select>
-              </div>
-
-              <!-- Medio Pago -->
-              <div class="col-12 col-md-4">
-                <app-searchable-select
-                  label="Medio de Pago"
-                  icon="payment"
-                  [items]="medios_pago"
-                  [control]="form.get('medioPago')"
                   [soloLectura]="viewMode()"
                   [required]="true"
                 >
@@ -319,18 +306,6 @@
                   </mat-form-field>
                 </div>
               }
-
-              <!-- Checkboxes Operativos -->
-              <div class="col-12 pt-2">
-                <div class="checkboxes-fila">
-                  <mat-checkbox formControlName="clausulaRegistroPresupuestal" class="checkbox-institucional">
-                    Sujeto a Registro Presupuestal previo a la ejecución (CRP)
-                  </mat-checkbox>
-                  <mat-checkbox formControlName="reversarSaldos" class="checkbox-institucional">
-                    Autorizar reversión automática de saldos no ejecutados
-                  </mat-checkbox>
-                </div>
-              </div>
 
               <!-- Sub-bloque Cláusula Forma de Pago -->
               <div class="col-12">

@@ -36,6 +36,11 @@ import {
   ParametroResponse,
   SimpleItem,
 } from 'src/app/types/types';
+import {
+  filtrarRegimenesContratacion,
+  filtrarTiposContrato,
+  resolverProcedimientoOtrosId,
+} from '../selectores-registro.utils';
 
 @Component({
     selector: 'app-paso-info-general',
@@ -59,7 +64,6 @@ export class PasoInfoGeneralComponent implements OnInit {
     'modalidadSeleccionId',
     'regimenContratacionId',
     'tipologiaEspecificaId',
-    'procedimientoId',
   ] as const;
 
   contratoGeneral = input<ContratoGeneral>();
@@ -68,6 +72,7 @@ export class PasoInfoGeneralComponent implements OnInit {
   nextStep = output<void>();
   tipoCompromisoChange = output<string>();
   aplicaPolizaChange = output<string>();
+  unidadEjecutoraChange = output<number | null>();
   contratoGuardado = output<number>();
 
   roles: string[] = [];
@@ -151,7 +156,7 @@ export class PasoInfoGeneralComponent implements OnInit {
     modalidadSeleccionId: [null as number | null, Validators.required],
     tipologiaEspecificaId: [null as number | null, Validators.required],
     regimenContratacionId: [null as number | null, Validators.required],
-    procedimientoId: [null as number | null, Validators.required],
+    procedimientoId: [null as number | null],
     plazoEjecucion: [null as number | null, [Validators.required, Validators.pattern('^[0-9]*$')]],
     unidadEjecucionId: [null as number | null, Validators.required],
   });
@@ -159,10 +164,13 @@ export class PasoInfoGeneralComponent implements OnInit {
   //Parametros (Opciones)
   tiposCompromisos: ParametroResponse[] = [];
   tiposContratos: ParametroResponse[] = [];
+  private tiposContratoCatalogoCargado = false;
   modalidadesSeleccion: ParametroResponse[] = [];
   tipologiasEspecificas: ParametroResponse[] = [];
   regimenesContratacion: ParametroResponse[] = [];
+  private regimenesCatalogo: ParametroResponse[] = [];
   procedimientos: ParametroResponse[] = [];
+  private procedimientoOtrosId: number | null = null;
   unidadesEjecucion: ParametroResponse[] = [];
   // orden-contrato
   perfilesContratista: ParametroResponse[] = [];
@@ -217,6 +225,7 @@ export class PasoInfoGeneralComponent implements OnInit {
     // Las opciones dependientes (tipo de contrato, tipología, perfil) también
     // se cargan en modo visualización para poder mostrar los valores guardados.
     await this.processRoles();
+    this.setupUnidadEjecutoraChange();
     this.setuptipoCompromisoId();
     this.setuptipoContratoId();
     if (!this.viewMode()) {
@@ -231,6 +240,28 @@ export class PasoInfoGeneralComponent implements OnInit {
     this.formInfoGeneral.statusChanges.subscribe(() => {
       this.stepCompleted.emit(this.formInfoGeneral.valid);
     });
+  }
+
+  private setupUnidadEjecutoraChange(): void {
+    this.formInfoGeneral.get('unidadEjecutoraId')?.valueChanges.subscribe((val) => {
+      this.unidadEjecutoraChange.emit(val ? Number(val) : null);
+    });
+    const valorInicial = this.formInfoGeneral.getRawValue().unidadEjecutoraId;
+    this.unidadEjecutoraChange.emit(valorInicial ? Number(valorInicial) : null);
+  }
+
+  private aplicarRegimenContratacion(regimenGuardadoId?: number | null): void {
+    this.regimenesContratacion = filtrarRegimenesContratacion(
+      this.regimenesCatalogo,
+      regimenGuardadoId,
+      this.viewMode()
+    );
+    if (!this.contratoGeneral()?.id && !this.viewMode() && this.regimenesContratacion.length === 1) {
+      this.formInfoGeneral.patchValue(
+        { regimenContratacionId: Number(this.regimenesContratacion[0].Id) },
+        { emitEvent: false }
+      );
+    }
   }
 
   private setuptipoCompromisoId() {
@@ -313,8 +344,16 @@ export class PasoInfoGeneralComponent implements OnInit {
         this.unidadesEjecutorasParametros = data[environment.UNIDAD_EJECUTORA_ID] || [];
         this.tiposCompromisos = data[environment.TIPO_COMPROMISO_ID];
         this.modalidadesSeleccion = data[environment.MODALIDAD_SELECCION_ID];
-        this.regimenesContratacion = data[environment.REGIMEN_CONTRATACION_ID];
-        this.procedimientos = data[environment.PROCEDIMIENTO_ID];
+        this.regimenesCatalogo = data[environment.REGIMEN_CONTRATACION_ID] || [];
+        this.procedimientos = data[environment.PROCEDIMIENTO_ID] || [];
+        this.procedimientoOtrosId = resolverProcedimientoOtrosId(this.procedimientos);
+        this.aplicarRegimenContratacion(this.contratoGeneral()?.regimen_contratacion_id);
+        if (!this.contratoGeneral()?.id && !this.viewMode() && this.procedimientoOtrosId !== null) {
+          this.formInfoGeneral.patchValue(
+            { procedimientoId: this.procedimientoOtrosId },
+            { emitEvent: false }
+          );
+        }
         this.unidadesEjecucion = data[environment.UNIDAD_EJECUCION_ID];
         this.vigenciasContrato = (data[environment.VIGENCIA_ID] || []).sort(
           (a, b) => Number(b.Nombre) - Number(a.Nombre)
@@ -450,10 +489,26 @@ export class PasoInfoGeneralComponent implements OnInit {
   }
 
   CargartipoContratoIds(id_compromiso: number) {
-    this.tiposContratos = this.parametrosService.getParametroPorPadreIdyTipoId(
+    const catalogo = this.parametrosService.getParametroPorPadreIdyTipoId(
       id_compromiso,
       environment.TIPO_CONTRATO_ID,
     );
+    this.tiposContratoCatalogoCargado = catalogo.length > 0;
+    this.tiposContratos = filtrarTiposContrato(
+      catalogo,
+      this.contratoGeneral()?.tipo_contrato_id,
+      this.viewMode()
+    );
+    this.limpiarTipoContratoNoPermitido();
+  }
+
+  private limpiarTipoContratoNoPermitido(): void {
+    if (!this.viewMode() && this.tiposContratoCatalogoCargado) {
+      const actual = Number(this.formInfoGeneral.get('tipoContratoId')?.value);
+      if (actual && !this.tiposContratos.some((t) => Number(t.Id) === actual)) {
+        this.formInfoGeneral.get('tipoContratoId')?.setValue(null, { emitEvent: false });
+      }
+    }
   }
 
   CargartipologiaEspecificaId(id_contrato: number) {
@@ -495,6 +550,19 @@ export class PasoInfoGeneralComponent implements OnInit {
     if (!data) return;
 
     this.incluirUnidadGuardada(data.unidad_ejecutora_id);
+    this.aplicarRegimenContratacion(data.regimen_contratacion_id);
+    const regimenPermitido =
+      !this.viewMode() &&
+      this.regimenesCatalogo.length > 0 &&
+      data.regimen_contratacion_id != null &&
+      !this.regimenesContratacion.some((r) => Number(r.Id) === Number(data.regimen_contratacion_id))
+        ? (this.regimenesContratacion.length === 1
+            ? Number(this.regimenesContratacion[0].Id)
+            : null)
+        : (data.regimen_contratacion_id ??
+          (this.regimenesContratacion.length === 1
+            ? Number(this.regimenesContratacion[0].Id)
+            : null));
     const formData = {
       unidadEjecutoraId: data.unidad_ejecutora_id,
       vigenciaId: data.vigencia_id ?? null,
@@ -505,12 +573,17 @@ export class PasoInfoGeneralComponent implements OnInit {
       aplicaPoliza: data.aplica_poliza === true ? '1' : data.aplica_poliza === false ? '0' : '',
       modalidadSeleccionId: data.modalidad_seleccion_id,
       tipologiaEspecificaId: data.tipologia_especifica_id,
-      regimenContratacionId: data.regimen_contratacion_id,
-      procedimientoId: data.procedimiento_id,
+      regimenContratacionId: regimenPermitido,
+      procedimientoId: data.procedimiento_id ?? this.procedimientoOtrosId ?? null,
       plazoEjecucion: data.plazo_ejecucion,
       unidadEjecucionId: data.unidad_ejecucion_id,
     };
     this.formInfoGeneral.patchValue(formData);
+    // Revalidar después de patchValue para que un contrato histórico con tipo no permitido no lo conserve en edición.
+    this.limpiarTipoContratoNoPermitido();
+    this.unidadEjecutoraChange.emit(
+      data.unidad_ejecutora_id ? Number(data.unidad_ejecutora_id) : null
+    );
     if (data.id) {
       this.formInfoGeneral.get('vigenciaId')?.disable({ emitEvent: false });
     }
@@ -711,7 +784,7 @@ export class PasoInfoGeneralComponent implements OnInit {
       modalidad_seleccion_id: formData.modalidadSeleccionId,
       tipologia_especifica_id: formData.tipologiaEspecificaId,
       regimen_contratacion_id: formData.regimenContratacionId,
-      procedimiento_id: formData.procedimientoId,
+      procedimiento_id: formData.procedimientoId ?? this.procedimientoOtrosId ?? null,
       plazo_ejecucion: Number(formData.plazoEjecucion),
       unidad_ejecucion_id: formData.unidadEjecucionId,
       unidad_ejecutora_id: unidadSeleccionada,

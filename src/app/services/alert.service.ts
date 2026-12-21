@@ -36,6 +36,28 @@ export class AlertService {
     });
   }
 
+  showSuccessChoiceAlert(
+    text: string,
+    title: string = 'Operación exitosa',
+    confirmButtonText: string = 'Terminar edición',
+    cancelButtonText: string = 'Seguir editando'
+  ): Promise<SweetAlertResult> {
+    return Swal.fire({
+      icon: 'success',
+      title,
+      text,
+      showCancelButton: true,
+      confirmButtonText,
+      cancelButtonText,
+      reverseButtons: true,
+      customClass: {
+        confirmButton: 'alertaConfirmarBoton',
+        cancelButton: 'alertaCancelarBoton',
+        icon: 'alertaIconoSuccess',
+      },
+    });
+  }
+
   showErrorAlert(text: string, title: string = 'Error') {
     Swal.fire({
       icon: 'error',
