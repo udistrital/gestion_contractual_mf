@@ -417,8 +417,13 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
       this.form.getRawValue().documentoContratista;
     const tipoPersonaId =
       this.datosContratista.proveedor?.tipo_persona_id ||
-      (this.datosContratista as any).tipo_persona_id ||
-      1;
+      (this.datosContratista as any).tipo_persona_id;
+    if (!tipoPersonaId) {
+      this.alertService.showErrorAlert(
+        'No se pudo identificar el tipo de persona del contratista. Consúltelo de nuevo y, si continúa, comuníquese con soporte.'
+      );
+      return;
+    }
     // Con el contratista bloqueado el control está deshabilitado y no cuenta en la validez.
     const claseProveedorId = this.form.getRawValue().claseContratista;
     if (!claseProveedorId) {
