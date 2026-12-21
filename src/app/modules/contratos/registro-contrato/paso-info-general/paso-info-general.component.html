@@ -197,19 +197,6 @@
               </app-searchable-select>
             </div>
 
-            <!-- Procedimiento -->
-            <div class="col-12 col-md-6">
-              <app-searchable-select
-                label="Procedimiento (Código de trámite)"
-                icon="rule"
-                [items]="procedimientos"
-                [control]="formInfoGeneral.get('procedimientoId')"
-                [soloLectura]="viewMode()"
-                [required]="true"
-              >
-              </app-searchable-select>
-            </div>
-
             <!-- Fecha Suscripción Estudios Previos -->
             @if (showContratoFields && campoAplica('fechaSuscripcionEstudios')) {
               <div class="col-12 col-md-6">
