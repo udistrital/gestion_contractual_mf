@@ -408,5 +408,95 @@ describe('PasoInfoPresupuestalComponent', () => {
       );
       expect(payload).not.toHaveProperty('medio_pago_id');
     });
+
+    it('al editar un contrato con valores ya no permitidos los descarta del formulario y no los vuelve a guardar', async () => {
+      const { localComponent } = await montarConCatalogo(6818, {
+        id: 120,
+        unidad_ejecutora_id: 6818,
+        tipo_moneda_id: 6637, // GBP (ya no permitida)
+        tipo_gasto_id: 3, // Operación Comercial (ya no permitida)
+        origen_recursos_id: 10, // Genérico (ya no permitido)
+        origen_presupuesto_id: 106, // Otros (ya no permitido)
+        valor_pesos: 1500000,
+        modo_pago: 'Un solo pago',
+      });
+
+      const raw = localComponent.form.getRawValue();
+      expect(raw.tipoMoneda).toBeNull();
+      expect(raw.tipoGasto).toBeNull();
+      expect(raw.origenRecurso).toBeNull();
+      expect(raw.origenPresupuesto).toBe(104); // 4 - Propio de Rectoría
+      expect(localComponent.form.valid).toBe(false);
+    });
+
+    it('en modo visualización conserva los valores históricos aunque ya no estén en el catálogo filtrado', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        declarations: [PasoInfoPresupuestalComponent],
+        providers: [
+          {
+            provide: ParametrosService,
+            useValue: {
+              getParametrosPorTipo: jest.fn().mockResolvedValue(parametrosCatalogo),
+              getParametroPorPadreIdyTipoId: jest.fn().mockReturnValue([]),
+            },
+          },
+          {
+            provide: AlertService,
+            useValue: {
+              showErrorAlert: jest.fn().mockResolvedValue(true),
+              showSuccessAlert: jest.fn().mockResolvedValue(true),
+            },
+          },
+          {
+            provide: OrdenadoresSupervisoresContratacionMidService,
+            useValue: {
+              getRolOrdenadores: jest.fn().mockReturnValue(of({ Status: 200, Data: [] })),
+              getOrdenadorActuales: jest.fn().mockReturnValue(of({ Status: 200, Data: [] })),
+            },
+          },
+          {
+            provide: CdpsService,
+            useValue: {
+              getLocalCDP: jest.fn().mockReturnValue([]),
+              updateLocalCDP: jest.fn(),
+              get: jest.fn().mockReturnValue(of({ Status: 200, Data: [] })),
+            },
+          },
+          {
+            provide: ContratoGeneralCrudService,
+            useValue: {
+              getOrdenadores: jest.fn().mockReturnValue(of({ Data: [] })),
+              getCdps: jest.fn().mockReturnValue(of({ Data: [] })),
+            },
+          },
+        ],
+        schemas: [NO_ERRORS_SCHEMA],
+      });
+      const localFixture = TestBed.createComponent(PasoInfoPresupuestalComponent);
+      const localComponent = localFixture.componentInstance;
+      localFixture.componentRef.setInput('viewMode', true);
+      localFixture.componentRef.setInput('unidadEjecutoraId', 6818);
+      localFixture.componentRef.setInput('contratoGeneral', {
+        id: 121,
+        unidad_ejecutora_id: 6818,
+        tipo_moneda_id: 6637,
+        tipo_gasto_id: 3,
+        origen_recursos_id: 10,
+        origen_presupuesto_id: 106,
+        valor_pesos: 1500000,
+        modo_pago: 'Un solo pago',
+      } as ContratoGeneral);
+      localFixture.detectChanges();
+      await localFixture.whenStable();
+      await new Promise((r) => setTimeout(r));
+      localFixture.detectChanges();
+
+      const raw = localComponent.form.getRawValue();
+      expect(raw.tipoMoneda).toBe(6637);
+      expect(raw.tipoGasto).toBe(3);
+      expect(raw.origenRecurso).toBe(10);
+      expect(raw.origenPresupuesto).toBe(106);
+    });
   });
 });

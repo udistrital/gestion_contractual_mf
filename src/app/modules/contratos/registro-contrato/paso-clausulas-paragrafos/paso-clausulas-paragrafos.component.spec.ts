@@ -1098,13 +1098,15 @@ describe('PasoClausulasParagrafosComponent', () => {
         expect(finalizarSpy).not.toHaveBeenCalled();
       });
 
-      it('si falla el guardado en el servidor (PUT y POST fallan), muestra error y no pregunta por terminar edición', async () => {
+      it('si falla el guardado en el servidor (PUT y POST fallan), muestra error, emite stepCompleted(false) y no pregunta por terminar edición', async () => {
         const clausulasService = TestBed.inject(ClausulasParagrafosService);
         (clausulasService.put as jest.Mock).mockReturnValue(throwError(() => ({ status: 500 })));
         (clausulasService.post as jest.Mock).mockReturnValue(throwError(() => ({ status: 500 })));
 
         const finalizarSpy = jest.fn();
+        const completados: boolean[] = [];
         component.finalizarEdicion.subscribe(finalizarSpy);
+        component.stepCompleted.subscribe((estado) => completados.push(estado));
 
         component.guardarYContinuar();
         await new Promise((r) => setTimeout(r));
@@ -1114,12 +1116,66 @@ describe('PasoClausulasParagrafosComponent', () => {
           expect.stringContaining('No fue posible guardar el clausulado')
         );
         expect(finalizarSpy).not.toHaveBeenCalled();
+        expect(completados).toContain(false);
+        expect(completados).not.toContain(true);
+      });
+
+      it('si POST responde sin éxito tras fallar PUT, emite stepCompleted(false) y no true', async () => {
+        const clausulasService = TestBed.inject(ClausulasParagrafosService);
+        (clausulasService.put as jest.Mock).mockReturnValue(throwError(() => ({ status: 500 })));
+        (clausulasService.post as jest.Mock).mockReturnValue(of({ Success: false, Data: null }));
+
+        const completados: boolean[] = [];
+        component.stepCompleted.subscribe((estado) => completados.push(estado));
+
+        component.guardarYContinuar();
+        await new Promise((r) => setTimeout(r));
+
+        expect(completados).toEqual([false]);
       });
     });
 
     describe('Renderizado de amparos, plazo y vista previa en cláusulas editables', () => {
       const plantillaAmparos =
         'Garantía única que ampare:[% if amparos %][% for amparo in amparos %][% endfor %]<table><tr><td>AMPAROSUFICIENCIADESCRIPCIÓN</td></tr><tr><td>{{ amparo.nombre }}</td><td>{{ amparo.suficiencia }}</td><td>{{ amparo.descripcion }}</td></tr></table>{% endif %}';
+
+      it('conserva intactos valores monetarios como $1.500.000 en la descripción de amparos y especificaciones', () => {
+        component.amparosCatalogo = [{ Id: 6604, Nombre: 'Amparo de Cumplimiento' }];
+        component.amparosList = [
+          {
+            id: 1,
+            contrato_general_id: 95,
+            poliza_id: null,
+            amparo_id: 6604,
+            tipo_valor_amparo_id: 2,
+            suficiencia: 10,
+            valor: null,
+            descripcion: 'Cubrimiento mínimo de $1.500.000 y recargo $$ extra',
+            fecha_inicio: null,
+            fecha_fin: null,
+            activo: true,
+          },
+        ];
+        component.especificacionesList = [
+          {
+            id: 1,
+            descripcion: 'Equipo de $1.500.000',
+            cantidad: 1,
+            valor_unitario: 1500000,
+            valor_total: 1500000,
+          },
+        ];
+
+        const htmlAmparos = (component.renderizarDescripcionClausula(plantillaAmparos) as any)
+          .changingThisBreaksApplicationSecurity;
+        expect(htmlAmparos).toContain('$1.500.000');
+        expect(htmlAmparos).toContain('$$ extra');
+
+        const htmlEsp = (
+          component.renderizarDescripcionClausula('{% if especificaciones %}x{% endif %}') as any
+        ).changingThisBreaksApplicationSecurity;
+        expect(htmlEsp).toContain('Equipo de $1.500.000');
+      });
 
       it('renderiza el bloque de amparos como tabla con nombre del catálogo, suficiencia y descripción', () => {
         component.amparosCatalogo = [

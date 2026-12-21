@@ -426,5 +426,13 @@ describe('RegistroContratoComponent', () => {
       expect(component.pasosGuardados.has('clausulas')).toBe(true);
       expect(mockRouter.navigate).toHaveBeenCalledWith(['/gestion-contractual/contratos/consultar']);
     });
+
+    it('onPasoClausulasCompleted(false) desmarca cláusulas de pasosGuardados cuando falla el guardado', () => {
+      component.onPasoClausulasCompleted(true);
+      expect(component.pasosGuardados.has('clausulas')).toBe(true);
+
+      component.onPasoClausulasCompleted(false);
+      expect(component.pasosGuardados.has('clausulas')).toBe(false);
+    });
   });
 });

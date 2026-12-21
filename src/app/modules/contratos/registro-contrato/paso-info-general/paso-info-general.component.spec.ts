@@ -762,4 +762,41 @@ describe('PasoInfoGeneralComponent: selectores ajustados (#436)', () => {
     component.formInfoGeneral.patchValue({ unidadEjecutoraId: IDEXUD });
     expect(emitidas).toEqual([IDEXUD]);
   });
+
+  it('al editar un contrato con Comisión de Estudios limpia tipoContratoId tras patchValue y corrige régimen histórico', async () => {
+    const edicion = await montarConCatalogos({
+      contrato: {
+        id: 88,
+        unidad_ejecutora_id: RECTORIA,
+        tipo_compromiso_id: environment.CONTRATO_ID,
+        tipo_contrato_id: 6542,
+        regimen_contratacion_id: 1,
+        modalidad_seleccion_id: 3,
+        tipologia_especifica_id: 4,
+        plazo_ejecucion: 6,
+        unidad_ejecucion_id: 1,
+      },
+    });
+
+    expect(edicion.component.tiposContratos.map((t) => t.Id)).toEqual([6546]);
+    expect(edicion.component.formInfoGeneral.getRawValue().tipoContratoId).toBeNull();
+    expect(edicion.component.formInfoGeneral.getRawValue().regimenContratacionId).toBe(55);
+    expect(edicion.component.formInfoGeneral.valid).toBe(false);
+
+    TestBed.resetTestingModule();
+    const vista = await montarConCatalogos({
+      viewMode: true,
+      contrato: {
+        id: 89,
+        unidad_ejecutora_id: RECTORIA,
+        tipo_compromiso_id: environment.CONTRATO_ID,
+        tipo_contrato_id: 6542,
+        regimen_contratacion_id: 1,
+      },
+    });
+
+    expect(vista.component.tiposContratos.map((t) => t.Id)).toEqual([6546, 6542]);
+    expect(vista.component.formInfoGeneral.getRawValue().tipoContratoId).toBe(6542);
+    expect(vista.component.formInfoGeneral.getRawValue().regimenContratacionId).toBe(1);
+  });
 });
