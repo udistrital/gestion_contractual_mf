@@ -232,6 +232,22 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
 
     if (!soloLectura) {
       const actual = this.form.getRawValue();
+      const validarControl = (
+        controlName: 'tipoMoneda' | 'tipoGasto' | 'origenRecurso',
+        filtrados: ParametroResponse[],
+        catalogoRaw: ParametroResponse[]
+      ) => {
+        const valor = actual[controlName];
+        const validado = this.validarEnCatalogo(valor, filtrados, catalogoRaw);
+        if (valor != null && validado === null) {
+          this.form.get(controlName)?.setValue(null);
+        }
+      };
+
+      validarControl('tipoMoneda', this.monedas, this.monedasCatalogo);
+      validarControl('tipoGasto', this.gastos, this.gastosCatalogo);
+      validarControl('origenRecurso', this.origen_recursos, this.origenRecursosCatalogo);
+
       const origenCtrl = this.form.get('origenPresupuesto');
       if (this.origen_presupuestos.length === 1) {
         const unicoId = Number(this.origen_presupuestos[0].Id);
@@ -243,6 +259,8 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
         if (actualOrigen && !this.origen_presupuestos.some((p) => Number(p.Id) === actualOrigen)) {
           origenCtrl?.setValue(null);
         }
+      } else if (this.origenPresupuestosCatalogo.length > 0 && actual.origenPresupuesto != null) {
+        origenCtrl?.setValue(null);
       }
 
       if (!contrato?.tema_gasto_inversion_id && !actual.temaGasto) {
@@ -255,6 +273,24 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     this.cdRef.detectChanges();
   }
 
+  /**
+   * En edición descarta un ID guardado que ya no existe en el catálogo filtrado.
+   * En visualización o si el catálogo aún no tiene registros, conserva el valor.
+   */
+  private validarEnCatalogo(
+    id: number | null | undefined,
+    filtrados: ParametroResponse[],
+    catalogoRaw: ParametroResponse[]
+  ): number | null {
+    if (id == null) {
+      return null;
+    }
+    if (this.viewMode() || catalogoRaw.length === 0) {
+      return Number(id);
+    }
+    return filtrados.some((p) => Number(p.Id) === Number(id)) ? Number(id) : null;
+  }
+
   private loadSavedData(): void {
     try {
       const contratoGeneral = this.contratoGeneral();
@@ -263,22 +299,46 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       this.contratoCargadoId = contratoGeneral.id;
       this.cargandoPresupuestal = true;
       const actual = this.form.getRawValue();
+      const origenGuardado = this.validarEnCatalogo(
+        contratoGeneral.origen_presupuesto_id,
+        this.origen_presupuestos,
+        this.origenPresupuestosCatalogo
+      );
+      const origenActual = this.validarEnCatalogo(
+        actual.origenPresupuesto,
+        this.origen_presupuestos,
+        this.origenPresupuestosCatalogo
+      );
       const formValues = {
-        tipoGasto: contratoGeneral.tipo_gasto_id ?? actual.tipoGasto ?? null,
+        tipoGasto:
+          this.validarEnCatalogo(contratoGeneral.tipo_gasto_id, this.gastos, this.gastosCatalogo) ??
+          this.validarEnCatalogo(actual.tipoGasto, this.gastos, this.gastosCatalogo),
         origenPresupuesto:
-          contratoGeneral.origen_presupuesto_id ??
-          actual.origenPresupuesto ??
+          origenGuardado ??
+          origenActual ??
           (this.origen_presupuestos.length === 1 ? Number(this.origen_presupuestos[0].Id) : null),
         temaGasto:
           contratoGeneral.tema_gasto_inversion_id ??
           actual.temaGasto ??
           resolverTemaGastoDefectoId(this.tema_gasto),
-        tipoMoneda: contratoGeneral.tipo_moneda_id ?? actual.tipoMoneda ?? null,
+        tipoMoneda:
+          this.validarEnCatalogo(contratoGeneral.tipo_moneda_id, this.monedas, this.monedasCatalogo) ??
+          this.validarEnCatalogo(actual.tipoMoneda, this.monedas, this.monedasCatalogo),
         valorContrato:
           contratoGeneral.valor_pesos != null
             ? String(contratoGeneral.valor_pesos)
             : (actual.valorContrato || ''),
-        origenRecurso: contratoGeneral.origen_recursos_id ?? actual.origenRecurso ?? null,
+        origenRecurso:
+          this.validarEnCatalogo(
+            contratoGeneral.origen_recursos_id,
+            this.origen_recursos,
+            this.origenRecursosCatalogo
+          ) ??
+          this.validarEnCatalogo(
+            actual.origenRecurso,
+            this.origen_recursos,
+            this.origenRecursosCatalogo
+          ),
         formaPago: contratoGeneral.modo_pago ?? actual.formaPago ?? '',
       };
 

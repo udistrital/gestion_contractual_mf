@@ -1612,13 +1612,13 @@ export class PasoClausulasParagrafosComponent implements OnInit {
             }
             resolve(true);
           } else {
-            this.stepCompleted.emit(true);
+            this.stepCompleted.emit(false);
             resolve(false);
           }
         },
         error: (error) => {
           console.warn('POST contratos/:id no respondió con éxito, manteniendo en cache local:', error);
-          this.stepCompleted.emit(true);
+          this.stepCompleted.emit(false);
           resolve(false);
         },
       });
@@ -1977,7 +1977,7 @@ export class PasoClausulasParagrafosComponent implements OnInit {
             </div>
           </div>
         `;
-        render = render.replace(regexBloqueEsp, tablaEspHtml);
+        render = render.replace(regexBloqueEsp, () => tablaEspHtml);
       } else {
         render = render.replace(regexBloqueEsp, '');
       }
@@ -2019,7 +2019,7 @@ export class PasoClausulasParagrafosComponent implements OnInit {
             </div>
           </div>
         `;
-        render = render.replace(regexBloqueAmparos, tablaAmparosHtml);
+        render = render.replace(regexBloqueAmparos, () => tablaAmparosHtml);
       } else {
         render = render.replace(
           regexBloqueAmparos,
@@ -2032,7 +2032,7 @@ export class PasoClausulasParagrafosComponent implements OnInit {
     const objeto = this.obtenerObjetoContrato();
     render = render.replace(
       /\{\{\s*objeto\s*\}\}/gi,
-      objeto || '<span class="minuta-var-placeholder">[Objeto del contrato pendiente de definir]</span>'
+      () => objeto || '<span class="minuta-var-placeholder">[Objeto del contrato pendiente de definir]</span>'
     );
 
     // 3. Interpolación de Actividades Específicas
@@ -2049,19 +2049,19 @@ export class PasoClausulasParagrafosComponent implements OnInit {
             ${actividadesFormateadas}
           </div>
         `;
-        render = render.replace(/\{\{\s*actividades\s*\}\}/gi, actividadesHtml);
+        render = render.replace(/\{\{\s*actividades\s*\}\}/gi, () => actividadesHtml);
       } else {
         render = render.replace(
           /\{\{\s*actividades\s*\}\}/gi,
-          '<span class="minuta-var-placeholder">[Actividades específicas pendientes de registrar]</span>'
+          () => '<span class="minuta-var-placeholder">[Actividades específicas pendientes de registrar]</span>'
         );
       }
     }
 
     // 4. Cláusula de Valor y Presupuesto (Manejo singular y Múltiples CDPs)
     const { valorTexto, valorPesos } = this.obtenerValorContrato();
-    render = render.replace(/\{\{\s*valorTexto\s*\}\}/gi, valorTexto || '[VALOR EN LETRAS]');
-    render = render.replace(/\{\{\s*(?:valorPesos|valor_pesos)\s*\}\}/gi, valorPesos || '0');
+    render = render.replace(/\{\{\s*valorTexto\s*\}\}/gi, () => valorTexto || '[VALOR EN LETRAS]');
+    render = render.replace(/\{\{\s*(?:valorPesos|valor_pesos)\s*\}\}/gi, () => valorPesos || '0');
 
     const cdps = this.obtenerListaCDPs();
 
@@ -2124,20 +2124,14 @@ export class PasoClausulasParagrafosComponent implements OnInit {
       const regexFraseSingularCdp = /con\s+cargo\s+al\s+certificado\s+de\s+Disponibilidad\s+Presupuestal\s+No\.?\s*\{\{\s*numero_cdp_id\s*\}\}\s*del\s+a(?:ñ|n)o\s*\{\{\s*vigencia_cdp\s*\}\}\.?\s*Rubro:\s*\{\{\s*rubro_cdp\s*\}\}\.?/gi;
 
       if (regexFraseSingularCdp.test(render)) {
-        render = render.replace(regexFraseSingularCdp, tablaCdpsHtml);
+        render = render.replace(regexFraseSingularCdp, () => tablaCdpsHtml);
       } else {
-        render = render.replace(
-          /\{\{\s*numero_cdp_id\s*\}\}/gi,
-          cdps.map((c) => c.numero_disponibilidad || c.numero_cdp_id).join(', ')
-        );
-        render = render.replace(
-          /\{\{\s*vigencia_cdp\s*\}\}/gi,
-          [...new Set(cdps.map((c) => c.vigencia || c.vigencia_cdp_id))].join(', ')
-        );
-        render = render.replace(
-          /\{\{\s*rubro_cdp\s*\}\}/gi,
-          cdps.map((c) => c.descripcion || c.rubro || c.nombre_dependencia).filter(Boolean).join('; ')
-        );
+        const numerosCdps = cdps.map((c) => c.numero_disponibilidad || c.numero_cdp_id).join(', ');
+        const vigenciasCdps = [...new Set(cdps.map((c) => c.vigencia || c.vigencia_cdp_id))].join(', ');
+        const rubrosCdps = cdps.map((c) => c.descripcion || c.rubro || c.nombre_dependencia).filter(Boolean).join('; ');
+        render = render.replace(/\{\{\s*numero_cdp_id\s*\}\}/gi, () => numerosCdps);
+        render = render.replace(/\{\{\s*vigencia_cdp\s*\}\}/gi, () => vigenciasCdps);
+        render = render.replace(/\{\{\s*rubro_cdp\s*\}\}/gi, () => rubrosCdps);
       }
     } else if (cdps && cdps.length === 1) {
       // CASO UN SOLO CDP:
@@ -2146,45 +2140,45 @@ export class PasoClausulasParagrafosComponent implements OnInit {
       const vig = (cdp.vigencia || cdp.vigencia_cdp_id || '').toString();
       const rubro = cdp.descripcion || cdp.rubro || cdp.nombre_dependencia || '';
 
-      render = render.replace(/\{\{\s*numero_cdp_id\s*\}\}/gi, noCdp || '<span class="minuta-var-placeholder">[No. CDP]</span>');
-      render = render.replace(/\{\{\s*vigencia_cdp\s*\}\}/gi, vig || '<span class="minuta-var-placeholder">[Vigencia]</span>');
-      render = render.replace(/\{\{\s*rubro_cdp\s*\}\}/gi, rubro || '<span class="minuta-var-placeholder">[Rubro]</span>');
+      render = render.replace(/\{\{\s*numero_cdp_id\s*\}\}/gi, () => noCdp || '<span class="minuta-var-placeholder">[No. CDP]</span>');
+      render = render.replace(/\{\{\s*vigencia_cdp\s*\}\}/gi, () => vig || '<span class="minuta-var-placeholder">[Vigencia]</span>');
+      render = render.replace(/\{\{\s*rubro_cdp\s*\}\}/gi, () => rubro || '<span class="minuta-var-placeholder">[Rubro]</span>');
     } else {
       // CASO SIN CDPS AÚN:
-      render = render.replace(/\{\{\s*numero_cdp_id\s*\}\}/gi, '<span class="minuta-var-placeholder">[No. CDP pendiente]</span>');
-      render = render.replace(/\{\{\s*vigencia_cdp\s*\}\}/gi, '<span class="minuta-var-placeholder">[Vigencia]</span>');
-      render = render.replace(/\{\{\s*rubro_cdp\s*\}\}/gi, '<span class="minuta-var-placeholder">[Rubro pendiente]</span>');
+      render = render.replace(/\{\{\s*numero_cdp_id\s*\}\}/gi, () => '<span class="minuta-var-placeholder">[No. CDP pendiente]</span>');
+      render = render.replace(/\{\{\s*vigencia_cdp\s*\}\}/gi, () => '<span class="minuta-var-placeholder">[Vigencia]</span>');
+      render = render.replace(/\{\{\s*rubro_cdp\s*\}\}/gi, () => '<span class="minuta-var-placeholder">[Rubro pendiente]</span>');
     }
 
     // 5. Otras variables de minuta
     // El plazo va con su unidad ("6 MESES"), igual que en la minuta
     if (this.contratoGeneral()?.plazo_ejecucion) {
       const plazo = formatearPlazo(this.contratoGeneral()?.plazo_ejecucion, this.unidadPlazoNombre);
-      render = render.replace(/\{\{\s*(?:plazo|plazo_ejecucion)\s*\}\}/gi, plazo);
+      render = render.replace(/\{\{\s*(?:plazo|plazo_ejecucion)\s*\}\}/gi, () => plazo);
     } else {
       render = render.replace(
         /\{\{\s*(?:plazo|plazo_ejecucion)\s*\}\}/gi,
-        '<span class="minuta-var-placeholder">[Plazo de ejecución pendiente]</span>'
+        () => '<span class="minuta-var-placeholder">[Plazo de ejecución pendiente]</span>'
       );
     }
 
     const modoPago = (this.contratoGeneral()?.modo_pago || '').trim();
     render = render.replace(
       /\{\{\s*(?:modoPago|modo_pago|forma_pago)\s*\}\}/gi,
-      modoPago || '<span class="minuta-var-placeholder">[Forma de pago pendiente]</span>'
+      () => modoPago || '<span class="minuta-var-placeholder">[Forma de pago pendiente]</span>'
     );
 
     const justificacion = (this.contratoGeneral()?.justificacion || '').trim();
     render = render.replace(
       /\{\{\s*justificacion\s*\}\}/gi,
-      justificacion || '<span class="minuta-var-placeholder">[Justificación pendiente]</span>'
+      () => justificacion || '<span class="minuta-var-placeholder">[Justificación pendiente]</span>'
     );
 
     const fechaEstudioRaw = this.contratoGeneral()?.fecha_suscripcion_estudio;
     const fechaEstudio = fechaEstudioRaw ? String(fechaEstudioRaw).slice(0, 10) : '';
     render = render.replace(
       /\{\{\s*(?:fecha_suscripcion_estudios|fecha_suscripcion_estudio)\s*\}\}/gi,
-      fechaEstudio || '<span class="minuta-var-placeholder">[Fecha de estudios previos pendiente]</span>'
+      () => fechaEstudio || '<span class="minuta-var-placeholder">[Fecha de estudios previos pendiente]</span>'
     );
 
     return this.sanitizer.bypassSecurityTrustHtml(render);

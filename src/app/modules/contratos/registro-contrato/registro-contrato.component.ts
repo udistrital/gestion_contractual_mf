@@ -287,6 +287,8 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
     this.stepCompleted(5, isCompleted);
     if (isCompleted) {
       this.marcarPasoGuardado('clausulas');
+    } else {
+      this.desmarcarPasoGuardado('clausulas');
     }
   }
 

@@ -164,6 +164,7 @@ export class PasoInfoGeneralComponent implements OnInit {
   //Parametros (Opciones)
   tiposCompromisos: ParametroResponse[] = [];
   tiposContratos: ParametroResponse[] = [];
+  private tiposContratoCatalogoCargado = false;
   modalidadesSeleccion: ParametroResponse[] = [];
   tipologiasEspecificas: ParametroResponse[] = [];
   regimenesContratacion: ParametroResponse[] = [];
@@ -492,12 +493,17 @@ export class PasoInfoGeneralComponent implements OnInit {
       id_compromiso,
       environment.TIPO_CONTRATO_ID,
     );
+    this.tiposContratoCatalogoCargado = catalogo.length > 0;
     this.tiposContratos = filtrarTiposContrato(
       catalogo,
       this.contratoGeneral()?.tipo_contrato_id,
       this.viewMode()
     );
-    if (!this.viewMode() && catalogo.length > 0) {
+    this.limpiarTipoContratoNoPermitido();
+  }
+
+  private limpiarTipoContratoNoPermitido(): void {
+    if (!this.viewMode() && this.tiposContratoCatalogoCargado) {
       const actual = Number(this.formInfoGeneral.get('tipoContratoId')?.value);
       if (actual && !this.tiposContratos.some((t) => Number(t.Id) === actual)) {
         this.formInfoGeneral.get('tipoContratoId')?.setValue(null, { emitEvent: false });
@@ -545,6 +551,18 @@ export class PasoInfoGeneralComponent implements OnInit {
 
     this.incluirUnidadGuardada(data.unidad_ejecutora_id);
     this.aplicarRegimenContratacion(data.regimen_contratacion_id);
+    const regimenPermitido =
+      !this.viewMode() &&
+      this.regimenesCatalogo.length > 0 &&
+      data.regimen_contratacion_id != null &&
+      !this.regimenesContratacion.some((r) => Number(r.Id) === Number(data.regimen_contratacion_id))
+        ? (this.regimenesContratacion.length === 1
+            ? Number(this.regimenesContratacion[0].Id)
+            : null)
+        : (data.regimen_contratacion_id ??
+          (this.regimenesContratacion.length === 1
+            ? Number(this.regimenesContratacion[0].Id)
+            : null));
     const formData = {
       unidadEjecutoraId: data.unidad_ejecutora_id,
       vigenciaId: data.vigencia_id ?? null,
@@ -555,16 +573,14 @@ export class PasoInfoGeneralComponent implements OnInit {
       aplicaPoliza: data.aplica_poliza === true ? '1' : data.aplica_poliza === false ? '0' : '',
       modalidadSeleccionId: data.modalidad_seleccion_id,
       tipologiaEspecificaId: data.tipologia_especifica_id,
-      regimenContratacionId:
-        data.regimen_contratacion_id ??
-        (this.regimenesContratacion.length === 1
-          ? Number(this.regimenesContratacion[0].Id)
-          : null),
+      regimenContratacionId: regimenPermitido,
       procedimientoId: data.procedimiento_id ?? this.procedimientoOtrosId ?? null,
       plazoEjecucion: data.plazo_ejecucion,
       unidadEjecucionId: data.unidad_ejecucion_id,
     };
     this.formInfoGeneral.patchValue(formData);
+    // Revalidar después de patchValue para que un contrato histórico con tipo no permitido no lo conserve en edición.
+    this.limpiarTipoContratoNoPermitido();
     this.unidadEjecutoraChange.emit(
       data.unidad_ejecutora_id ? Number(data.unidad_ejecutora_id) : null
     );
