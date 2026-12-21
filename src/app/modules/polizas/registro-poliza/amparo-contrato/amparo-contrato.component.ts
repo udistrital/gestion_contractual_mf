@@ -218,6 +218,7 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
     const amparoGroup = this.fb.group({
       id: [amparo.id],
       descripcion: [amparo.descripcion],
+      tipo_valor_amparo_id: [amparo.tipo_valor_amparo_id],
       tipo_valor_amparo: [
         // 1 = SMLV, 2 = Porcentaje (ver amparo-poliza.entity.ts)
         amparo.tipo_valor_amparo_id === 1 ? 'SMLV' : 'Porcentaje',
