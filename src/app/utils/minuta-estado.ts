@@ -3,20 +3,16 @@ import { environment } from 'src/environments/environment';
 const {
   EN_REVISION_JEFE,
   APROBADO_JEFE,
-  SIN_APROBACION_JEFE,
+  ENVIADO_SIN_APROBACION,
   EN_REVISION_ORDENADOR,
   REVISADO_ORDENADOR,
   EN_FIRMA_ORDENADOR,
   FIRMADO_ORDENADOR,
   EN_FIRMA_CONTRATISTA,
   FIRMADO_CONTRATISTA,
-  AJUSTE_CONTRATISTA,
   FIRMAS_COMPLETAS,
-  EN_REVISION_PROYECTO,
-  APROBADO_PROYECTO,
-  EN_REVISION_ABOGADO,
-  AJUSTE_DOCUMENTOS,
-  EN_REVISION_FINANCIERA,
+  EN_REVISION_CONTRAPARTES,
+  MINUTA_APROBADA,
 } = environment.ESTADOS_INTERNOS;
 
 /**
@@ -32,23 +28,18 @@ export const ESTADOS_MINUTA_CARGADA: readonly number[] = [
   EN_REVISION_JEFE,
   APROBADO_JEFE,
   // Sin aprobación del jefe (#437): la minuta cargada al enviar al jefe, sin su visto bueno.
-  SIN_APROBACION_JEFE,
+  ENVIADO_SIN_APROBACION,
+  // Rectoría: disponible para que ordenador y contratista la tomen para firma, y cerrada con
+  // las dos firmas. Mientras sus ids sean 0, minutaEditable los trata como "sin estado".
+  EN_REVISION_CONTRAPARTES,
+  MINUTA_APROBADA,
   EN_REVISION_ORDENADOR,
   REVISADO_ORDENADOR,
   EN_FIRMA_ORDENADOR,
   FIRMADO_ORDENADOR,
   EN_FIRMA_CONTRATISTA,
   FIRMADO_CONTRATISTA,
-  // Ajuste tras la firma: el contrato ya está firmado por las partes. Mientras su id sea 0
-  // (Parámetros aún no lo crea), minutaEditable lo trata como "sin estado".
-  AJUSTE_CONTRATISTA,
   FIRMAS_COMPLETAS,
-  // IDEXUD: desde el envío a revisión del proyecto se muestra la minuta registrada en ese envío.
-  EN_REVISION_PROYECTO,
-  APROBADO_PROYECTO,
-  EN_REVISION_ABOGADO,
-  AJUSTE_DOCUMENTOS,
-  EN_REVISION_FINANCIERA,
 ];
 
 /**

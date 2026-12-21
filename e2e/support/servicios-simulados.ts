@@ -170,8 +170,8 @@ export function responderServicioExterno(route: Route, ruta: string, query: URLS
   if (ruta === 'ordenador_supervisor_mid/v1/supervisores/dependencia') return json(ok([SUPERVISOR_MID]));
 
   // presupuesto_contractual_mid, proveedores_mid
-  if (ruta === 'presupuesto_contractual_mid/cdps/numeros-disponibilidad') return json(ok([CDP_PRESUPUESTO]));
-  if (ruta === 'presupuesto_contractual_mid/cdps') return json(ok([CDP_PRESUPUESTO]));
+  if (ruta === 'presupuesto_contractual_mid/v1/cdps/numeros-disponibilidad') return json(ok([CDP_PRESUPUESTO]));
+  if (ruta === 'presupuesto_contractual_mid/v1/cdps') return json(ok([CDP_PRESUPUESTO]));
   if (ruta === 'proveedores_mid/contratistas') return json(ok(PROVEEDOR, 'Contratista encontrado'));
 
   // parametros_crud (índices de cláusulas y tipos de amparo)

@@ -366,7 +366,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
                 try {
                   const responseCDP = await firstValueFrom(
                     this.cdpsService.get(
-                      `cdps?vigencia=${cdpContrato.vigencia_cdp_id}&unidadEjecutora=${this.unidadEjecutora}&numeroDisponibilidad=${cdpContrato.numero_cdp_id}`
+                      `cdps?vigencia=${cdpContrato.vigencia_cdp_id}&unidad_ejecutora=${this.unidadEjecutora}&numero_disponibilidad=${cdpContrato.numero_cdp_id}`
                     )
                   );
 
@@ -445,7 +445,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
 
     this.cdpsService
       .get(
-        `cdps/numeros-disponibilidad?vigencia=${vigencia}&unidadEjecutora=${this.unidadEjecutora}`
+        `cdps/numeros-disponibilidad?vigencia=${vigencia}&unidad_ejecutora=${this.unidadEjecutora}`
       )
       .pipe(
         takeUntil(this.destroy$),
@@ -489,7 +489,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     this.isLoading = true;
     this.cdpsService
       .get(
-        `cdps?vigencia=${vigencia}&unidadEjecutora=${this.unidadEjecutora}&numeroDisponibilidad=${numeroDisponibilidad}`
+        `cdps?vigencia=${vigencia}&unidad_ejecutora=${this.unidadEjecutora}&numero_disponibilidad=${numeroDisponibilidad}`
       )
       .pipe(
         takeUntil(this.destroy$),
