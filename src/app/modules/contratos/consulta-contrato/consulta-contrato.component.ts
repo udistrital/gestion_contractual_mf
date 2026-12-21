@@ -87,7 +87,7 @@ export interface PestanaEstado {
   count: number;
 }
 
-export type RolConsulta = 'JEFE' | 'ABOGADO' | 'ORDENADOR' | 'PROVEEDOR' | 'RESPONSABLE_PROYECTO' | 'FINANCIERA';
+export type RolConsulta = 'JEFE' | 'ABOGADO' | 'ORDENADOR' | 'PROVEEDOR' | 'SUPERVISOR';
 
 @Component({
   selector: 'app-consulta-contrato',
@@ -295,10 +295,8 @@ export class ConsultaContratoComponent implements OnInit {
       this.rolActivo = 'ORDENADOR';
     } else if (algun('ABOGADO_CONTRATACION_RECTOR', 'ABOGADO_CONTRATACION_IDEXUD')) {
       this.rolActivo = 'ABOGADO';
-    } else if (algun('RESPONSABLE_PROYECTO_IDEXUD')) {
-      this.rolActivo = 'RESPONSABLE_PROYECTO';
-    } else if (algun('FINANCIERA_CONTRATACION_IDEXUD')) {
-      this.rolActivo = 'FINANCIERA';
+    } else if (algun('SUPERVISOR')) {
+      this.rolActivo = 'SUPERVISOR';
     } else if (algun('PROVEEDOR', 'CONTRATISTA')) {
       this.rolActivo = 'PROVEEDOR';
     } else {
@@ -786,10 +784,8 @@ export class ConsultaContratoComponent implements OnInit {
       rolesAEvaluar = ['ORDENADOR_DEL_GASTO'];
     } else if (this.rolActivo === 'PROVEEDOR') {
       rolesAEvaluar = ['PROVEEDOR', 'CONTRATISTA'];
-    } else if (this.rolActivo === 'RESPONSABLE_PROYECTO') {
-      rolesAEvaluar = ['RESPONSABLE_PROYECTO_IDEXUD'];
-    } else if (this.rolActivo === 'FINANCIERA') {
-      rolesAEvaluar = ['FINANCIERA_CONTRATACION_IDEXUD'];
+    } else if (this.rolActivo === 'SUPERVISOR') {
+      rolesAEvaluar = ['SUPERVISOR'];
     } else if (this.rolActivo === 'JEFE') {
       const rolesJefe = (this.roles || []).filter((r) =>
         ['JEFE_CONTRATACION_RECTOR', 'JEFE_CONTRATACION_IDEXUD'].includes(r)
@@ -851,7 +847,7 @@ export class ConsultaContratoComponent implements OnInit {
   /** Eventos de la máquina de estados que habilitan cada acción del listado. */
   private static readonly EVENTOS_POR_ACCION: { [accion: string]: Evento[] } = {
     'Enviar Aprobación Jefe OC': [EVENTOS.ENVIAR_A_JEFE],
-    'Enviar Revisión Proyecto': [EVENTOS.ENVIAR_A_PROYECTO],
+    'Enviar Revisión Supervisor': [EVENTOS.ENVIAR_A_SUPERVISOR],
     Declinar: [EVENTOS.DECLINAR],
     'Continuar sin Aprobación': [EVENTOS.CONTINUAR_SIN_APROBACION],
     'Tomar para Firma': [EVENTOS.TOMAR_PARA_FIRMA],
@@ -864,9 +860,7 @@ export class ConsultaContratoComponent implements OnInit {
       EVENTOS.RECHAZAR,
       EVENTOS.ENVIAR_A_ORDENADOR,
       EVENTOS.ENVIAR_A_CONTRATISTA,
-      EVENTOS.ENVIAR_POLIZA_A_CONTRATISTA,
       EVENTOS.ENVIAR_A_ABOGADO,
-      EVENTOS.ENVIAR_A_FINANCIERA,
       EVENTOS.ENVIAR_A_FIRMA_JEFE,
     ],
   };
@@ -935,7 +929,7 @@ export class ConsultaContratoComponent implements OnInit {
       'Ver Detalle': 'article',
       'Editar Contrato': 'edit',
       'Enviar Aprobación Jefe OC': 'send',
-      'Enviar Revisión Proyecto': 'send',
+      'Enviar Revisión Supervisor': 'send',
       'Ver Historial': 'info',
       Declinar: 'cancel',
       'Revisar Contrato': 'find_in_page',
@@ -972,7 +966,7 @@ export class ConsultaContratoComponent implements OnInit {
         break;
       }
       case 'Enviar Aprobación Jefe OC':
-      case 'Enviar Revisión Proyecto':
+      case 'Enviar Revisión Supervisor':
         this.abrirModalEnviarAprobacion(contrato);
         break;
       case 'Ver Historial':
@@ -1157,8 +1151,8 @@ export class ConsultaContratoComponent implements OnInit {
    * la minuta vigente y se registra el estado (enviarAprobacionJefe).
    */
   abrirModalEnviarAprobacion(contrato: ContratoGeneral): void {
-    // IDEXUD (E2): el abogado(a) envía la minuta a revisión del Responsable del proyecto.
-    const envioProyecto = this.transicionContrato(contrato, EVENTOS.ENVIAR_A_PROYECTO);
+    // IDEXUD (E2, E19): el abogado(a) envía la minuta a revisión del supervisor.
+    const envioSupervisor = this.transicionContrato(contrato, EVENTOS.ENVIAR_A_SUPERVISOR);
     const dialogRef = this.dialog.open(ModalEnviarAprobacionComponent, {
       width: '640px',
       maxWidth: '92vw',
@@ -1171,11 +1165,11 @@ export class ConsultaContratoComponent implements OnInit {
 
     dialogRef.afterClosed().subscribe((res: ModalEnviarAprobacionResultado) => {
       if (!res?.confirmado || !res.enviado) return;
-      if (envioProyecto) {
-        this.marcarEstado(contrato, envioProyecto.transicion, res.observacion);
+      if (envioSupervisor) {
+        this.marcarEstado(contrato, envioSupervisor.transicion, res.observacion);
         this.actualizarMetricasYAlertas();
         this.alertService.showSuccessAlert(
-          'El contrato fue enviado para revisión del Responsable del proyecto con éxito.'
+          'El contrato fue enviado para revisión del supervisor con éxito.'
         );
         return;
       }
@@ -1210,7 +1204,7 @@ export class ConsultaContratoComponent implements OnInit {
     // Se valida antes de generar la minuta para no registrar documentos de un envío no permitido.
     const permitida =
       this.transicionContrato(contrato, EVENTOS.ENVIAR_A_JEFE) ??
-      this.transicionContrato(contrato, EVENTOS.ENVIAR_A_PROYECTO);
+      this.transicionContrato(contrato, EVENTOS.ENVIAR_A_SUPERVISOR);
     if (!permitida) {
       return throwError(() => ({
         mensaje:
@@ -1220,8 +1214,8 @@ export class ConsultaContratoComponent implements OnInit {
     const { rol: rolUsuario, transicion } = permitida;
     const motivo =
       observacion ||
-      (transicion.evento === EVENTOS.ENVIAR_A_PROYECTO
-        ? 'Envío a revisión del proyecto'
+      (transicion.evento === EVENTOS.ENVIAR_A_SUPERVISOR
+        ? 'Envío a revisión del supervisor'
         : 'Envío a revisión y aprobación de Jefatura');
 
     return this.minutaDocumentoService

@@ -108,12 +108,11 @@ const NOMBRES_POR_CLAVE: Partial<Record<ClaveEstadoInterno, string>> = {
   FIRMADO_ORDENADOR: 'Firmado por el ordenador',
   EN_FIRMA_CONTRATISTA: 'En firma del contratista',
   FIRMADO_CONTRATISTA: 'Firmado por el contratista',
-  AJUSTE_CONTRATISTA: 'En ajuste del contratista',
-  EN_REVISION_PROYECTO: 'En revisión del proyecto',
-  APROBADO_PROYECTO: 'Aprobado por el proyecto',
+  EN_REVISION_SUPERVISOR: 'En revisión del supervisor',
+  APROBADO_SUPERVISOR: 'Aprobado por el supervisor',
   EN_REVISION_ABOGADO: 'En revisión del abogado(a)',
-  AJUSTE_DOCUMENTOS: 'Ajuste de documentos',
-  EN_REVISION_FINANCIERA: 'En revisión financiera',
+  APROBADO_ABOGADO: 'Aprobado por el abogado(a)',
+  FIRMADO_JEFE: 'Firmado por el jefe',
   FIRMAS_COMPLETAS: 'Firmas completas',
   MINUTA_APROBADA: 'Minuta aprobada',
   RECHAZADO: 'Rechazado',
@@ -142,8 +141,17 @@ export const ETAPAS_TABLERO: Record<number, Record<EstadoConEtapas, ClaveEstadoI
     ],
   },
   [environment.UNIDADES_EJECUTORAS.IDEXUD]: {
-    porSuscribir: ['BORRADOR', 'EN_REVISION_PROYECTO', 'APROBADO_PROYECTO', 'EN_FIRMA_CONTRATISTA', 'FIRMADO_CONTRATISTA'],
-    suscrito: ['EN_REVISION_ABOGADO', 'EN_REVISION_FINANCIERA', 'EN_REVISION_JEFE', 'APROBADO_JEFE', 'FIRMAS_COMPLETAS'],
+    // Matriz v5: el supervisor revisa en los dos estados generales
+    porSuscribir: ['BORRADOR', 'EN_REVISION_SUPERVISOR', 'APROBADO_SUPERVISOR', 'EN_FIRMA_CONTRATISTA', 'FIRMADO_CONTRATISTA'],
+    suscrito: [
+      'EN_REVISION_SUPERVISOR',
+      'APROBADO_SUPERVISOR',
+      'EN_REVISION_ABOGADO',
+      'APROBADO_ABOGADO',
+      'EN_REVISION_JEFE',
+      'FIRMADO_JEFE',
+      'MINUTA_APROBADA',
+    ],
   },
 };
 
@@ -153,10 +161,6 @@ export const ETAPA_QUE_OCUPA: Partial<Record<ClaveEstadoInterno, ClaveEstadoInte
   RECHAZADO: 'BORRADOR',
   // Rectoría (#437): el jefe no aprueba, pero el contrato continúa
   ENVIADO_SIN_APROBACION: 'APROBADO_JEFE',
-  // Rectoría: sale de la firma del contratista y vuelve a ella tras el ajuste
-  AJUSTE_CONTRATISTA: 'EN_FIRMA_CONTRATISTA',
-  // IDEXUD: vuelve a Por suscribir tras la firma del contratista hasta ajustar los documentos
-  AJUSTE_DOCUMENTOS: 'FIRMADO_CONTRATISTA',
   // Rectoría: contratos que cerraron la firma con el flujo anterior a la #437
   FIRMAS_COMPLETAS: 'MINUTA_APROBADA',
 };

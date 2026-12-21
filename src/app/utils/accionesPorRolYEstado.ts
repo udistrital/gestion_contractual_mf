@@ -62,7 +62,7 @@ export const accionesPorRolYEstado: {
     //ABOGADO_CONTRATACION_IDEXUD
     [environment.ESTADOS_INTERNOS.BORRADOR]: [
       'Editar Contrato',
-      'Enviar Aprobación Jefe OC',
+      'Enviar Revisión Supervisor',
       'Declinar',
     ],
     [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
@@ -85,8 +85,14 @@ export const accionesPorRolYEstado: {
       'Ver Detalle',
       'Ver Historial',
     ],
-    // Turno del abogado (a): revisa el contrato firmado por las partes y la póliza.
-    [environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR]: [
+    // Turno del abogado (a): revisa la minuta firmada (E13, E14) y la envía al jefe (E15).
+    [environment.ESTADOS_INTERNOS.EN_REVISION_ABOGADO]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
+    [environment.ESTADOS_INTERNOS.APROBADO_ABOGADO]: [
       'Revisar Contrato',
       'Ver Contrato',
       'Ver Detalle',
@@ -98,7 +104,7 @@ export const accionesPorRolYEstado: {
     ],
     [environment.ESTADOS_INTERNOS.RECHAZADO]: [
       'Editar Contrato',
-      'Enviar Aprobación Jefe OC',
+      'Enviar Revisión Supervisor',
       'Ver Historial',
       'Declinar',
     ],
@@ -136,6 +142,21 @@ export const accionesPorRolYEstado: {
     [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.RECHAZADO]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.DECLINADO]: ['Ver Documentos'],
+  },
+  SUPERVISOR: {
+    //SUPERVISOR (IDEXUD): revisa la minuta en POR SUSCRIBIR y la minuta firmada en SUSCRITO.
+    [environment.ESTADOS_INTERNOS.EN_REVISION_SUPERVISOR]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
+    [environment.ESTADOS_INTERNOS.APROBADO_SUPERVISOR]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
   },
   ORDENADOR_DEL_GASTO: {
     //ORDENADOR DEL GASTO
@@ -176,7 +197,9 @@ export const accionesPorRolYEstado: {
     ],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: ['Revisar Contrato'],
     [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: ['Ver Documentos'],
-    [environment.ESTADOS_INTERNOS.RECHAZADO]: ['Ver Documentos'],
+    // IDEXUD (E20): el contratista puede declinar el trámite rechazado. La máquina de estados
+    // filtra la acción en Rectoría.
+    [environment.ESTADOS_INTERNOS.RECHAZADO]: ['Declinar', 'Ver Documentos'],
     [environment.ESTADOS_INTERNOS.DECLINADO]: ['Ver Documentos'],
   },
   CONTRATISTA: {
