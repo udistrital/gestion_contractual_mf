@@ -192,6 +192,63 @@ describe('AmparoContratoComponent', () => {
       );
     });
 
+    /** Texto de las columnas Tipo y Suficiencia de cada fila de la tabla. */
+    const filasDeLaTabla = () => {
+      fixture.detectChanges();
+      const filas: HTMLElement[] = Array.from(
+        fixture.nativeElement.querySelectorAll('tr.mat-mdc-row')
+      );
+      return filas.map((fila) => ({
+        tipo: fila
+          .querySelector('.mat-column-tipo_valor_amparo')
+          ?.textContent?.trim(),
+        suficiencia: fila
+          .querySelector('.mat-column-suficiencia')
+          ?.textContent?.trim(),
+      }));
+    };
+
+    it('la tabla muestra SMLV o Porcentaje según el tipo de cada amparo', () => {
+      (polizasService.getAmparosContratoMid as jest.Mock).mockReturnValue(
+        of({
+          Data: [
+            { ...amparoBase, id: 1, tipo_valor_amparo_id: 1, suficiencia: 200, poliza_id: 1 },
+            { ...amparoBase, id: 2, tipo_valor_amparo_id: 2, suficiencia: 10, poliza_id: 1 },
+          ],
+        })
+      );
+      component.polizaId = 1;
+      component.contratoId = '5';
+
+      expect(filasDeLaTabla()).toEqual([
+        { tipo: 'SMLV', suficiencia: '200 SMLV' },
+        { tipo: 'Porcentaje', suficiencia: '10%' },
+      ]);
+    });
+
+    it('un amparo SMLV que se quita y se vuelve a agregar sigue como SMLV', () => {
+      (polizasService.getAmparosContratoMid as jest.Mock).mockReturnValue(
+        of({
+          Data: [
+            { ...amparoBase, id: 1, tipo_valor_amparo_id: 1, suficiencia: 200, poliza_id: 1 },
+          ],
+        })
+      );
+      component.polizaId = 1;
+      component.contratoId = '5';
+
+      component.removeAmparo(0);
+      component.form.get('amparoSeleccionado')?.setValue(1);
+      component.addAmparo();
+
+      expect(component.amparosFormArray.at(0).get('tipo_valor_amparo')?.value).toBe(
+        'SMLV'
+      );
+      expect(filasDeLaTabla()).toEqual([
+        { tipo: 'SMLV', suficiencia: '200 SMLV' },
+      ]);
+    });
+
     it('loadAmparos: Data vacío muestra mensaje NO_AMPAROS', () => {
       (polizasService.getAmparosContratoMid as jest.Mock).mockReturnValue(
         of({ Data: [] })
