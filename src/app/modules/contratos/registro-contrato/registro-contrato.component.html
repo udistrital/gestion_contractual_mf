@@ -76,11 +76,13 @@
               (stepCompleted)="onPasoInfoGeneralCompleted($event)"
               (tipoCompromisoChange)="onTipoCompromisoChange($event)"
               (aplicaPolizaChange)="onAplicaPolizaChange($event)"
+              (unidadEjecutoraChange)="onUnidadEjecutoraChange($event)"
               (contratoGuardado)="onContratoGuardado($event)"
             />
             <app-paso-info-presupuestal
               #pasoInfoPresupuestal
               [contratoGeneral]="contratoGeneral"
+              [unidadEjecutoraId]="unidadEjecutoraSeleccionada"
               [viewMode]="viewMode()"
               (stepCompleted)="onPasoInfoPresupuestalCompleted($event)"
               (contratoGuardado)="onPresupuestalGuardado()"
@@ -156,6 +158,7 @@
               [esRegistroNuevo]="!editMode() && !viewMode()"
               [viewMode]="viewMode()"
               (stepCompleted)="onPasoClausulasCompleted($event)"
+              (finalizarEdicion)="finalizarRegistroContrato()"
               (prevStep)="goToPreviousStep()"
             />
           </mat-step>
