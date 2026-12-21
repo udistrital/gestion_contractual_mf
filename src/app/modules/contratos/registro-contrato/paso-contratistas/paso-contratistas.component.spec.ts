@@ -293,4 +293,68 @@ describe('PasoContratistasComponent', () => {
       expect(component.errorClases).not.toBe('');
     });
   });
+
+  describe('emisión de stepCompleted y visibilidad en modo edición', () => {
+    it('al cargar un contrato existente con contratista guardado en modo edición emite stepCompleted(true) y activa mostrarConsulta', async () => {
+      mockContratoGeneralCrudService.get.mockReturnValueOnce(
+        of({
+          Success: true,
+          Status: '200',
+          Data: { id: 210, proveedor_numero_documento: '1032365185', clase_proveedor_id: UNICO },
+        })
+      );
+      mockProveedoresService.get.mockReturnValueOnce(
+        of({
+          Status: '200',
+          Data: {
+            proveedor: {
+              tipo_persona: 'NATURAL',
+              numero_documento: '1032365185',
+              nombre_completo_proveedor: 'JUAN PABLO MORENO',
+              tipo_persona_id: 6711,
+            },
+            contratos: [],
+          },
+        })
+      );
+
+      const completados: boolean[] = [];
+      component.stepCompleted.subscribe((val) => completados.push(val));
+
+      fixture.componentRef.setInput('viewMode', false);
+      fixture.componentRef.setInput('contratoGeneral', { id: 210 } as any);
+      fixture.detectChanges();
+      await tick();
+
+      expect(component.mostrarConsulta).toBe(true);
+      expect(component.datosContratista).toBeTruthy();
+      expect(completados).toContain(true);
+    });
+
+    it('al guardar el contratista con guardarYContinuar() emite stepCompleted(true)', async () => {
+      const mockPrevalidado = {
+        proveedor: {
+          tipo_persona: 'NATURAL',
+          numero_documento: '1000000001',
+          nombre_completo_proveedor: 'CONTRATISTA DE PRUEBA',
+          tipo_persona_id: 1,
+        },
+        contratos: [],
+      };
+
+      const completados: boolean[] = [];
+      component.stepCompleted.subscribe((val) => completados.push(val));
+
+      fixture.componentRef.setInput('bloquearContratista', true);
+      fixture.componentRef.setInput('contratistaPrevalidado', mockPrevalidado);
+      fixture.componentRef.setInput('contratoGeneral', { id: 105 } as any);
+      fixture.detectChanges();
+      await tick();
+
+      component.guardarYContinuar();
+      await tick();
+
+      expect(completados).toContain(true);
+    });
+  });
 });

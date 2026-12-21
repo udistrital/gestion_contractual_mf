@@ -15,6 +15,8 @@ import { PdfViewerModalComponent } from 'src/app/shared/components/pdf-viewer-mo
 import { ErrorMinuta } from 'src/app/types/types';
 import { GestionContractualCrudService } from 'src/app/services/gestion-contractual-crud.service';
 import { GestorDocumentalService } from 'src/app/services/gestor-documental.service';
+import { PolizasService } from 'src/app/services/polizas.service';
+import { UserService } from 'src/app/services/user.service';
 import { environment } from 'src/environments/environment';
 
 const PDF = btoa('%PDF-1.4\n%%EOF\n');
@@ -40,6 +42,7 @@ describe('PasoClausulasParagrafosComponent', () => {
     mockAlertService = {
       showAlert: jest.fn(),
       showSuccessAlert: jest.fn().mockResolvedValue({ isConfirmed: true }),
+      showSuccessChoiceAlert: jest.fn().mockResolvedValue({ isConfirmed: true }),
       showErrorAlert: jest.fn().mockResolvedValue({ isConfirmed: true }),
       showConfirmAlert: jest.fn().mockResolvedValue({ isConfirmed: true }),
     };
@@ -101,6 +104,13 @@ describe('PasoClausulasParagrafosComponent', () => {
         },
         { provide: GestionContractualCrudService, useValue: mockGestionCrud },
         { provide: GestorDocumentalService, useValue: mockGestor },
+        {
+          provide: PolizasService,
+          useValue: {
+            getAmparos: jest.fn().mockReturnValue(of({ Success: true, Data: [] })),
+          },
+        },
+        { provide: UserService, useValue: { getPersonaId: jest.fn().mockResolvedValue(1) } },
         {
           provide: ContratoGeneralCrudService,
           useValue: {
@@ -996,6 +1006,242 @@ describe('PasoClausulasParagrafosComponent', () => {
         expect(htmlActualizado).toContain('01. Diseñar módulos');
         expect(htmlActualizado).not.toContain('pendiente de definir');
         expect(htmlActualizado).not.toContain('pendientes de registrar');
+      });
+
+      it('interpola variables de minuta sin dejar placeholders {{...}} con un contrato guardado tras simplificar selectores (#436)', () => {
+        const cdpsService = TestBed.inject(CdpsService);
+        jest.spyOn(cdpsService, 'getLocalCDP').mockReturnValue([
+          {
+            numero_disponibilidad: '28',
+            vigencia: '2026',
+            descripcion: 'Rubro TIC',
+            valor_contratacion: '12000000',
+            valor_a_tomar: '12000000',
+          } as any,
+        ]);
+
+        fixture.componentRef.setInput('esRegistroNuevo', true);
+        fixture.componentRef.setInput('contratoGeneral', {
+          id: 91,
+          tipo_contrato_id: 6546,
+          unidad_ejecutora_id: 6818,
+          procedimiento_id: 66,
+          clausula_registro_presupuestal: true,
+          valor_pesos: 12000000,
+          plazo_ejecucion: 6,
+          unidad_ejecucion_id: 1,
+          objeto: 'Prestar servicios de soporte',
+          actividades: '01. Atender requerimientos técnicos.',
+        });
+        fixture.detectChanges();
+        component.unidadPlazoNombre = 'MESES';
+
+        const plantilla =
+          'Objeto: {{objeto}}. Actividades: {{actividades}}. Valor: {{valorTexto}} ($ {{valorPesos}}). CDP {{numero_cdp_id}} vigencia {{vigencia_cdp}} rubro {{rubro_cdp}}. Plazo: {{plazo}}.';
+        const html = (component.renderizarDescripcionClausula(plantilla) as any).changingThisBreaksApplicationSecurity;
+
+        expect(html).not.toMatch(/\{\{[^}]+\}\}/);
+        expect(html).toContain('Prestar servicios de soporte');
+        expect(html).toContain('01. Atender requerimientos técnicos.');
+        expect(html).toContain('12.000.000');
+        expect(html).toContain('28');
+        expect(html).toContain('2026');
+        expect(html).toContain('Rubro TIC');
+        expect(html).toContain('6 MESES');
+      });
+    });
+
+    describe('Flujo final de Guardar y Continuar en Cláusulas (Terminar edición / Seguir editando)', () => {
+      beforeEach(() => {
+        fixture.componentRef.setInput('activo', true);
+        fixture.componentRef.setInput('esRegistroNuevo', true);
+        fixture.componentRef.setInput('contratoGeneral', {
+          id: 95,
+          tipo_contrato_id: 6546,
+          unidad_ejecutora_id: 6818,
+        });
+        fixture.detectChanges();
+      });
+
+      it('si el usuario elige "Terminar edición" tras guardar exitosamente, emite finalizarEdicion', async () => {
+        const clausulasService = TestBed.inject(ClausulasParagrafosService);
+        (clausulasService.put as jest.Mock).mockReturnValue(of({ Success: true, Data: { ok: true } }));
+        mockAlertService.showSuccessChoiceAlert.mockResolvedValue({ isConfirmed: true });
+
+        const finalizarSpy = jest.fn();
+        component.finalizarEdicion.subscribe(finalizarSpy);
+
+        component.guardarYContinuar();
+        await new Promise((r) => setTimeout(r));
+
+        expect(mockAlertService.showSuccessChoiceAlert).toHaveBeenCalledWith(
+          expect.stringContaining('¿Desea terminar la edición'),
+          'Clausulado guardado exitosamente',
+          'Terminar edición',
+          'Seguir editando'
+        );
+        expect(finalizarSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('si el usuario elige "Seguir editando", permanece en el formulario sin emitir finalizarEdicion', async () => {
+        const clausulasService = TestBed.inject(ClausulasParagrafosService);
+        (clausulasService.put as jest.Mock).mockReturnValue(of({ Success: true, Data: { ok: true } }));
+        mockAlertService.showSuccessChoiceAlert.mockResolvedValue({ isConfirmed: false, isDismissed: true });
+
+        const finalizarSpy = jest.fn();
+        component.finalizarEdicion.subscribe(finalizarSpy);
+
+        component.guardarYContinuar();
+        await new Promise((r) => setTimeout(r));
+
+        expect(mockAlertService.showSuccessChoiceAlert).toHaveBeenCalledTimes(1);
+        expect(finalizarSpy).not.toHaveBeenCalled();
+      });
+
+      it('si falla el guardado en el servidor (PUT y POST fallan), muestra error y no pregunta por terminar edición', async () => {
+        const clausulasService = TestBed.inject(ClausulasParagrafosService);
+        (clausulasService.put as jest.Mock).mockReturnValue(throwError(() => ({ status: 500 })));
+        (clausulasService.post as jest.Mock).mockReturnValue(throwError(() => ({ status: 500 })));
+
+        const finalizarSpy = jest.fn();
+        component.finalizarEdicion.subscribe(finalizarSpy);
+
+        component.guardarYContinuar();
+        await new Promise((r) => setTimeout(r));
+
+        expect(mockAlertService.showSuccessChoiceAlert).not.toHaveBeenCalled();
+        expect(mockAlertService.showErrorAlert).toHaveBeenCalledWith(
+          expect.stringContaining('No fue posible guardar el clausulado')
+        );
+        expect(finalizarSpy).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('Renderizado de amparos, plazo y vista previa en cláusulas editables', () => {
+      const plantillaAmparos =
+        'Garantía única que ampare:[% if amparos %][% for amparo in amparos %][% endfor %]<table><tr><td>AMPAROSUFICIENCIADESCRIPCIÓN</td></tr><tr><td>{{ amparo.nombre }}</td><td>{{ amparo.suficiencia }}</td><td>{{ amparo.descripcion }}</td></tr></table>{% endif %}';
+
+      it('renderiza el bloque de amparos como tabla con nombre del catálogo, suficiencia y descripción', () => {
+        component.amparosCatalogo = [
+          { Id: 6604, Nombre: 'Amparo de Calidad del Bien o Servicio' },
+          { Id: environment.AMPARO_CREC_ID, Nombre: 'Amparo CREC' },
+        ];
+        component.amparosList = [
+          {
+            id: 1,
+            contrato_general_id: 95,
+            poliza_id: null,
+            amparo_id: 6604,
+            tipo_valor_amparo_id: 2,
+            suficiencia: 10,
+            valor: null,
+            descripcion: 'p1',
+            fecha_inicio: null,
+            fecha_fin: null,
+            activo: true,
+          },
+          {
+            id: 2,
+            contrato_general_id: 95,
+            poliza_id: null,
+            amparo_id: environment.AMPARO_CREC_ID,
+            tipo_valor_amparo_id: 1,
+            suficiencia: 5,
+            valor: null,
+            descripcion: 'Riesgo CREC',
+            fecha_inicio: null,
+            fecha_fin: null,
+            activo: true,
+          },
+        ];
+
+        const html = (component.renderizarDescripcionClausula(plantillaAmparos) as any)
+          .changingThisBreaksApplicationSecurity;
+
+        expect(html).not.toMatch(/\{\{[^}]+\}\}/);
+        expect(html).not.toMatch(/\[%|%\]|\{%|%\}/);
+        expect(html).toContain('Amparo de Calidad del Bien o Servicio');
+        expect(html).toContain('10%');
+        expect(html).toContain('p1');
+        expect(html).toContain('Amparo CREC');
+        expect(html).toContain('5 SMLMV');
+        expect(html).toContain('Riesgo CREC');
+        expect(html).toContain('amparos-minuta-render');
+      });
+
+      it('muestra placeholder cuando la cláusula tiene bloque de amparos pero el contrato no tiene amparos registrados', () => {
+        component.amparosList = [];
+        const html = (component.renderizarDescripcionClausula(plantillaAmparos) as any)
+          .changingThisBreaksApplicationSecurity;
+
+        expect(html).toContain('Amparos y garantías pendientes de registrar');
+        expect(html).not.toMatch(/\{\{[^}]+\}\}/);
+      });
+
+      it('renderiza {{plazo_ejecucion}}, {{modo_pago}}, {{justificacion}} y {{fecha_suscripcion_estudios}}', () => {
+        fixture.componentRef.setInput('contratoGeneral', {
+          id: 96,
+          tipo_contrato_id: 6546,
+          unidad_ejecutora_id: 6818,
+          plazo_ejecucion: 4,
+          unidad_ejecucion_id: 1,
+          modo_pago: 'Mensualidades vencidas',
+          justificacion: 'Necesidad técnica verificada',
+          fecha_suscripcion_estudio: '2026-03-10T00:00:00Z' as any,
+        });
+        fixture.detectChanges();
+        component.unidadPlazoNombre = 'MESES';
+
+        const texto =
+          'Plazo: {{plazo_ejecucion}}. Pago: {{modo_pago}}. Justificación: {{justificacion}}. Fecha: {{fecha_suscripcion_estudios}}.';
+        const html = (component.renderizarDescripcionClausula(texto) as any)
+          .changingThisBreaksApplicationSecurity;
+
+        expect(html).not.toMatch(/\{\{[^}]+\}\}/);
+        expect(html).toContain('4 MESES');
+        expect(html).toContain('Mensualidades vencidas');
+        expect(html).toContain('Necesidad técnica verificada');
+        expect(html).toContain('2026-03-10');
+      });
+
+      it('detecta variables Jinja2 con tieneVariablesPlantilla y muestra vista previa en cláusula editable sin alterar el valor del editor', () => {
+        expect(component.tieneVariablesPlantilla('Texto plano')).toBe(false);
+        expect(component.tieneVariablesPlantilla('Plazo {{plazo_ejecucion}}')).toBe(true);
+        expect(component.tieneVariablesPlantilla(plantillaAmparos)).toBe(true);
+
+        fixture.componentRef.setInput('contratoGeneral', {
+          id: 97,
+          tipo_contrato_id: 6546,
+          unidad_ejecutora_id: 6818,
+          plazo_ejecucion: 6,
+          unidad_ejecucion_id: 1,
+        });
+        fixture.detectChanges();
+        component.unidadPlazoNombre = 'MESES';
+
+        component.clausulas.clear();
+        component.clausulas.push(
+          (component as any).crearClausulaFormGroup(
+            {
+              _id: 'c-plazo',
+              nombre: 'Plazo.',
+              descripcion: 'El plazo de ejecución del Contrato es {{plazo_ejecucion}}.',
+              predeterminado: false,
+              es_editable: true,
+              paragrafos: [],
+            },
+            '6'
+          )
+        );
+        component.clausulaSeleccionadaIndex = 0;
+        fixture.detectChanges();
+
+        const preview = fixture.nativeElement.querySelector('.clausula-preview-box');
+        expect(preview).toBeTruthy();
+        expect(preview.textContent).toContain('6 MESES');
+        expect(component.clausulas.at(0).get('descripcion')?.value).toBe(
+          'El plazo de ejecución del Contrato es {{plazo_ejecucion}}.'
+        );
       });
     });
   });

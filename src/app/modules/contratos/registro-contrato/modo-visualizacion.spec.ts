@@ -696,6 +696,7 @@ describe('Modo visualización de los pasos del registro de contrato', () => {
           { provide: MinutasMidService, useValue: { getMinutaPdf: jest.fn().mockReturnValue(of('JVBERi0xLjQK')) } },
           { provide: GestorDocumentalService, useValue: { getDocumento: jest.fn() } },
           { provide: GestionContractualCrudService, useValue: { getDocumentos: jest.fn().mockReturnValue(of({ Data: [] })) } },
+          { provide: PolizasService, useValue: { getAmparos: jest.fn().mockReturnValue(of({ Success: true, Data: [] })) } },
           {
             provide: ParametrosService,
             useValue: { get: jest.fn().mockReturnValue(of({ Status: '200', Data: [{ Id: '1', Nombre: 'PRIMERA' }] })) },

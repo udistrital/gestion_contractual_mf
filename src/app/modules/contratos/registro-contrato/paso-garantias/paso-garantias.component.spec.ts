@@ -6,6 +6,7 @@ import { PasoGarantiasComponent } from './paso-garantias.component';
 import { PolizasService } from 'src/app/services/polizas.service';
 import { ParametrosService } from 'src/app/services/parametros.service';
 import { AlertService } from 'src/app/services/alert.service';
+import { environment } from 'src/environments/environment';
 
 describe('PasoGarantiasComponent', () => {
   let component: PasoGarantiasComponent;
@@ -28,7 +29,8 @@ describe('PasoGarantiasComponent', () => {
     getAmparos: jest.fn().mockReturnValue(of({ Status: '200', Data: [] })),
     postAmparos: jest.fn().mockReturnValue(of({ Status: '200', Data: [] })),
     putAmparos: jest.fn().mockReturnValue(of({ Status: '200', Data: [] })),
-    putAmparo: jest.fn().mockReturnValue(of({ Status: '200', Data: [] })),
+    putAmparo: jest.fn().mockReturnValue(of({ Success: true, Status: 200, Data: {} })),
+    deleteAmparo: jest.fn().mockReturnValue(of({ Success: true, Status: 200, Data: {} })),
   };
 
   const mockAlertService = {
@@ -154,6 +156,95 @@ describe('PasoGarantiasComponent', () => {
         'Error al enviar amparo'
       );
       expect(nextSpy).not.toHaveBeenCalled();
+    });
+
+    it('al cargar amparos existentes conserva sus IDs y habilita suficiencia en SMLMV para CREC (6609)', async () => {
+      mockPolizasService.getAmparos.mockReturnValueOnce(
+        of({
+          Success: true,
+          Status: 200,
+          Data: [
+            { id: 10, amparo_id: 6606, tipo_valor_amparo_id: 2, suficiencia: 10, descripcion: 'p1' },
+            {
+              id: 11,
+              amparo_id: environment.AMPARO_CREC_ID,
+              tipo_valor_amparo_id: 1,
+              suficiencia: 2,
+              descripcion: 'crec',
+            },
+          ],
+        })
+      );
+
+      fixture.detectChanges();
+      await new Promise((r) => setTimeout(r));
+
+      expect(component.filasFormArray.length).toBe(2);
+      expect(component.filasFormArray.at(0).get('id')?.value).toBe(10);
+      expect(component.filasFormArray.at(0).get('suficienciaPorcentaje')?.enabled).toBe(true);
+      expect(component.filasFormArray.at(1).get('id')?.value).toBe(11);
+      expect(component.filasFormArray.at(1).get('suficienciaSalarios')?.enabled).toBe(true);
+      expect(component.filasFormArray.at(1).get('suficienciaPorcentaje')?.disabled).toBe(true);
+    });
+
+    it('al editar envía PUT individual por id de amparo, POST solo para nuevos sin id y DELETE para eliminados', async () => {
+      mockPolizasService.getAmparos.mockReturnValueOnce(
+        of({
+          Success: true,
+          Status: 200,
+          Data: [
+            { id: 10, amparo_id: 6606, tipo_valor_amparo_id: 2, suficiencia: 10, descripcion: 'p1' },
+            { id: 12, amparo_id: 6607, tipo_valor_amparo_id: 2, suficiencia: 15, descripcion: 'a eliminar' },
+          ],
+        })
+      );
+      mockPolizasService.postAmparos.mockReturnValueOnce(
+        of({
+          Success: true,
+          Status: 201,
+          Data: [{ id: 13, amparo_id: environment.AMPARO_CREC_ID }],
+        })
+      );
+
+      fixture.detectChanges();
+      await new Promise((r) => setTimeout(r));
+
+      // Modificar existente (id 10), eliminar existente (id 12) y agregar nuevo CREC (sin id)
+      component.filasFormArray.at(0).patchValue({ descripcion: 'p1 editado' });
+      component.eliminarFila(1);
+      component.agregarFila();
+      component.filasFormArray.at(1).patchValue({
+        amparo: environment.AMPARO_CREC_ID,
+        suficienciaSalarios: 2,
+        descripcion: 'nuevo crec',
+      });
+
+      const nextSpy = jest.spyOn(component.nextStep, 'emit');
+      await component.guardarYContinuar();
+
+      expect(mockPolizasService.putAmparo).toHaveBeenCalledTimes(1);
+      expect(mockPolizasService.putAmparo).toHaveBeenCalledWith(10, {
+        id: 10,
+        amparo_id: 6606,
+        suficiencia: 10,
+        descripcion: 'p1 editado',
+        contrato_general_id: 100,
+        tipo_valor_amparo_id: 2,
+      });
+      expect(mockPolizasService.deleteAmparo).toHaveBeenCalledTimes(1);
+      expect(mockPolizasService.deleteAmparo).toHaveBeenCalledWith(12);
+      expect(mockPolizasService.postAmparos).toHaveBeenCalledTimes(1);
+      expect(mockPolizasService.postAmparos).toHaveBeenCalledWith([
+        {
+          amparo_id: environment.AMPARO_CREC_ID,
+          suficiencia: 2,
+          descripcion: 'nuevo crec',
+          contrato_general_id: 100,
+          tipo_valor_amparo_id: 1,
+        },
+      ]);
+      expect(component.filasFormArray.at(1).get('id')?.value).toBe(13);
+      expect(nextSpy).toHaveBeenCalledTimes(1);
     });
   });
 });

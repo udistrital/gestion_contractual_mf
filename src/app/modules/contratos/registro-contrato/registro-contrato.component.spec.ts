@@ -400,5 +400,31 @@ describe('RegistroContratoComponent', () => {
       expect(component.esPasoClausulasActivo).toBe(true);
       expect(getSpy).toHaveBeenCalledTimes(1);
     });
+
+    it('marca el Paso 02 (responsables) en verde cuando supervisores y contratista cargan guardados y conserva verde al entrar y salir', () => {
+      component.selectedIndex = 0;
+      const pasoResponsables = component.pasosDinamicos.find((p) => p.id === 'responsables')!;
+      expect(component.getEstadoPaso(pasoResponsables)).toBe('gris');
+
+      component.onPasoSupervisoresCompleted(true);
+      expect(component.getEstadoPaso(pasoResponsables)).toBe('gris');
+
+      component.onPasoContratistasCompleted(true);
+      expect(component.getEstadoPaso(pasoResponsables)).toBe('verde');
+      expect(component.getSublabelPaso(pasoResponsables)).toBe('PASO 02 GUARDADO');
+
+      // Entrar al Paso 02 y salir al Paso 03 no debe marcarlo en amarillo
+      component.onStepSelectionChange({ previouslySelectedIndex: 0, selectedIndex: 1 } as any);
+      expect(component.getEstadoPaso(pasoResponsables)).toBe('actual');
+
+      component.onStepSelectionChange({ previouslySelectedIndex: 1, selectedIndex: 2 } as any);
+      expect(component.getEstadoPaso(pasoResponsables)).toBe('verde');
+    });
+
+    it('finalizarRegistroContrato() marca cláusulas como guardado y navega a la tabla de gestión de contratos', () => {
+      component.finalizarRegistroContrato();
+      expect(component.pasosGuardados.has('clausulas')).toBe(true);
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/gestion-contractual/contratos/consultar']);
+    });
   });
 });
