@@ -1,3 +1,5 @@
+// Simula los ids de los estados nuevos de IDEXUD: va antes de cargar la máquina de estados.
+import 'src/app/testing/estados-idexud-simulados';
 import { environment } from 'src/environments/environment';
 import {
   EVENTOS,
@@ -9,6 +11,7 @@ import {
   pasosDeAprobacion,
   resolverTransicion,
   rolEnTurno,
+  tramoDelHistorial,
   transicionActiva,
 } from './maquina-estados';
 
@@ -25,9 +28,9 @@ const UNIDADES = [
   {
     nombre: 'IDEXUD',
     id: UE.IDEXUD,
-    filas: 14,
+    filas: 19,
     abogado: ROLES.ABOGADO_IDEXUD,
-    ultimaFirma: EI.FIRMADO_ORDENADOR,
+    ultimaFirma: EI.FIRMADO_JEFE,
   },
 ];
 
@@ -65,7 +68,12 @@ describe('maquina-estados', () => {
           t.origen.forEach((origen) => {
             const roles = t.roles.length ? t.roles : [undefined];
             roles.forEach((rol) => {
-              expect(resolverTransicion(id, origen, t.evento, rol)).toBe(t);
+              // IDEXUD: E10 y E11 comparten estado, evento y rol con E4 y E5; los separa el tramo.
+              const fila =
+                t.tramo === 'suscrito'
+                  ? transicionActiva(id, origen, t.evento, rol, [EI.FIRMADO_CONTRATISTA, origen as number])
+                  : resolverTransicion(id, origen, t.evento, rol);
+              expect(fila).toBe(t);
             });
           });
         });
@@ -109,13 +117,24 @@ describe('maquina-estados', () => {
           t.origen.forEach((o) => o !== null && usados.add(o));
         });
         // En Rectoría las partes cierran en MINUTA_APROBADA (C17): sin revisión del abogado (a).
+        // IDEXUD (matriz v5) también cierra en MINUTA_APROBADA (6817, el mismo id de FIRMAS_COMPLETAS).
         const soloIdexud = [
-          'EN_REVISION_ORDENADOR',
-          'REVISADO_ORDENADOR',
-          'FIRMAS_COMPLETAS',
+          'EN_REVISION_SUPERVISOR',
+          'APROBADO_SUPERVISOR',
+          'EN_REVISION_ABOGADO',
+          'APROBADO_ABOGADO',
+          'FIRMADO_JEFE',
         ];
-        const soloRectoria = ['ENVIADO_SIN_APROBACION', 'EN_REVISION_CONTRAPARTES', 'MINUTA_APROBADA'];
-        const noAplican = id === UE.IDEXUD ? soloRectoria : soloIdexud;
+        const soloRectoria = [
+          'APROBADO_JEFE',
+          'ENVIADO_SIN_APROBACION',
+          'EN_REVISION_CONTRAPARTES',
+          'EN_FIRMA_ORDENADOR',
+          'FIRMADO_ORDENADOR',
+        ];
+        // EN_REVISION_ORDENADOR y REVISADO_ORDENADOR ya no los usa ninguna unidad.
+        const sinUso = ['EN_REVISION_ORDENADOR', 'REVISADO_ORDENADOR'];
+        const noAplican = [...sinUso, ...(id === UE.IDEXUD ? soloRectoria : soloIdexud)];
         // Por nombre: dos estados sin id en Parámetros comparten el 0.
         const esperados = new Set(
           Object.entries(EI)
@@ -144,19 +163,26 @@ describe('maquina-estados', () => {
     });
 
     UNIDADES.filter(({ id }) => id === UE.IDEXUD).forEach(({ nombre, id, abogado, ultimaFirma }) => {
-      it(`${nombre}: solo el «No» del abogado (a) tras la última firma registra FIRMAS_COMPLETAS`, () => {
-        const hacia = TRANSICIONES[id].filter((t) => t.destino === EI.FIRMAS_COMPLETAS);
-        expect(hacia).toHaveLength(1);
-        expect(hacia[0]).toMatchObject({
-          origen: [ultimaFirma],
-          evento: EVENTOS.APROBAR,
-          roles: [abogado],
+      it(`${nombre}: el abogado (a) revisa la minuta firmada antes de la firma del jefe (E13, E14, E15)`, () => {
+        expect(resolverTransicion(id, EI.EN_REVISION_ABOGADO, EVENTOS.APROBAR, abogado)?.destino).toBe(
+          EI.APROBADO_ABOGADO
+        );
+        expect(resolverTransicion(id, EI.EN_REVISION_ABOGADO, EVENTOS.RECHAZAR, abogado)).toMatchObject({
+          destino: EI.EN_REVISION_SUPERVISOR,
+          estadoGeneral: EG.SUSCRITO,
         });
+        expect(
+          resolverTransicion(id, EI.APROBADO_ABOGADO, EVENTOS.ENVIAR_A_FIRMA_JEFE, abogado)?.destino
+        ).toBe(EI.EN_REVISION_JEFE);
       });
 
-      it(`${nombre}: la última firma no avanza sola ni por otro rol`, () => {
-        expect(resolverTransicion(id, ultimaFirma, EVENTOS.AUTOMATICO)).toBeNull();
-        [ROLES.ORDENADOR, ROLES.PROVEEDOR].forEach((rol) => {
+      it(`${nombre}: la firma del jefe cierra en MINUTA_APROBADA sin actor (E18) y nadie más la registra`, () => {
+        expect(resolverTransicion(id, ultimaFirma, EVENTOS.AUTOMATICO)).toMatchObject({
+          destino: EI.MINUTA_APROBADA,
+          estadoGeneral: EG.SUSCRITO,
+          roles: [],
+        });
+        [ROLES.ORDENADOR, ROLES.PROVEEDOR, abogado].forEach((rol) => {
           expect(resolverTransicion(id, ultimaFirma, EVENTOS.APROBAR, rol)).toBeNull();
         });
       });
@@ -216,8 +242,8 @@ describe('maquina-estados: consultas para el flujo', () => {
       expect(rolEnTurno(R, EI.EN_FIRMA_CONTRATISTA, ['CONTRATISTA'])).toBe('');
     });
 
-    it('IDEXUD da el turno al abogado (a) tras la última firma; Rectoría, a la parte que falta', () => {
-      expect(rolEnTurno(I, EI.FIRMADO_ORDENADOR, [ROLES.ABOGADO_IDEXUD])).toBe(
+    it('IDEXUD da el turno al abogado (a) tras la revisión del supervisor; Rectoría, a la parte que falta', () => {
+      expect(rolEnTurno(I, EI.EN_REVISION_ABOGADO, [ROLES.ABOGADO_IDEXUD])).toBe(
         ROLES.ABOGADO_IDEXUD
       );
       expect(rolEnTurno(R, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA])).toBe('');
@@ -245,10 +271,13 @@ describe('maquina-estados: consultas para el flujo', () => {
       );
     });
 
-    it('el ordenador de IDEXUD no puede rechazar en EN_FIRMA_ORDENADOR', () => {
-      expect(eventosDisponibles(I, EI.EN_FIRMA_ORDENADOR, [ROLES.ORDENADOR])).toEqual([
-        EVENTOS.FIRMAR,
-      ]);
+    it('el abogado (a) de IDEXUD envía a revisión del supervisor y declina desde BORRADOR o RECHAZADO (E2, E3, E19, E20)', () => {
+      [EI.BORRADOR, EI.RECHAZADO].forEach((estado) =>
+        expect(eventosDisponibles(I, estado, [ROLES.ABOGADO_IDEXUD]).sort()).toEqual(
+          [EVENTOS.DECLINAR, EVENTOS.ENVIAR_A_SUPERVISOR].sort()
+        )
+      );
+      expect(eventosDisponibles(I, EI.EN_FIRMA_ORDENADOR, [ROLES.ORDENADOR])).toEqual([]);
     });
   });
 
@@ -267,17 +296,14 @@ describe('maquina-estados: consultas para el flujo', () => {
       expect(pasosDeAprobacion(R, EI.FIRMADO_ORDENADOR, ROLES.ABOGADO_RECTORIA)).toEqual([]);
     });
 
-    it('IDEXUD: revisión del ordenador, firma del contratista con paso automático y firma final', () => {
-      expect(destinos(pasosDeAprobacion(I, EI.EN_FIRMA_CONTRATISTA, ROLES.PROVEEDOR))).toEqual([
-        EI.FIRMADO_CONTRATISTA,
-        EI.EN_FIRMA_ORDENADOR,
+    it('IDEXUD: firma del contratista y del jefe con paso automático (E7+E9, E16+E18)', () => {
+      const firmaContratista = pasosDeAprobacion(I, EI.EN_FIRMA_CONTRATISTA, ROLES.PROVEEDOR);
+      expect(destinos(firmaContratista)).toEqual([EI.FIRMADO_CONTRATISTA, EI.EN_REVISION_SUPERVISOR]);
+      expect(firmaContratista.map((t) => t.estadoGeneral)).toEqual([EG.POR_SUSCRIBIR, EG.SUSCRITO]);
+      expect(destinos(pasosDeAprobacion(I, EI.EN_REVISION_JEFE, ROLES.JEFE_IDEXUD))).toEqual([
+        EI.FIRMADO_JEFE,
+        EI.MINUTA_APROBADA,
       ]);
-      expect(destinos(pasosDeAprobacion(I, EI.EN_FIRMA_ORDENADOR, ROLES.ORDENADOR))).toEqual([
-        EI.FIRMADO_ORDENADOR,
-      ]);
-      expect(
-        destinos(pasosDeAprobacion(I, EI.FIRMADO_ORDENADOR, ROLES.ABOGADO_IDEXUD))
-      ).toEqual([EI.FIRMAS_COMPLETAS]);
     });
 
     it('no hay pasos para un rol sin turno, otra unidad o un estado final', () => {
@@ -496,5 +522,85 @@ describe('maquina-estados: Rectoría con los ids de Parámetros, sin aprobación
         maquina.transicionActiva(RECTORIA, EI.FIRMADO_ORDENADOR, EVENTOS.AUTOMATICO, undefined, historial)
       ).toBeNull();
     });
+  });
+});
+
+describe('maquina-estados: IDEXUD (matriz v5)', () => {
+  const I = UE.IDEXUD;
+  const S = ROLES.SUPERVISOR;
+  const destinos = (pasos: TransicionEstado[]) => pasos.map((t) => t.destino);
+  // Historiales del más antiguo al actual.
+  const enPorSuscribir = [EI.BORRADOR, EI.EN_REVISION_SUPERVISOR];
+  const enSuscrito = [
+    ...enPorSuscribir,
+    EI.APROBADO_SUPERVISOR,
+    EI.EN_FIRMA_CONTRATISTA,
+    EI.FIRMADO_CONTRATISTA,
+    EI.EN_REVISION_SUPERVISOR,
+  ];
+
+  it('el tramo es SUSCRITO tras la firma del contratista y vuelve a POR SUSCRIBIR tras un rechazo', () => {
+    expect(tramoDelHistorial([])).toBe('porSuscribir');
+    expect(tramoDelHistorial(enPorSuscribir)).toBe('porSuscribir');
+    expect(tramoDelHistorial(enSuscrito)).toBe('suscrito');
+    expect(tramoDelHistorial([...enSuscrito, EI.EN_FIRMA_CONTRATISTA, EI.RECHAZADO])).toBe('porSuscribir');
+  });
+
+  it('E4+E6: en POR SUSCRIBIR el supervisor aprueba y envía a firma del contratista en un clic', () => {
+    const pasos = pasosDeAprobacion(I, EI.EN_REVISION_SUPERVISOR, S, enPorSuscribir);
+    expect(destinos(pasos)).toEqual([EI.APROBADO_SUPERVISOR, EI.EN_FIRMA_CONTRATISTA]);
+    expect(pasos.map((t) => t.estadoGeneral)).toEqual([EG.POR_SUSCRIBIR, EG.POR_SUSCRIBIR]);
+  });
+
+  it('E10+E12: en SUSCRITO el supervisor aprueba la minuta firmada y la envía al abogado (a)', () => {
+    const pasos = pasosDeAprobacion(I, EI.EN_REVISION_SUPERVISOR, S, enSuscrito);
+    expect(destinos(pasos)).toEqual([EI.APROBADO_SUPERVISOR, EI.EN_REVISION_ABOGADO]);
+    expect(pasos.map((t) => t.estadoGeneral)).toEqual([EG.SUSCRITO, EG.SUSCRITO]);
+  });
+
+  it('E5 y E11: el rechazo del supervisor depende del tramo', () => {
+    expect(
+      transicionActiva(I, EI.EN_REVISION_SUPERVISOR, EVENTOS.RECHAZAR, S, enPorSuscribir)
+    ).toMatchObject({ destino: EI.RECHAZADO, estadoGeneral: EG.POR_SUSCRIBIR });
+    // «Corregir Firma»: vuelve a POR SUSCRIBIR (el MID conserva el número de contrato).
+    expect(
+      transicionActiva(I, EI.EN_REVISION_SUPERVISOR, EVENTOS.RECHAZAR, S, enSuscrito)
+    ).toMatchObject({ destino: EI.EN_FIRMA_CONTRATISTA, estadoGeneral: EG.POR_SUSCRIBIR });
+  });
+
+  it('E6 y E12: sin el envío encadenado, el supervisor completa el envío que corresponde a su tramo', () => {
+    expect(
+      destinos(pasosDeAprobacion(I, EI.APROBADO_SUPERVISOR, S, [...enPorSuscribir, EI.APROBADO_SUPERVISOR]))
+    ).toEqual([EI.EN_FIRMA_CONTRATISTA]);
+    expect(
+      destinos(pasosDeAprobacion(I, EI.APROBADO_SUPERVISOR, S, [...enSuscrito, EI.APROBADO_SUPERVISOR]))
+    ).toEqual([EI.EN_REVISION_ABOGADO]);
+  });
+
+  it('E8: el contratista rechaza a RECHAZADO; E20: abogado (a) y contratista pueden declinar desde RECHAZADO', () => {
+    expect(
+      transicionActiva(I, EI.EN_FIRMA_CONTRATISTA, EVENTOS.RECHAZAR, ROLES.PROVEEDOR)
+    ).toMatchObject({ destino: EI.RECHAZADO, estadoGeneral: EG.POR_SUSCRIBIR });
+    [ROLES.ABOGADO_IDEXUD, ROLES.PROVEEDOR].forEach((rol) =>
+      expect(transicionActiva(I, EI.RECHAZADO, EVENTOS.DECLINAR, rol)?.destino).toBe(EI.DECLINADO)
+    );
+    expect(transicionActiva(I, EI.BORRADOR, EVENTOS.DECLINAR, ROLES.PROVEEDOR)).toBeNull();
+    expect(transicionActiva(UE.RECTORIA, EI.RECHAZADO, EVENTOS.DECLINAR, ROLES.PROVEEDOR)).toBeNull();
+  });
+
+  it('E13+E15: el abogado (a) aprueba y envía al jefe; E17: el jefe devuelve al abogado (a)', () => {
+    expect(destinos(pasosDeAprobacion(I, EI.EN_REVISION_ABOGADO, ROLES.ABOGADO_IDEXUD))).toEqual([
+      EI.APROBADO_ABOGADO,
+      EI.EN_REVISION_JEFE,
+    ]);
+    expect(transicionActiva(I, EI.EN_REVISION_JEFE, EVENTOS.RECHAZAR, ROLES.JEFE_IDEXUD)?.destino).toBe(
+      EI.EN_REVISION_ABOGADO
+    );
+  });
+
+  it('el supervisor solo actúa en la revisión y en su aprobado', () => {
+    expect(rolEnTurno(I, EI.EN_REVISION_SUPERVISOR, [S])).toBe(S);
+    expect(rolEnTurno(I, EI.EN_FIRMA_CONTRATISTA, [S])).toBe('');
+    expect(rolEnTurno(UE.RECTORIA, EI.EN_REVISION_JEFE, [S])).toBe('');
   });
 });

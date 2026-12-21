@@ -28,6 +28,12 @@ jest.mock('src/environments/environment', () => {
         ...real.ESTADOS_INTERNOS,
         EN_REVISION_CONTRAPARTES: 99997,
         MINUTA_APROBADA: 99996,
+        // IDEXUD (matriz v5): estados nuevos aún sin id en Parámetros.
+        EN_REVISION_SUPERVISOR: 99001,
+        APROBADO_SUPERVISOR: 99002,
+        EN_REVISION_ABOGADO: 99003,
+        APROBADO_ABOGADO: 99004,
+        FIRMADO_JEFE: 99005,
       },
     },
   };
@@ -944,17 +950,55 @@ describe('RevisionContratoComponent: transiciones desde la máquina de estados (
     expect(dialogo.open).not.toHaveBeenCalled();
   });
 
-  it('IDEXUD: la firma del contratista queda en FIRMADO_CONTRATISTA (POR SUSCRIBIR) y su desacuerdo declina (E7, E8)', async () => {
+  it('IDEXUD: la firma del contratista pasa sola a revisión del supervisor en SUSCRITO y su rechazo va a RECHAZADO (E7+E9, E8)', async () => {
     const contratista = await montar(IDEXUD, EI.EN_FIRMA_CONTRATISTA, ['PROVEEDOR']);
     expect(contratista.mostrarBotonRechazo()).toBe(true);
     contratista.aprobarContrato();
-    expect(registrados()).toEqual([[EI.FIRMADO_CONTRATISTA, EG.POR_SUSCRIBIR]]);
+    expect(registrados()).toEqual([
+      [EI.FIRMADO_CONTRATISTA, EG.POR_SUSCRIBIR],
+      [EI.EN_REVISION_SUPERVISOR, EG.SUSCRITO],
+    ]);
+    contratista.abrirModalRechazo();
+    const [, config] = dialogo.open.mock.calls[0];
+    expect(config.data.transicion).toEqual(
+      expect.objectContaining({ destino: EI.RECHAZADO, estadoGeneral: EG.POR_SUSCRIBIR })
+    );
   });
 
-  it('IDEXUD: el jefe firma y envía el RP al abogado(a) desde APROBADO_JEFE (E17)', async () => {
-    const jefe = await montar(IDEXUD, EI.APROBADO_JEFE, ['JEFE_CONTRATACION_IDEXUD']);
-    expect(jefe.textos.accion).toBe('Firmar y enviar RP al abogado(a)');
+  it('IDEXUD: en POR SUSCRIBIR el supervisor aprueba y envía a firma del contratista (E4+E6)', async () => {
+    const supervisor = await montar(IDEXUD, EI.EN_REVISION_SUPERVISOR, ['SUPERVISOR'], [EI.BORRADOR]);
+    expect(supervisor.textos.accion).toBe('Aprobar y enviar para firmar');
+    supervisor.aprobarContrato();
+    expect(registrados()).toEqual([
+      [EI.APROBADO_SUPERVISOR, EG.POR_SUSCRIBIR],
+      [EI.EN_FIRMA_CONTRATISTA, EG.POR_SUSCRIBIR],
+    ]);
+  });
+
+  it('IDEXUD: en SUSCRITO el supervisor aprueba la minuta firmada o la devuelve a firma del contratista (E10+E12, E11)', async () => {
+    const firmada = [EI.BORRADOR, EI.EN_REVISION_SUPERVISOR, EI.APROBADO_SUPERVISOR, EI.EN_FIRMA_CONTRATISTA, EI.FIRMADO_CONTRATISTA];
+    const supervisor = await montar(IDEXUD, EI.EN_REVISION_SUPERVISOR, ['SUPERVISOR'], firmada);
+    expect(supervisor.textos.accion).toBe('Aprobar y enviar al abogado(a)');
+    supervisor.abrirModalRechazo();
+    const [, config] = dialogo.open.mock.calls[0];
+    expect(config.data.transicion).toEqual(
+      expect.objectContaining({ destino: EI.EN_FIRMA_CONTRATISTA, estadoGeneral: EG.POR_SUSCRIBIR })
+    );
+    supervisor.aprobarContrato();
+    expect(registrados()).toEqual([
+      [EI.APROBADO_SUPERVISOR, EG.SUSCRITO],
+      [EI.EN_REVISION_ABOGADO, EG.SUSCRITO],
+    ]);
+  });
+
+  it('IDEXUD: el jefe aprueba y firma y la minuta queda aprobada (E16+E18)', async () => {
+    const jefe = await montar(IDEXUD, EI.EN_REVISION_JEFE, ['JEFE_CONTRATACION_IDEXUD']);
+    expect(jefe.textos.accion).toBe('Aprobar y Firmar');
+    expect(jefe.requiereCargueArchivo()).toBe(true);
     jefe.aprobarContrato();
-    expect(registrados()).toEqual([[EI.FIRMAS_COMPLETAS, EG.SUSCRITO]]);
+    expect(registrados()).toEqual([
+      [EI.FIRMADO_JEFE, EG.SUSCRITO],
+      [EI.MINUTA_APROBADA, EG.SUSCRITO],
+    ]);
   });
 });

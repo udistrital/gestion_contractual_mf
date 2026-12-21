@@ -11,11 +11,11 @@ jest.mock('src/environments/environment', () => {
       ...real,
       ESTADOS_INTERNOS: {
         ...real.ESTADOS_INTERNOS,
-        EN_REVISION_PROYECTO: 99001,
-        APROBADO_PROYECTO: 99002,
+        EN_REVISION_SUPERVISOR: 99001,
+        APROBADO_SUPERVISOR: 99002,
         EN_REVISION_ABOGADO: 99003,
-        AJUSTE_DOCUMENTOS: 99004,
-        EN_REVISION_FINANCIERA: 99005,
+        APROBADO_ABOGADO: 99004,
+        FIRMADO_JEFE: 99005,
       },
     },
   };
@@ -202,7 +202,7 @@ describe('tablero.utils: estados internos', () => {
 
   it('alerta por los días en el estado interno con un texto breve de la etapa y el estado general', () => {
     const c = contratoPrueba({ estado: 'suscrito', diasEnEstado: 10, estadoInternoId: EI.FIRMAS_COMPLETAS, diasEnEstadoInterno: 4 });
-    expect(alertaDe(c, hoy)).toMatchObject({ dias: 4, prioridad: 'media', texto: 'Lleva 4 días en Firmas completas · Suscrito' });
+    expect(alertaDe(c, hoy)).toMatchObject({ dias: 4, prioridad: 'media', texto: 'Lleva 4 días en Minuta aprobada · Suscrito' });
   });
 
   it('no alerta si la etapa interna es reciente aunque el estado general sea antiguo', () => {
@@ -239,36 +239,44 @@ describe('tablero.utils: estados internos', () => {
     ]);
     expect(etapasDelEstado(IDEXUD, 'porSuscribir')).toEqual([
       EI.BORRADOR,
-      EI.EN_REVISION_PROYECTO,
-      EI.APROBADO_PROYECTO,
+      EI.EN_REVISION_SUPERVISOR,
+      EI.APROBADO_SUPERVISOR,
       EI.EN_FIRMA_CONTRATISTA,
       EI.FIRMADO_CONTRATISTA,
     ]);
     expect(etapasDelEstado(IDEXUD, 'suscrito')).toEqual([
+      EI.EN_REVISION_SUPERVISOR,
+      EI.APROBADO_SUPERVISOR,
       EI.EN_REVISION_ABOGADO,
-      EI.EN_REVISION_FINANCIERA,
+      EI.APROBADO_ABOGADO,
       EI.EN_REVISION_JEFE,
-      EI.APROBADO_JEFE,
-      EI.FIRMAS_COMPLETAS,
+      EI.FIRMADO_JEFE,
+      EI.MINUTA_APROBADA,
     ]);
     expect(etapasDelEstado(RECTORIA, 'legalizado')).toEqual([]);
     expect(etapasDelEstado(undefined, 'suscrito')).toEqual([]);
   });
 
-  // Rectoría no se compara: su flujoEstados aún no refleja la firma en paralelo de la #437
+  // Rectoría no se compara: su flujoEstados aún no refleja la firma en paralelo de la #437.
+  // IDEXUD (matriz v5): EN_REVISION_SUPERVISOR se repite en Suscrito, así que el recorrido de
+  // flujoEstados se compara por tramos.
   it('el catálogo de IDEXUD sigue el orden de su flujoEstados (con ids simulados)', () => {
-    const recorrer = (unidad: number, inicio: number) => {
-      const flujo = flujoEstados[unidad];
-      const cadena = [EI.BORRADOR, inicio];
-      for (let actual = inicio; flujo[actual] && cadena.length < 20; ) {
+    const flujo = flujoEstados[IDEXUD];
+    const tramo = (inicio: number, pasos: number) => {
+      const cadena = [inicio];
+      for (let actual = inicio, i = 0; i < pasos; i++) {
         const [automatico, siguiente] = flujo[actual] as [number, number];
         cadena.push(automatico, siguiente);
         actual = siguiente;
       }
       return cadena;
     };
-    const catalogo = (unidad: number) => [...etapasDelEstado(unidad, 'porSuscribir'), ...etapasDelEstado(unidad, 'suscrito')];
-    expect(catalogo(IDEXUD)).toEqual(recorrer(IDEXUD, EI.EN_REVISION_PROYECTO));
+    expect(etapasDelEstado(IDEXUD, 'porSuscribir')).toEqual([EI.BORRADOR, ...tramo(EI.EN_REVISION_SUPERVISOR, 2).slice(0, 4)]);
+    expect(etapasDelEstado(IDEXUD, 'suscrito')).toEqual([
+      EI.EN_REVISION_SUPERVISOR,
+      EI.APROBADO_SUPERVISOR,
+      ...tramo(EI.EN_REVISION_ABOGADO, 2),
+    ]);
   });
 
   it('marca las etapas recorridas con la fecha de entrada, la actual y las pendientes del estado general actual', () => {
@@ -315,14 +323,16 @@ describe('tablero.utils: estados internos', () => {
     ]);
   });
 
-  it('Rectoría: un contrato que cerró con Firmas completas ocupa el lugar de Minuta aprobada', () => {
+  it('Firmas completas y Minuta aprobada comparten el id 6817: es la última etapa en Rectoría e IDEXUD', () => {
+    expect(EI.FIRMAS_COMPLETAS).toBe(EI.MINUTA_APROBADA);
     const c = contratoPrueba({ estado: 'suscrito', unidadId: RECTORIA, estadoInternoId: EI.FIRMAS_COMPLETAS });
     const etapas = etapasInternas(c, []);
     expect(etapas.map((e) => e.situacion)).toEqual(['completada', 'completada', 'completada', 'completada', 'completada', 'actual']);
-    expect(etapas[5].nombre).toBe('Firmas completas');
-    // En IDEXUD Firmas completas sí es una etapa de su catálogo
-    const idexud = contratoPrueba({ estado: 'suscrito', unidadId: IDEXUD, estadoInternoId: EI.FIRMAS_COMPLETAS });
-    expect(etapasInternas(idexud, []).map((e) => e.situacion)).toEqual(['completada', 'completada', 'completada', 'completada', 'actual']);
+    expect(etapas[5].nombre).toBe('Minuta aprobada');
+    const idexud = contratoPrueba({ estado: 'suscrito', unidadId: IDEXUD, estadoInternoId: EI.MINUTA_APROBADA });
+    expect(etapasInternas(idexud, []).map((e) => e.situacion)).toEqual([
+      'completada', 'completada', 'completada', 'completada', 'completada', 'completada', 'actual',
+    ]);
   });
 
   it('un rechazo ocupa el lugar de Borrador y toma la fecha de la vuelta más reciente', () => {

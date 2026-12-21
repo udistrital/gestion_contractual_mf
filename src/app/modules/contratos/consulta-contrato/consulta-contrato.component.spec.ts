@@ -1357,12 +1357,13 @@ describe('ConsultaContratoComponent', () => {
       expect(sinFlujo).not.toContain('Declinar');
     });
 
-    it('el abogado(a) revisa el contrato firmado solo en IDEXUD; en Rectoría las partes cierran (C17)', () => {
+    it('el abogado(a) no revisa tras las firmas de las partes; en Rectoría las partes cierran (C17)', () => {
       component.rolActivo = 'ABOGADO';
       component.roles = ['ABOGADO_CONTRATACION_IDEXUD'];
+      // IDEXUD (matriz v5): el abogado(a) revisa en EN_REVISION_ABOGADO (consulta-contrato-idexud.spec.ts).
       expect(
         component.getAccionesPorRolYEstado(contratoEn(environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR, IDEXUD))
-      ).toContain('Revisar Contrato');
+      ).not.toContain('Revisar Contrato');
       component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
       const accionesRectoria = component.getAccionesPorRolYEstado(
         contratoEn(environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA)
