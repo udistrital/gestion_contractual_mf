@@ -1078,8 +1078,46 @@
 :host ::ng-deep .multiple-cdps-wrapper,
 .multiple-cdps-wrapper,
 :host ::ng-deep .especificaciones-minuta-render,
-.especificaciones-minuta-render {
+.especificaciones-minuta-render,
+:host ::ng-deep .amparos-minuta-render,
+.amparos-minuta-render {
   margin: 12px 0;
+}
+
+.clausula-preview-box {
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #801313;
+  border-radius: 6px;
+  background-color: #fafbfc;
+  overflow: hidden;
+}
+
+.clausula-preview-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  background-color: #fdf5f4;
+  border-bottom: 1px solid #f3d3cf;
+  color: #801313;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+}
+
+.clausula-preview-header mat-icon {
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+  line-height: 15px;
+}
+
+.clausula-preview-content {
+  border: none !important;
+  border-radius: 0 !important;
+  background-color: transparent !important;
+  margin: 0 !important;
 }
 
 :host ::ng-deep .actividades-minuta-render,
