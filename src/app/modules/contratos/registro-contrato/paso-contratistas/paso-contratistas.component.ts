@@ -145,6 +145,7 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
           return;
         }
         if (this.form.get('claseContratista')?.value == null) {
+          this.mostrarConsulta = true;
           this.form.patchValue({ claseContratista: this.claseContratistaUnicoId });
         }
       });
@@ -192,7 +193,7 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
   }
 
   buscarContratista() {
-    const { claseContratista, documentoContratista } = this.form.value;
+    const { claseContratista, documentoContratista } = this.form.getRawValue();
     if (this.esContratistaUnico(claseContratista) && documentoContratista) {
       this.errorMessage = '';
 
@@ -201,14 +202,14 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
         .pipe(takeUntil(this.destroy$))
         .subscribe({
           next: (response: any) => {
-            if (response.Status === 200) {
+            if ((Number(response?.Status) === 200 || response?.Success === true) && response?.Data) {
               this.datosContratista = response.Data;
               this.actualizarObjetoContratista();
               this.form
                 .get('contratistaData')
                 ?.setValue(this.contratistaObject);
             } else {
-              this.errorMessage = response.Message;
+              this.errorMessage = response?.Message || 'No se encontró el contratista.';
               this.resetContratista();
             }
           },
@@ -241,8 +242,8 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
     if (tipoPersona === 'NATURAL' && contratosOrdenados.length > 0) {
       const ultimoContrato = contratosOrdenados[0];
       const estadoContrato =
-        ultimoContrato.estado_contrato.nombre.toUpperCase();
-      const tipoContrato = ultimoContrato.tipo_contrato.nombre;
+        (ultimoContrato?.estado_contrato?.nombre ?? '').toUpperCase();
+      const tipoContrato = ultimoContrato?.tipo_contrato?.nombre ?? 'contrato';
 
       if (estadoContrato === environment.ESTADO_CONTRATO_ENEJECUCION) {
         this.alertService.showErrorAlert(
@@ -280,8 +281,8 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
       if (contratosOrdenados.length > 0) {
         const ultimoContrato = contratosOrdenados[0];
         const estadoContrato =
-          ultimoContrato.estado_contrato.nombre.toUpperCase();
-        const tipoContrato = ultimoContrato.tipo_contrato.nombre;
+          (ultimoContrato?.estado_contrato?.nombre ?? '').toUpperCase();
+        const tipoContrato = ultimoContrato?.tipo_contrato?.nombre ?? 'contrato';
         const estadosPermitidos = [
           environment.ESTADO_CONTRATO_SUSCRITO,
           environment.ESTADO_CONTRATO_PORSUSCRIBIR,
@@ -347,6 +348,7 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
     this.cargandoContratista = true;
 
     const docFallback =
+      this.contratoGeneral()?.proveedor_numero_documento ||
       this.contratoGeneral()?.contratista?.numero_documento ||
       (this.contratoGeneral() as any)?.contratista?.num_documento ||
       (this.contratoGeneral() as any)?.contratista?.identificacion ||
@@ -365,8 +367,14 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
         next: async (response: any) => {
           await this.clasesCargadas;
           const documentoGuardado = response?.Data?.proveedor_numero_documento;
-          // Los contratos anteriores al parámetro no tienen clase: eran todos de contratista único.
-          const claseGuardada = response?.Data?.clase_proveedor_id ?? this.claseContratistaUnicoId;
+          const claseRaw = response?.Data?.clase_proveedor_id;
+          const claseEnCatalogo =
+            claseRaw != null &&
+            this.tiposContratista.some((t) => Number(t.Id) === Number(claseRaw))
+              ? Number(claseRaw)
+              : null;
+          // Los contratos anteriores al parámetro o con Id fuera del catálogo actual quedan como Contratista Único.
+          const claseGuardada = claseEnCatalogo ?? this.claseContratistaUnicoId;
           const contratista = documentoGuardado ? response.Data : null;
           const doc = documentoGuardado || docFallback;
           if (contratista) {
@@ -374,17 +382,17 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
           }
           if (claseGuardada) {
             this.form.patchValue({ claseContratista: claseGuardada });
+            this.mostrarConsulta = this.viewMode() || this.esContratistaUnico(claseGuardada);
           }
           if (doc) {
             this.form.patchValue({ documentoContratista: doc });
             this.buscarContratista();
           }
           this.aplicarModoVisualizacion();
-          // En visualización no hay guardado: el estado del paso sale de los datos cargados.
           if (this.viewMode()) {
             this.mostrarConsulta = true;
-            this.stepCompleted.emit(!!contratista);
           }
+          this.stepCompleted.emit(!!contratista);
         },
         error: async (error) => {
           console.error('Error al cargar contratista:', error);
@@ -431,8 +439,11 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
     request$.pipe(takeUntil(this.destroy$)).subscribe({
       next: (response: any) => {
         if (response.Success) {
+          const yaExistia = !!this.contratistaId;
+          this.contratistaId = this.contratoGeneral()?.id ?? this.contratistaId;
+          this.stepCompleted.emit(true);
           this.alertService.showSuccessAlert(
-            `El contratista ha sido ${this.contratistaId ? 'actualizado' : 'guardado'} correctamente`,
+            `El contratista ha sido ${yaExistia ? 'actualizado' : 'guardado'} correctamente`,
             '¡Exito!'
           ).then(() => {
             this.nextStep.emit();

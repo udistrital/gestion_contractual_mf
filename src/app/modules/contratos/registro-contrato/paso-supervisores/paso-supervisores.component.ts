@@ -175,6 +175,8 @@ export class PasoSupervisoresComponent implements OnInit {
             if (this.viewMode()) {
               this.stepCompleted.emit(supervisores.length > 0);
             }
+          } else {
+            this.checkStepCompleted();
           }
           this.cargandoDatosGuardados = false;
         },
@@ -208,6 +210,8 @@ export class PasoSupervisoresComponent implements OnInit {
         next: () => {
           const actualizado = this.solicitanteSaved;
           this.solicitanteSaved = true;
+          this.checkStepCompleted();
+          this.cdRef.detectChanges();
           if (actualizado) {
             this.alertService.showSuccessAlert(
               'La información del solicitante se ha guardado correctamente'
@@ -220,9 +224,6 @@ export class PasoSupervisoresComponent implements OnInit {
           );
         },
       });
-
-    this.checkStepCompleted();
-    this.cdRef.detectChanges();
   }
 
   async guardarSupervisores() {
