@@ -3,8 +3,7 @@ import { alertaDe, etapasDelEstado, etapasInternas } from './tablero.utils';
 import { contratoPrueba } from '../testing/contratos-prueba';
 import { NOMBRES_ESTADOS_INTERNOS, idEstadoInterno } from '../types/tablero.models';
 
-// Sin simular ids: los estados nuevos siguen en 0 en environment y el tablero los
-// contempla con un id provisional.
+// Sin simular ids: los estados nuevos de IDEXUD ya tienen su id de Parámetros en environment.
 const EI = environment.ESTADOS_INTERNOS;
 const { RECTORIA, IDEXUD } = environment.UNIDADES_EJECUTORAS;
 const hoy = new Date(2026, 9, 20);
@@ -12,20 +11,18 @@ const id = idEstadoInterno;
 const situaciones = (c: ReturnType<typeof contratoPrueba>) =>
   etapasInternas(c, []).map((e) => [e.nombre, e.situacion]);
 
-describe('tablero.utils con estados internos que aún no tienen id en Parámetros', () => {
-  it('los estados sin id reciben un id provisional único y conservan su nombre', () => {
+describe('tablero.utils con los estados internos nuevos', () => {
+  it('los estados nuevos de IDEXUD usan su id de Parámetros y conservan su nombre', () => {
     const nuevos = ['EN_REVISION_SUPERVISOR', 'APROBADO_SUPERVISOR', 'EN_REVISION_ABOGADO', 'APROBADO_ABOGADO',
       'FIRMADO_JEFE'] as const;
-    // Sin id en Parámetros: en 0 en environment (matriz IDEXUD v5)
-    nuevos.forEach((clave) => expect((EI as Record<string, number>)[clave] || 0).toBe(0));
     const ids = nuevos.map(id);
+    expect(ids).toEqual([6822, 8494, 8495, 8496, 8497]);
     expect(new Set(ids).size).toBe(nuevos.length);
-    ids.forEach((i) => expect(i).toBeLessThan(0));
     expect(NOMBRES_ESTADOS_INTERNOS[id('APROBADO_SUPERVISOR')]).toBe('Aprobado por el supervisor');
     expect(id('BORRADOR')).toBe(EI.BORRADOR);
   });
 
-  it('IDEXUD arma sus etapas completas aunque los estados nuevos sigan en 0', () => {
+  it('IDEXUD arma sus etapas completas con los estados nuevos', () => {
     expect(etapasDelEstado(IDEXUD, 'porSuscribir').map((i) => NOMBRES_ESTADOS_INTERNOS[i])).toEqual([
       'Borrador',
       'En revisión del supervisor',
