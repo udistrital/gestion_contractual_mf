@@ -242,17 +242,20 @@ export class PasoSupervisoresComponent implements OnInit {
       return;
     }
 
+    const supervisoresArray = this.getSupervisoresFormArray();
+    // Se guardan en orden y de uno en uno: el supervisor 1 se crea antes que el 2, así el
+    // principal (el primero agregado, menor id) es siempre el 1 (#447). Cada id se guarda
+    // apenas se crea: si el 2 falla, el reintento actualiza el 1 en vez de duplicarlo.
+    let guardando = 0;
     try {
-      const supervisoresArray = this.getSupervisoresFormArray();
-      const supervisoresPromises = [];
-
       for (let i = 0; i < supervisoresArray.length; i++) {
+        guardando = i;
         const supervisorGroup = supervisoresArray.at(i);
 
         // Las columnas numéricas del CRUD se envían como enteros (null si no hay valor).
         const entero = (valor: unknown): number | null =>
           valor === null || valor === undefined || valor === '' ? null : Number(valor);
-        const documento = entero(this.supervisorLegacy[i].documento);
+        const documento = entero(this.supervisorLegacy[i]?.documento);
         // cargo_id y el documento no vienen del formulario: sin valor no se envían,
         // porque un null en el PUT borra lo guardado.
         const supervisorData: SupervisorToSave = {
@@ -263,32 +266,25 @@ export class PasoSupervisoresComponent implements OnInit {
           contrato_general_id: { id: this.contratoGeneral()?.id as number },
         };
 
-        // Si ya existe un ID para este supervisor, actualizamos
         const supervisorId = this.supervisoresIds[i];
-        let promise;
-
         if (supervisorId) {
-          promise = firstValueFrom(
-            this.contratoGeneralCrudService.putSupervisor(
-              supervisorId,
-              supervisorData
-            )
+          await firstValueFrom(
+            this.contratoGeneralCrudService.putSupervisor(supervisorId, supervisorData)
           );
         } else {
-          promise = firstValueFrom(
+          const creado = await firstValueFrom(
             this.contratoGeneralCrudService.postSupervisor(supervisorData)
           );
+          const id = Number(creado?.Data?.id);
+          if (!id) throw new Error(`El CRUD no devolvió el id del supervisor ${i + 1}`);
+          this.supervisoresIds[i] = id;
         }
-
-        supervisoresPromises.push(promise);
       }
-
-      const results = await Promise.all(supervisoresPromises);
-
-      // Actualizar los IDs de los supervisores guardados
-      this.supervisoresIds = results.map((result) => result?.Data?.id);
+      // Ids de las filas que siguen en el formulario.
+      this.supervisoresIds = this.supervisoresIds.slice(0, supervisoresArray.length);
 
       // "Tipo y Alcance del Control" se guarda en el contrato (uno para el contrato).
+      guardando = -1;
       const tipoControl = supervisoresArray.at(0)?.get('tipoControl')?.value;
       if (tipoControl) {
         await firstValueFrom(
@@ -307,8 +303,13 @@ export class PasoSupervisoresComponent implements OnInit {
 
     } catch (error) {
       console.error('Error saving supervisors:', error);
+      const guardados = guardando > 0
+        ? ` Los supervisores anteriores al ${guardando + 1} quedaron guardados; al intentar de nuevo se actualizan, no se duplican.`
+        : '';
       this.alertService.showErrorAlert(
-        'Ocurrió un error al guardar la información de los supervisores'
+        guardando >= 0
+          ? `Ocurrió un error al guardar el supervisor ${guardando + 1}.${guardados}`
+          : 'Ocurrió un error al guardar el tipo y alcance del control'
       );
     } finally {
       this.cdRef.detectChanges();
