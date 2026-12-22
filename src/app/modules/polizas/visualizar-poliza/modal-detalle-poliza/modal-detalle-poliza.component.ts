@@ -8,6 +8,7 @@ import {
   abrirVentanaPdf,
   mostrarPdfEnVentana,
 } from '../../../../utils/visor-pdf';
+import { ConsultaEstadosPoliza } from '../../../../types/estados-poliza.models';
 
 @Component({
   selector: 'app-modal-detalle-poliza',
@@ -20,6 +21,9 @@ export class ModalDetallePolizaComponent implements OnInit {
   generandoActa = false;
   poliza: any = null;
   amparos: any[] = [];
+  /** Estado del acta (#447); con flujo false (IDEXUD) se muestra el acta como hoy. */
+  consultaActa: ConsultaEstadosPoliza | null = null;
+  actaConsultada = false;
   displayedColumns: string[] = [
     'amparo',
     'tipo_valor_amparo',
@@ -59,9 +63,19 @@ export class ModalDetallePolizaComponent implements OnInit {
     });
   }
 
+  onConsultaActa(consulta: ConsultaEstadosPoliza | null): void {
+    this.consultaActa = consulta;
+    this.actaConsultada = true;
+  }
+
+  /** Unidades sin el flujo del acta (IDEXUD): el botón de siempre. */
+  get mostrarActaSinFlujo(): boolean {
+    return this.actaConsultada && this.consultaActa?.flujo === false;
+  }
+
   /**
-   * Muestra el acta de aprobación guardada en el gestor documental, en una
-   * ventana nueva con el visor nativo del navegador.
+   * Solo unidades sin el flujo del acta (IDEXUD): muestra el acta de aprobación guardada
+   * en el gestor documental, en una ventana nueva con el visor nativo del navegador.
    */
   verActaAprobacion(): void {
     const ventana = abrirVentanaPdf('Acta de aprobación de póliza');

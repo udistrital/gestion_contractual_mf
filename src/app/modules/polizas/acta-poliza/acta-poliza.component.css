@@ -1,0 +1,101 @@
+.acta-poliza {
+  margin: 1rem 0;
+}
+
+.etiqueta {
+  font-weight: 600;
+  margin-right: 0.5rem;
+}
+
+.estado-actual,
+.acta-vigente {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.chip-estado {
+  border-radius: 1rem;
+  padding: 0.2rem 0.8rem;
+  background-color: var(--md-accent-50, #e8eaf6);
+  border: 1px solid var(--md-primary-500, #3f51b5);
+  font-weight: 600;
+}
+
+.chip-estado[data-estado='RECHAZADA'] {
+  border-color: #c62828;
+  background-color: #ffebee;
+}
+
+.chip-estado[data-estado='ACTA_APROBADA_SUPERVISOR'] {
+  border-color: #2e7d32;
+  background-color: #e8f5e9;
+}
+
+.nota {
+  color: #555;
+  font-style: italic;
+}
+
+.motivo-rechazo {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.mensaje-error {
+  color: #c62828;
+}
+
+.mensaje-aviso {
+  color: #8a5a00;
+}
+
+.acciones,
+.botones-formulario {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.formulario-accion {
+  border: 1px solid #ddd;
+  border-radius: 0.5rem;
+  padding: 1rem;
+  margin: 0.75rem 0;
+}
+
+.pasos li {
+  margin-bottom: 0.5rem;
+}
+
+.pasos button {
+  margin-left: 0.5rem;
+}
+
+.entrada-archivo {
+  display: none;
+}
+
+.archivo {
+  margin-left: 0.5rem;
+  font-weight: 600;
+}
+
+.historial {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.historial th,
+.historial td {
+  border-bottom: 1px solid #ddd;
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+}
+
+.w-100 {
+  width: 100%;
+}

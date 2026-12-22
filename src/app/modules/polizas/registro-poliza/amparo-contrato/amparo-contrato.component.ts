@@ -1,4 +1,13 @@
-import { Component, OnInit, OnDestroy, OnChanges, Input, SimpleChanges } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  OnInit,
+  OnDestroy,
+  OnChanges,
+  Input,
+  Output,
+  SimpleChanges,
+} from '@angular/core';
 import {
   FormBuilder,
   FormGroup,
@@ -55,6 +64,18 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
 
   /** Póliza a la que se vinculan los amparos. Sin ella no se puede registrar. */
   @Input() polizaId: number | null = null;
+
+  /**
+   * Rectoría (#447): "Registrar" guarda póliza y amparos, pero ya no genera ni sube el acta
+   * sin firmar; el acta firmada se carga después con registrar-acta. IDEXUD, como hoy.
+   */
+  @Input() conFlujoActa = false;
+
+  /** Los amparos solo se editan en POR_REGISTRAR_ACTA y RECHAZADA (#447). */
+  @Input() editable = true;
+
+  /** Avisa que los amparos se registraron, para volver a consultar el estado del acta. */
+  @Output() amparosRegistrados = new EventEmitter<void>();
 
   form: FormGroup;
   amparosDisponibles: Amparo[] = [];
@@ -155,6 +176,18 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
     if (changes['polizaId'] && !changes['polizaId'].firstChange) {
       this.aplicarSeparacionPorPoliza();
     }
+    if (changes['editable']) {
+      this.aplicarEdicion();
+    }
+  }
+
+  /** Solo lectura: deshabilita la selección y las filas (los valores siguen visibles). */
+  private aplicarEdicion() {
+    if (this.editable) {
+      this.form.enable({ emitEvent: false });
+    } else {
+      this.form.disable({ emitEvent: false });
+    }
   }
 
   /**
@@ -202,6 +235,7 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   addAmparo() {
+    if (!this.editable) return;
     const amparoSeleccionadoId = this.form.get('amparoSeleccionado')?.value;
     const amparoIndex = this.amparosDisponibles.findIndex(
       (a) => a.id === amparoSeleccionadoId
@@ -235,6 +269,7 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   removeAmparo(index: number) {
+    if (!this.editable) return;
     const removedAmparo = this.amparosFormArray.at(index).value;
     this.amparosDisponibles.push(removedAmparo);
     this.amparosFormArray.removeAt(index);
@@ -242,8 +277,9 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private updateDataSource() {
+    this.aplicarEdicion();
     this.dataSource.data = this.amparosFormArray.controls.map(
-      (control) => control.value
+      (control) => control.getRawValue()
     );
   }
 
@@ -255,13 +291,33 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
     return this.amparosFormArray.at(index).get(controlName) as FormControl;
   }
 
+  /** Bloquea un segundo registro mientras la confirmación está abierta. */
+  private confirmando = false;
+
+  private confirmarRegistro() {
+    return this.conFlujoActa
+      ? this.alertService.showConfirmAlert(
+          'Se registrarán los amparos de la póliza. Después descargue el acta de ' +
+            'aprobación, fírmela y cárguela en la sección "Acta de aprobación de la póliza".',
+          '¿Registrar los amparos?'
+        )
+      : this.alertService.showConfirmAlert(
+          'Se registrarán los amparos y, con estos mismos datos, se generará el ' +
+            'acta de aprobación de la póliza, que quedará guardada en el gestor ' +
+            'documental y asociada al contrato. Si desea revisarla antes, use el ' +
+            'botón "Ver" para la previsualización del acta.',
+          '¿Registrar los amparos y guardar el acta?'
+        );
+  }
+
   /**
    * Vincula a `polizaId` los amparos que quedaron en la tabla y desvincula
-   * (poliza_id: null) los que estaban vinculados y el usuario quitó. Con los
-   * mismos datos genera el acta de aprobación y la guarda, así que antes se
-   * pide confirmación.
+   * (poliza_id: null) los que estaban vinculados y el usuario quitó. Sin el flujo del
+   * acta (IDEXUD), con los mismos datos genera el acta de aprobación y la guarda; en
+   * Rectoría el acta firmada se carga después (#447). Antes se pide confirmación.
    */
   async registrarAmparos() {
+    if (this.isRegistrando || this.confirmando || !this.editable) return;
     if (!this.polizaId) {
       this.showErrorMessage('Primero guarde los datos básicos de la póliza');
       return;
@@ -272,13 +328,10 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
       return;
     }
 
-    const confirmacion = await this.alertService.showConfirmAlert(
-      'Se registrarán los amparos y, con estos mismos datos, se generará el ' +
-        'acta de aprobación de la póliza, que quedará guardada en el gestor ' +
-        'documental y asociada al contrato. Si desea revisarla antes, use el ' +
-        'botón "Ver" para la previsualización del acta.',
-      '¿Registrar los amparos y guardar el acta?'
-    );
+    this.confirmando = true;
+    const confirmacion = await this.confirmarRegistro().finally(() => {
+      this.confirmando = false;
+    });
     if (!confirmacion?.isConfirmed) return;
 
     this.isRegistrando = true;
@@ -313,7 +366,10 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
 
       this.showInfoMessage('Amparos registrados correctamente para la póliza');
       this.loadAmparos();
-      await this.guardarActaAprobacion();
+      if (!this.conFlujoActa) {
+        await this.guardarActaAprobacion();
+      }
+      this.amparosRegistrados.emit();
     } catch (error) {
       this.showErrorMessage('Ocurrió un error al registrar los amparos');
     } finally {
@@ -377,8 +433,8 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   /**
-   * Genera el acta definitiva con la póliza y amparos ya registrados, la sube
-   * al gestor documental y la registra en el contrato.
+   * Solo unidades sin el flujo del acta (IDEXUD): genera el acta definitiva con la póliza
+   * y amparos ya registrados, la sube al gestor documental y la registra en el contrato.
    */
   private async guardarActaAprobacion() {
     const contratoId = Number(this.contratoId);

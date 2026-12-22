@@ -1,6 +1,6 @@
 import { Injectable, Optional } from '@angular/core';
 import { RequestManager } from '../managers/requestManager';
-import { Observable } from 'rxjs';
+import { Observable, forkJoin, map } from 'rxjs';
 import { GestorDocumentalService } from './gestor-documental.service';
 import { environment } from '../../environments/environment';
 import { ApiResponse, AmparoPolizaDto, ConsultaCrud } from '../types/types';
@@ -66,14 +66,67 @@ export class PolizasService {
     return this.requestManager.get(rutaConsulta(RECURSOS_CRUD.amparoPoliza, consulta));
   }
 
+  /**
+   * Crea la póliza en el MID (#447: con usuario_id y usuario_rol). Los errores los maneja
+   * quien llama, para mostrar el mensaje del MID (p. ej. contrato fuera de 6817).
+   */
   postPoliza(poliza: any): Observable<any> {
     this.requestManager.setPath('GESTION_CONTRACTUAL_MID_SERVICE');
-    return this.requestManager.post('polizas', poliza);
+    return this.requestManager.post('polizas', poliza, 'todos');
   }
 
+  /** Actualiza la póliza (#447: en REGISTRADA responde acta_desactualizada). */
   putPoliza(id: number, poliza: any): Observable<any> {
     this.requestManager.setPath('GESTION_CONTRACTUAL_MID_SERVICE');
-    return this.requestManager.put(`polizas/${id}`, poliza);
+    return this.requestManager.put(`polizas/${id}`, poliza, 'todos');
+  }
+
+  /**
+   * Contratos de la vigencia a los que se puede registrar póliza (#447): los de Rectoría
+   * solo si su estado actual es MINUTA_APROBADA (6817); los de otras unidades (IDEXUD),
+   * como hoy. Dos consultas en total, no una por contrato.
+   */
+  getContratosParaPoliza(
+    vigenciaId: number
+  ): Observable<{ id: number; unidadEjecutoraId: number | null }[]> {
+    this.requestManager.setPath('GESTION_CONTRACTUAL_CRUD_SERVICE');
+    const contratos$ = this.requestManager.get<any>(
+      rutaConsulta(RECURSOS_CRUD.contratoGeneral, {
+        query: `vigencia_id:${vigenciaId},activo:true`,
+        fields: 'Id,UnidadEjecutoraId',
+        limit: 0,
+      })
+    );
+    this.requestManager.setPath('GESTION_CONTRACTUAL_CRUD_SERVICE');
+    const enMinutaAprobada$ = this.requestManager.get<any>(
+      rutaConsulta(RECURSOS_CRUD.estadoContrato, {
+        query: `estado_interno_parametro_id:${environment.ESTADOS_INTERNOS.MINUTA_APROBADA},actual:true,activo:true`,
+        limit: 0,
+      })
+    );
+    return forkJoin({ contratos: contratos$, estados: enMinutaAprobada$ }).pipe(
+      map(({ contratos, estados }) => {
+        const filas = (respuesta: any): any[] =>
+          (Array.isArray(respuesta?.Data) ? respuesta.Data : []).filter(
+            (fila: any) => fila && Object.keys(fila).length > 0
+          );
+        const aprobados = new Set(
+          filas(estados).map((e) => Number(e.contrato_general_id?.id ?? e.contrato_general_id))
+        );
+        return filas(contratos)
+          .map((c) => ({
+            id: Number(c.Id ?? c.id),
+            unidadEjecutoraId:
+              c.UnidadEjecutoraId ?? c.unidad_ejecutora_id ?? null,
+          }))
+          .filter(
+            (c) =>
+              Number(c.unidadEjecutoraId) !== environment.UNIDADES_EJECUTORAS.RECTORIA ||
+              aprobados.has(c.id)
+          )
+          .sort((a, b) => a.id - b.id);
+      })
+    );
   }
 
   // --- amparos-contratos (gestion_contractual_mid) ---
@@ -155,7 +208,35 @@ export class PolizasService {
     return this.gestorDocumentalService.postAny('document/upload', data);
   }
 
-  /** Registra en la póliza el documento ya subido al gestor documental. */
+  /**
+   * Sube al gestor documental el acta firmada que carga el usuario (#447). Los errores los
+   * maneja quien llama: si la carga falla, no se llama al MID.
+   */
+  subirActaFirmada(
+    contratoGeneralId: number,
+    polizaId: number,
+    base64: string,
+    firmas: 'abogado' | 'abogado y jefe'
+  ): Observable<any> {
+    if (!this.gestorDocumentalService) {
+      throw new Error('GestorDocumentalService no disponible');
+    }
+    const data = [
+      {
+        IdTipoDocumento: environment.TIPO_DOCUMENTO_ID_GESTOR_DOCUMENTAL.POLIZAS,
+        nombre: `ACTA APROBACION POLIZA ${polizaId} FIRMADA`,
+        descripcion: `Acta de aprobación de la póliza ${polizaId} (contrato general id ${contratoGeneralId}) firmada por ${firmas}`,
+        metadatos: {},
+        file: base64,
+      },
+    ];
+    return this.gestorDocumentalService.postAny('document/upload', data, 'todos');
+  }
+
+  /**
+   * Registra en la póliza el documento ya subido al gestor documental. Solo para unidades
+   * sin el flujo del acta (IDEXUD); en Rectoría lo registra el MID con registrar-acta.
+   */
   registrarDocumentoActa(
     polizaId: number,
     documentoId: number,

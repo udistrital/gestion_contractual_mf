@@ -39,11 +39,25 @@
   @if (selectedContratoId && !hasError) {
     <app-datos-basicos
       [contratoId]="selectedContratoId"
+      [unidadEjecutoraId]="unidadEjecutoraId"
+      [editable]="polizaEditable"
+      [estado]="estadoPoliza"
       (polizaGuardada)="onPolizaGuardada($event)"
     ></app-datos-basicos>
     <app-amparo-contrato
       [contratoId]="selectedContratoId"
       [polizaId]="polizaId"
+      [conFlujoActa]="conFlujoActa"
+      [editable]="amparosEditables"
+      (amparosRegistrados)="onCambioPoliza()"
     ></app-amparo-contrato>
+    @if (conFlujoActa && polizaId) {
+      <app-acta-poliza
+        [polizaId]="polizaId"
+        [contratoId]="selectedContratoId"
+        [version]="versionActa"
+        (consultaCargada)="onConsultaActa($event)"
+      ></app-acta-poliza>
+    }
   }
 </form>
