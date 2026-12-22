@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { PasoInfoPresupuestalComponent } from './paso-info-presupuestal.component';
 import { ParametrosService } from 'src/app/services/parametros.service';
@@ -115,6 +115,37 @@ describe('PasoInfoPresupuestalComponent', () => {
     beforeEach(() => {
       fixture.componentRef.setInput('contratoGeneral', { id: 31 } as ContratoGeneral);
       cdps().updateLocalCDP([]);
+    });
+
+    describe('doble guardado de «Asociar CDP» (#450)', () => {
+      it('un segundo disparo mientras guarda no manda otro POST', async () => {
+        component.selectedCDP = [cdpFinanciera('28', '2500000')];
+        const pendiente = new Subject<any>();
+        const postCdp = jest.spyOn(crud(), 'postCdp').mockReturnValue(pendiente.asObservable());
+
+        const primero = component.guardarListaCDP();
+        expect(component.guardando()).toBe(true);
+        await component.guardarListaCDP();
+        expect(postCdp).toHaveBeenCalledTimes(1);
+
+        pendiente.next({ Data: { ...guardadoCrud(10, 28, 2500000) } });
+        pendiente.complete();
+        await primero;
+        expect(component.guardando()).toBe(false);
+      });
+
+      it('si el POST falla, desbloquea y se puede reintentar', async () => {
+        component.selectedCDP = [cdpFinanciera('28', '2500000')];
+        const postCdp = jest
+          .spyOn(crud(), 'postCdp')
+          .mockReturnValueOnce(throwError(() => new Error('500')))
+          .mockReturnValueOnce(of({ Data: guardadoCrud(10, 28, 2500000) }));
+
+        await component.guardarListaCDP();
+        expect(component.guardando()).toBe(false);
+        await component.guardarListaCDP();
+        expect(postCdp).toHaveBeenCalledTimes(2);
+      });
     });
 
     it('el POST envía el valor a tomar de cada CDP (el diligenciado o, si no hay, el total)', async () => {

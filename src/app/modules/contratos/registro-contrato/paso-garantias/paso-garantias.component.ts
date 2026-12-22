@@ -7,6 +7,7 @@ import {
   OnInit,
   OnChanges,
   output,
+  signal,
 } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, FormArray } from '@angular/forms';
 import { MatTableDataSource } from '@angular/material/table';
@@ -29,6 +30,8 @@ export interface AmparosBatchResponse {
     standalone: false
 })
 export class PasoGarantiasComponent implements OnInit {
+  /** #450: true mientras guarda; bloquea el botón y evita un segundo envío (Enter ×2, servicio lento). */
+  guardando = signal<boolean>(false);
   nextStep = output<void>();
   prevStep = output<void>();
   stepCompleted = output<boolean>();
@@ -181,6 +184,7 @@ export class PasoGarantiasComponent implements OnInit {
    * filas quitadas por el usuario se eliminan (soft delete en el CRUD).
    */
   async guardarYContinuar() {
+    if (this.guardando()) return;
     if (this.filasFormArray.length === 0) {
       this.alertService.showAlert(
         'Debe registrar al menos un amparo o garantía para el contrato',
@@ -205,6 +209,7 @@ export class PasoGarantiasComponent implements OnInit {
       return;
     }
 
+    this.guardando.set(true);
     try {
       const amparosNuevos = formData.filter((a) => !a.id);
       const amparosExistentes = formData.filter((a) => !!a.id);
@@ -287,6 +292,8 @@ export class PasoGarantiasComponent implements OnInit {
         err?.message || 'Ocurrió un error al enviar el amparo. Por favor, inténtelo de nuevo.',
         'Error al enviar amparo'
       );
+    } finally {
+      this.guardando.set(false);
     }
   }
 

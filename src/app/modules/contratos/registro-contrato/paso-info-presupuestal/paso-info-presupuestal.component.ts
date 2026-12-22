@@ -35,6 +35,8 @@ import {
     standalone: false
 })
 export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
+  /** #450: true mientras guarda; bloquea el botón y evita un segundo envío (Enter ×2, servicio lento). */
+  guardando = signal<boolean>(false);
   stepCompleted = output<boolean>();
   nextStep = output<void>();
   prevStep = output<void>();
@@ -658,6 +660,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   }
 
   async guardarListaCDP() {
+    if (this.guardando()) return;
     const contratoId = this.contratoGeneral()?.id as number;
     if (!contratoId) {
       this.alertService.showErrorAlert(
@@ -666,6 +669,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       return;
     }
 
+    this.guardando.set(true);
     try {
       // Guardar en servicio local (conservando el valor_a_tomar para distribuir antes o después)
       this.cdpsService.updateLocalCDP(this.selectedCDP);
@@ -713,6 +717,8 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       this.alertService.showErrorAlert(
         'No se ha podido guardar la lista de CDPs'
       );
+    } finally {
+      this.guardando.set(false);
     }
   }
 

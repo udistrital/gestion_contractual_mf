@@ -8,6 +8,7 @@ import {
   input,
   inject,
   effect,
+  signal,
 } from '@angular/core';
 import {FormBuilder, Validators, FormArray, AbstractControl, FormGroup} from '@angular/forms';
 import { distinctUntilChanged, filter, finalize } from 'rxjs/operators';
@@ -36,6 +37,8 @@ import {firstValueFrom} from "rxjs";
     standalone: false
 })
 export class PasoSupervisoresComponent implements OnInit {
+  /** #450: true mientras guarda; bloquea el botón y evita un segundo envío (Enter ×2, servicio lento). */
+  guardando = signal<boolean>(false);
   nextStep = output<void>();
   stepCompleted = output<boolean>();
   contratoGeneral = input<ContratoGeneral>();
@@ -230,6 +233,7 @@ export class PasoSupervisoresComponent implements OnInit {
   }
 
   async guardarSupervisores() {
+    if (this.guardando()) return;
     if (!this.contratoGeneral()) {
       this.alertService.showErrorAlert(
         'No se ha encontrado información del contrato'
@@ -245,6 +249,7 @@ export class PasoSupervisoresComponent implements OnInit {
       return;
     }
 
+    this.guardando.set(true);
     try {
       // Primero se desactivan los quitados (borrado lógico). Si falla, quedan pendientes
       // para el siguiente guardado y no se toca el resto.
@@ -321,6 +326,7 @@ export class PasoSupervisoresComponent implements OnInit {
         'Ocurrió un error al guardar la información de los supervisores'
       );
     } finally {
+      this.guardando.set(false);
       this.cdRef.detectChanges();
     }
   }
