@@ -26,6 +26,7 @@ import {
   nombreRolPoliza,
 } from 'src/app/types/estados-poliza.models';
 import { abrirVentanaPdf, mostrarPdfEnVentana } from 'src/app/utils/visor-pdf';
+import { conPuntoFinal } from 'src/app/utils/textos';
 import { ErrorSesionPoliza, usuarioDeSesion } from '../sesion-poliza';
 import {
   descargarPdf,
@@ -355,7 +356,7 @@ export class ActaPolizaComponent implements OnChanges {
     }
     if (status === 409) {
       this.alertService.showAlert(
-        `${mensaje}. Se actualizó el estado de la póliza.`,
+        `${conPuntoFinal(mensaje)} Se actualizó el estado de la póliza.`,
         'La póliza cambió',
         this.capa
       );
@@ -364,7 +365,7 @@ export class ActaPolizaComponent implements OnChanges {
     const reintento = this.actaSubida
       ? ' El acta ya quedó en el gestor documental: al reintentar no se vuelve a subir.'
       : '';
-    this.alertService.showErrorAlert(`${mensaje}.${reintento}`, 'Error', this.capa);
+    this.alertService.showErrorAlert(`${conPuntoFinal(mensaje)}${reintento}`, 'Error', this.capa);
   }
 
   private sigueDisponible(accion: AccionPoliza): boolean {

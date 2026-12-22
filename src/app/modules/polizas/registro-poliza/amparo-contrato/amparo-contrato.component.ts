@@ -25,6 +25,9 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { AlertService } from '../../../../services/alert.service';
 import { abrirVentanaPdf, mostrarPdfEnVentana } from '../../../../utils/visor-pdf';
 import { fechaLocal } from '../../../../utils/fechas';
+import { leerErrorHttp } from '../../../../services/estados-poliza.service';
+import { conPuntoFinal } from '../../../../utils/textos';
+import { nombreEstadoPoliza } from '../../../../types/estados-poliza.models';
 
 interface Amparo {
   id: number;
@@ -335,34 +338,51 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
     if (!confirmacion?.isConfirmed) return;
 
     this.isRegistrando = true;
+    const filas = this.amparosFormArray.getRawValue() as Array<{
+      id: number;
+      amparo: string;
+      valor: string;
+      fecha_inicio: Date | string;
+      fecha_fin: Date | string;
+    }>;
+    const idsActuales = filas.map((fila) => fila.id);
+    const desvinculados = this.idsVinculadosOriginales
+      .filter((id) => !idsActuales.includes(id))
+      .map((id) => ({
+        id,
+        amparo: this.todosLosAmparos.find((a) => a.id === id)?.amparo || `amparo ${id}`,
+      }));
+    const total = filas.length + desvinculados.length;
+    let guardados = 0;
+    let pendiente: { amparo: string; accion: 'registrar' | 'quitar' } | null = null;
     try {
-      const filas = this.amparosFormArray.value as Array<{
-        id: number;
-        valor: string;
-        fecha_inicio: Date | string;
-        fecha_fin: Date | string;
-      }>;
-      const idsActuales = filas.map((fila) => fila.id);
-      const idsDesvinculados = this.idsVinculadosOriginales.filter(
-        (id) => !idsActuales.includes(id)
-      );
-
+      // Uno a uno y en orden. Los errores no pasan por la alerta genérica: se informa
+      // qué amparo falló y cuántos quedaron guardados (#447).
       for (const fila of filas) {
+        pendiente = { amparo: fila.amparo || `amparo ${fila.id}`, accion: 'registrar' };
         await firstValueFrom(
-          this.polizasService.putAmparo(fila.id, {
-            poliza_id: this.polizaId,
-            valor: Number(fila.valor),
-            fecha_inicio: this.toIsoDate(fila.fecha_inicio),
-            fecha_fin: this.toIsoDate(fila.fecha_fin),
-          })
+          this.polizasService.putAmparo(
+            fila.id,
+            {
+              poliza_id: this.polizaId,
+              valor: Number(fila.valor),
+              fecha_inicio: this.toIsoDate(fila.fecha_inicio),
+              fecha_fin: this.toIsoDate(fila.fecha_fin),
+            },
+            'todos'
+          )
         );
+        guardados++;
       }
 
-      for (const id of idsDesvinculados) {
+      for (const quitado of desvinculados) {
+        pendiente = { amparo: quitado.amparo, accion: 'quitar' };
         await firstValueFrom(
-          this.polizasService.putAmparo(id, { poliza_id: null })
+          this.polizasService.putAmparo(quitado.id, { poliza_id: null }, 'todos')
         );
+        guardados++;
       }
+      pendiente = null;
 
       this.showInfoMessage('Amparos registrados correctamente para la póliza');
       this.loadAmparos();
@@ -371,10 +391,53 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
       }
       this.amparosRegistrados.emit();
     } catch (error) {
-      this.showErrorMessage('Ocurrió un error al registrar los amparos');
+      this.showErrorMessage(this.mensajeFallaRegistro(error, pendiente, guardados, total));
+      if (pendiente && leerErrorHttp(error).status === 409) {
+        // La póliza cambió de estado: se muestra lo guardado y se vuelve a consultar el
+        // estado, que deja los amparos en solo lectura.
+        this.loadAmparos();
+        this.amparosRegistrados.emit();
+      }
+      // Otra falla: la tabla conserva las filas y los valores digitados para reintentar.
     } finally {
       this.isRegistrando = false;
     }
+  }
+
+  /**
+   * Falla a mitad del registro: qué amparo falló, por qué (mensaje del MID) y cuántos
+   * quedaron guardados. Los PUT vinculan o desvinculan, así que repetir "Registrar" no
+   * duplica nada.
+   */
+  private mensajeFallaRegistro(
+    error: unknown,
+    pendiente: { amparo: string; accion: 'registrar' | 'quitar' } | null,
+    guardados: number,
+    total: number
+  ): string {
+    if (!pendiente) return 'Ocurrió un error al registrar los amparos';
+    const { status, cuerpo, mensaje } = leerErrorHttp(error);
+    const motivo = conPuntoFinal(mensaje);
+    const accion = pendiente.accion === 'quitar' ? 'quitar de la póliza' : 'registrar';
+    if (status === 409) {
+      // El MID informa el estado con su código; aquí se muestra el nombre legible.
+      const bloqueadas: Array<{ estado: any }> = Array.isArray(cuerpo?.Data?.polizas_bloqueadas)
+        ? cuerpo.Data.polizas_bloqueadas
+        : [];
+      const explicacion = bloqueadas.length
+        ? `La póliza está en "${nombreEstadoPoliza(bloqueadas[0].estado)}": los amparos solo se ` +
+          'modifican con la póliza en "Por registrar acta" o "Rechazada".'
+        : motivo;
+      return (
+        `${explicacion} ${guardados === 0 ? 'Ningún amparo se modificó.' : `Quedaron guardados ${guardados} de ${total} amparos.`} ` +
+        'Se actualizó el estado de la póliza.'
+      );
+    }
+    return (
+      `No se pudo ${accion} el amparo "${pendiente.amparo}": ${motivo} ` +
+      `Quedaron guardados ${guardados} de ${total} amparos. Vuelva a "Registrar" para ` +
+      'completar: los ya guardados no se duplican.'
+    );
   }
 
   /**

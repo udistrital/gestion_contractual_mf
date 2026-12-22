@@ -6,6 +6,7 @@ import { environment } from '../../environments/environment';
 import { ApiResponse, AmparoPolizaDto, ConsultaCrud } from '../types/types';
 import { rutaConsulta } from './contrato-general-crud.service';
 import { RECURSOS_CRUD } from '../core/constants/recursos-crud';
+import { EstadosSinAlerta } from '../managers/errorManager';
 
 /**
  * Consume pólizas y amparos a través de gestion_contractual_mid (endpoints
@@ -40,9 +41,13 @@ export class PolizasService {
     return this.requestManager.post('amparos-polizas', amparos);
   }
 
-  putAmparo(id: number, amparo: any): Observable<any> {
+  /**
+   * `estadosSinAlerta: 'todos'` lo usa el registro de póliza, que informa el error del MID
+   * (p. ej. el 409 de una póliza con el acta en curso, #447); por defecto, como siempre.
+   */
+  putAmparo(id: number, amparo: any, estadosSinAlerta: EstadosSinAlerta = []): Observable<any> {
     this.requestManager.setPath('GESTION_CONTRACTUAL_MID_SERVICE');
-    return this.requestManager.put(`amparos-polizas/${id}`, amparo);
+    return this.requestManager.put(`amparos-polizas/${id}`, amparo, estadosSinAlerta);
   }
 
   deleteAmparo(id: number): Observable<any> {
