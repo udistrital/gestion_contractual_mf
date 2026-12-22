@@ -18,6 +18,24 @@ const UNIDAD_POR_ROL_ABOGADO: ReadonlyArray<{ rol: string; unidadId: number }> =
   { rol: 'ABOGADO_CONTRATACION_IDEXUD', unidadId: environment.UNIDADES_EJECUTORAS.IDEXUD },
 ];
 
+/**
+ * Regla supuesta para editar (#450, pendiente de confirmar con el líder técnico): solo
+ * edita un contrato quien tiene rol de abogado o de jefe de contratación en la unidad
+ * ejecutora de ese contrato. Solo protege el MF: el MID hoy no valida rol ni unidad.
+ */
+const UNIDAD_POR_ROL_EDICION: ReadonlyArray<{ rol: string; unidadId: number }> = [
+  ...UNIDAD_POR_ROL_ABOGADO,
+  { rol: 'JEFE_CONTRATACION_RECTOR', unidadId: environment.UNIDADES_EJECUTORAS.RECTORIA },
+  { rol: 'JEFE_CONTRATACION_IDEXUD', unidadId: environment.UNIDADES_EJECUTORAS.IDEXUD },
+];
+
+/** Unidades ejecutoras en las que los roles dados pueden editar contratos, sin repetir. */
+export function unidadesParaEditar(roles: ReadonlyArray<string>): number[] {
+  return Array.from(
+    new Set(UNIDAD_POR_ROL_EDICION.filter(({ rol }) => roles.includes(rol)).map(({ unidadId }) => unidadId))
+  );
+}
+
 const TODAS_LAS_UNIDADES: ReadonlyArray<number> = [
   environment.UNIDADES_EJECUTORAS.RECTORIA,
   environment.UNIDADES_EJECUTORAS.IDEXUD,
@@ -50,6 +68,12 @@ export class UnidadesPermitidasService {
         UNIDAD_POR_ROL_ABOGADO.filter(({ rol }) => roles.includes(rol)).map(({ unidadId }) => unidadId)
       )
     );
+  }
+
+  /** Unidades en las que el usuario puede editar contratos (ver `unidadesParaEditar`). */
+  async obtenerIdsEdicion(): Promise<number[]> {
+    await this.asegurarRoles();
+    return unidadesParaEditar(this.rolService.getRol() ?? []);
   }
 
   /**

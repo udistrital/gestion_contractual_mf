@@ -10,6 +10,7 @@ import { RegistroContratoComponent } from '../../registro-contrato/registro-cont
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
 import { AlertService } from 'src/app/services/alert.service';
 import { RolService } from 'src/app/services/rol.service';
+import { environment } from 'src/environments/environment';
 
 // El guard depende del menú de permisos del core; aquí solo interesa la ruta.
 jest.mock('src/_guards/auth.guard', () => ({ authGuard: () => true }));
@@ -20,7 +21,13 @@ describe('EditarContratoComponent', () => {
   beforeEach(() => {
     jest.spyOn(RegistroContratoComponent.prototype, 'ngAfterViewInit').mockImplementation(() => undefined);
     contratoGeneralCrudService = {
-      get: jest.fn().mockReturnValue(of({ Success: true, Data: { id: 75, consecutivo_elaboracion: 'CT-2026-075' } })),
+      // Contrato de Rectoría, la unidad del rol: la ruta de edición la compara (#450).
+      get: jest.fn().mockReturnValue(
+        of({
+          Success: true,
+          Data: { id: 75, consecutivo_elaboracion: 'CT-2026-075', unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA },
+        })
+      ),
     };
 
     TestBed.configureTestingModule({

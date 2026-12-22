@@ -68,6 +68,7 @@ import {
   MAT_DATE_LOCALE,
 } from '@angular/material/core';
 import { AlertService } from 'src/app/services/alert.service';
+import { unidadesParaEditar } from 'src/app/services/unidades-permitidas.service';
 
 export const FORMATO_LOCAL_FECHA = {
   parse: {
@@ -818,6 +819,11 @@ export class ConsultaContratoComponent implements OnInit {
       accionesSet.add('Ver Contrato');
       accionesSet.add('Ver Detalle');
       accionesSet.add('Ver Historial');
+    }
+
+    // #450 (regla supuesta, pendiente de confirmar): solo edita quien tiene rol en la unidad del contrato.
+    if (!unidadesParaEditar(this.roles || []).includes(Number(contrato.unidad_ejecutora_id))) {
+      accionesSet.delete('Editar Contrato');
     }
 
     // Fallback por defecto si no vienen configuradas por rol

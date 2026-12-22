@@ -769,6 +769,44 @@ describe('ConsultaContratoComponent', () => {
       expect(component.getAccionesPorRolYEstado(aprobado)).not.toContain('Revisar Contrato');
     });
 
+    describe('«Editar Contrato» solo en la unidad del rol (#450, regla por confirmar)', () => {
+      const borrador = (unidad: number): any => ({
+        id: 8,
+        unidad_ejecutora_id: unidad,
+        estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.BORRADOR },
+      });
+      const rechazado = (unidad: number): any => ({
+        id: 9,
+        unidad_ejecutora_id: unidad,
+        estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.RECHAZADO },
+      });
+
+      it.each([
+        ['abogado de Rectoría', ['ABOGADO_CONTRATACION_RECTOR'], true, false],
+        ['abogado de IDEXUD', ['ABOGADO_CONTRATACION_IDEXUD'], false, true],
+        ['abogado de las dos unidades', ['ABOGADO_CONTRATACION_RECTOR', 'ABOGADO_CONTRATACION_IDEXUD'], true, true],
+      ])('%s', (_nombre, roles, enRectoria, enIdexud) => {
+        component.rolActivo = 'ABOGADO';
+        component.roles = roles;
+        for (const contrato of [borrador, rechazado]) {
+          expect(component.getAccionesPorRolYEstado(contrato(RECTORIA)).includes('Editar Contrato')).toBe(enRectoria);
+          expect(component.getAccionesPorRolYEstado(contrato(IDEXUD)).includes('Editar Contrato')).toBe(enIdexud);
+        }
+        // Ver sigue disponible en las dos unidades: la consulta no cambia.
+        expect(component.getAccionesPorRolYEstado(borrador(IDEXUD))).toContain('Ver Detalle');
+        expect(component.getAccionesPorRolYEstado(borrador(RECTORIA))).toContain('Ver Detalle');
+      });
+
+      it('el jefe y el ordenador siguen sin «Editar Contrato»', () => {
+        component.rolActivo = 'JEFE';
+        component.roles = ['JEFE_CONTRATACION_RECTOR', 'JEFE_CONTRATACION_IDEXUD'];
+        expect(component.getAccionesPorRolYEstado(borrador(RECTORIA))).not.toContain('Editar Contrato');
+        component.rolActivo = 'ORDENADOR';
+        component.roles = ['ORDENADOR_DEL_GASTO'];
+        expect(component.getAccionesPorRolYEstado(borrador(RECTORIA))).not.toContain('Editar Contrato');
+      });
+    });
+
     it('en FIRMADO_ORDENADOR el ordenador ya firmó: no ve «Revisar Contrato» en ninguna unidad', () => {
       const firmado = (unidad: number): any => ({
         id: 6,
