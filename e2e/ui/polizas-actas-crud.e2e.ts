@@ -158,7 +158,9 @@ test('registrar póliza: la vigencia lista los contratos y el acta firmada queda
     page.locator('.mat-mdc-snack-bar-container').filter({ hasText: 'Amparos registrados correctamente para la póliza' })
   ).toBeVisible();
   // Registrar los amparos ya no guarda el acta sin firmar (#447).
-  expect(sql(`select count(*) from gestion_contractual.documento_contrato where activo`)).toBe('0');
+  // Solo los documentos de la póliza de este contrato: la base puede tener otros.
+  const deLaPoliza = `entidad_tipo = 'poliza' and entidad_id in (select id from gestion_contractual.poliza where contrato_general_id = ${contratoId})`;
+  expect(sql(`select count(*) from gestion_contractual.documento_contrato where activo and ${deLaPoliza}`)).toBe('0');
 
   // El abogado carga el acta firmada: el MF la sube al gestor y el MID la registra.
   const acta = page.locator('app-acta-poliza');
@@ -177,7 +179,7 @@ test('registrar póliza: la vigencia lista los contratos y el acta firmada queda
   await capturar('11-poliza-acta-registrada');
 
   const polizaId = sql(`select id from gestion_contractual.poliza where contrato_general_id = ${contratoId}`);
-  expect(sql(`select entidad_tipo, entidad_id, documento_enlace from gestion_contractual.documento_contrato where activo`)).toBe(
+  expect(sql(`select entidad_tipo, entidad_id, documento_enlace from gestion_contractual.documento_contrato where activo and ${deLaPoliza}`)).toBe(
     `poliza|${polizaId}|${ENLACE_ACTA}`
   );
 });
