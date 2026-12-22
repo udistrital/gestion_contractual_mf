@@ -105,6 +105,18 @@ describe('DatosBasicosComponent', () => {
       expect(component.isLoading).toBe(false);
     });
 
+    it('emite el número guardado de la póliza para identificarla en el acta (#447)', () => {
+      (polizasService.getPolizaPorContrato as jest.Mock).mockReturnValue(
+        of({ Data: [polizaExistente] })
+      );
+      const numeros: (string | null)[] = [];
+      component.numeroPolizaGuardado.subscribe((n) => numeros.push(n));
+
+      component.contratoId = '5';
+
+      expect(numeros).toEqual(['P-001']);
+    });
+
     it('precarga las fechas con el mismo día guardado en el CRUD', () => {
       (polizasService.getPolizaPorContrato as jest.Mock).mockReturnValue(
         of({ Data: [polizaExistente] })
@@ -312,6 +324,17 @@ describe('DatosBasicosComponent', () => {
         expect.objectContaining({ icon: 'success' })
       );
       expect(emitted).toEqual([1]);
+    });
+
+    it('al guardar emite el número de la póliza guardada (#447)', async () => {
+      component.contratoId = '5';
+      fillFormValido();
+      const numeros: (string | null)[] = [];
+      component.numeroPolizaGuardado.subscribe((n) => numeros.push(n));
+
+      await component.onSubmit();
+
+      expect(numeros).toEqual([component.polizaForm.get('numero_poliza')?.value]);
     });
 
     it('error muestra Swal de error con el mensaje del MID', async () => {

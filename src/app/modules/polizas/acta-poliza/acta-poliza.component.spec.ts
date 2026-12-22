@@ -345,8 +345,67 @@ describe('ActaPolizaComponent', () => {
       const descargar = jest.spyOn(archivoPdf, 'descargarPdf').mockImplementation(() => undefined);
       await component.descargarParaFirmar(REGISTRAR);
 
-      expect(polizas.getActaAprobacionPoliza).toHaveBeenCalledWith(5);
+      expect(polizas.getActaAprobacionPoliza).toHaveBeenCalledWith(5, 9);
       expect(descargar).toHaveBeenCalledWith(PDF, 'acta-aprobacion-poliza-9.pdf');
+    });
+
+    // #447: el contrato puede tener varias pólizas; el usuario debe ver de cuál es el acta
+    it('muestra el número de la póliza junto a la descarga y al cargar el PDF', () => {
+      component.numeroPoliza = 'POL-B-222';
+      fixture.detectChanges();
+      const texto = (fixture.nativeElement as HTMLElement).textContent ?? '';
+      expect(texto).toContain('de la póliza N.º POL-B-222');
+      expect(texto).toContain('Cargue el PDF firmado de la póliza N.º POL-B-222');
+    });
+
+    it('sin número muestra el id de la póliza', () => {
+      fixture.detectChanges();
+      expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+        'de la póliza (id 9)'
+      );
+    });
+
+    it('la confirmación antes de cargar el acta firmada dice el número de la póliza', async () => {
+      component.numeroPoliza = 'POL-B-222';
+      component.archivo = archivo();
+      await component.enviarFormulario();
+
+      expect(alertas.showConfirmAlert).toHaveBeenCalledWith(
+        expect.stringContaining('como acta firmada de la póliza N.º POL-B-222'),
+        expect.any(String),
+        undefined
+      );
+    });
+
+    it.each([
+      [
+        'en el cuerpo (Status 404)',
+        () => of({ Success: false, Status: 404, Message: 'Póliza 9 no encontrada' }),
+        'Póliza 9 no encontrada.',
+      ],
+      [
+        'como HTTP 400',
+        () =>
+          throwError(() => ({
+            status: 400,
+            error: { Success: false, Status: 400, Message: 'El parámetro poliza_id debe ser un entero positivo' },
+          })),
+        'El parámetro poliza_id debe ser un entero positivo.',
+      ],
+    ])('si la minuta responde error %s no descarga nada y lo explica', async (_caso, respuesta, motivo) => {
+      const descargar = jest.spyOn(archivoPdf, 'descargarPdf').mockImplementation(() => undefined);
+      polizas.getActaAprobacionPoliza.mockReturnValue(respuesta());
+      component.numeroPoliza = 'POL-B-222';
+
+      await component.descargarParaFirmar(REGISTRAR);
+
+      expect(descargar).not.toHaveBeenCalled();
+      expect(alertas.showErrorAlert).toHaveBeenCalledWith(
+        `No se descargó el acta de la póliza N.º POL-B-222: ${motivo}`,
+        'Error',
+        undefined
+      );
+      expect(component.consultandoActa).toBe(false);
     });
   });
 
