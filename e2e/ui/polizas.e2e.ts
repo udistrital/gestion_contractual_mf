@@ -1,132 +1,118 @@
-import { test, expect, APIRequestContext, BrowserContext, Page, request } from '@playwright/test';
+import { test, expect, APIRequestContext, BrowserContext, Page, Route, request } from '@playwright/test';
 import {
   AMPARO_CALIDAD,
   AMPARO_CUMPLIMIENTO,
-  CONTRATO_ID,
+  CRUD_URL,
+  MID_URL,
   PREFIJO,
-  VIGENCIA,
   crearAmparos,
-  exigirContratoLibre,
   limpiarContrato,
   listarAmparos,
   obtenerPoliza,
 } from '../support/api';
+import { CORE_MF_STUB, VIGENCIA_ACTUAL_ID, responderServicioExterno } from '../support/servicios-simulados';
+import { ABOGADO_RECTORIA, crearContratoEnMinutaAprobada, iniciarSesion } from '../support/sesion-polizas';
 
 /**
- * E2E de #352: flujo de usuario de pólizas y amparos a través del root, con CRUD y
- * MID reales. Las pruebas son secuenciales y comparten el contrato sandbox.
+ * E2E de #352, actualizada al flujo del acta (#447): pólizas y amparos a través del root,
+ * con el CRUD y el MID reales en local (CRUD_URL y MID_URL). Las rutas del CRUD y de
+ * pólizas/amparos del MID se reenvían a esos servidores; lo demás (core-mf, Parámetros,
+ * minuta_contractual_mid y gestor documental) se simula y ninguna petición sale a un ambiente.
  *
- * Nota sobre fechas: el adaptador de fechas nativo parsea el texto con `Date.parse`,
- * por eso aquí se escribe MM/DD/YYYY, que es el formato que interpreta sin ambigüedad.
+ * Cada ejecución crea su propio contrato de Rectoría en MINUTA_APROBADA (6817) y entra con
+ * la sesión de un abogado de Rectoría (usuario y rol que exige el MID).
+ *
+ * Ejecutar: CRUD_URL=http://localhost:8080 MID_URL=http://localhost:8081 pnpm run test:e2e -- polizas.e2e
+ * El MID necesita las variables POLIZA_* y un WSO2/autenticacion_mid que reconozcan el token.
+ *
+ * Fechas: el selector del MF interpreta DD/MM/YYYY.
  */
+test.skip(!process.env.CRUD_URL || !process.env.MID_URL, 'Requiere CRUD_URL y MID_URL locales');
 test.describe.configure({ mode: 'serial' });
 
 const NUMERO_POLIZA = `${PREFIJO}POL-UI`;
-const menuPermitido = Buffer.from(
-  JSON.stringify([
-    { Url: '/polizas/registrar' },
-    { Url: '/polizas/consultar' },
-    { Url: '/polizas/listado' },
-  ])
-).toString('base64');
-const usuario = Buffer.from(
-  JSON.stringify({ user: { role: ['CONTRATACION'] }, userService: { role: [] } })
-).toString('base64');
+const VIGENCIA = String(new Date().getFullYear());
 
 let api: APIRequestContext;
 let context: BrowserContext;
 let page: Page;
+let contratoId = 0;
+const noSimuladas: string[] = [];
 
 /**
- * Aísla el MF de servicios externos que no forman parte de #352: el core-mf remoto
- * (shell con login OAuth que tapa la pantalla) se reemplaza por un stub single-spa
- * sin UI, y el catálogo de Parámetros (solo se usa para resolver nombres que la
- * pantalla toma del MID) responde vacío.
- */
-const CORE_MF_STUB = `System.register([], function (_export) {
-  return { execute: function () {
-    _export({ bootstrap: async function () {}, mount: async function () {}, unmount: async function () {} });
-  } };
-});`;
-
-async function aislarServiciosExternos(ctx: BrowserContext) {
-  await ctx.route(/pruebascoreclientes.portaloas.udistrital.edu.co/, (route) =>
-    route.fulfill({ contentType: 'application/javascript', body: CORE_MF_STUB })
-  );
-  await ctx.route(/\/v1\/parametro(\?|$)/, (route) =>
-    route.fulfill({ json: { Success: true, Status: '200', Data: [] } })
-  );
-  await aislarGuardadoDelActa(ctx);
-}
-
-/**
- * Al registrar los amparos se genera el acta (minuta mid), se sube al gestor documental
- * y se registra en `documentos-contratos` (#360). Esta prueba valida el flujo de la
- * pantalla, no esos servicios: se simulan para no escribir en el gestor ni en Nuxeo.
- * Las llamadas quedan en `llamadasGuardadoActa` para verificar el orden.
+ * Registrar amparos en Rectoría ya no genera, sube ni asocia el acta sin firmar (#447):
+ * estas llamadas deben quedar vacías.
  */
 const llamadasGuardadoActa: string[] = [];
 
-async function aislarGuardadoDelActa(ctx: BrowserContext) {
-  await ctx.route(/\/acta-poliza\/contratos\/\d+$/, (route) => {
-    llamadasGuardadoActa.push('GET acta-poliza');
-    return route.fulfill({ json: { Success: true, Status: 200, Data: 'JVBERi0xLjQK' } });
-  });
-  await ctx.route(/\/document\/upload$/, (route) => {
-    llamadasGuardadoActa.push('POST document/upload');
-    return route.fulfill({
-      json: { Status: '200', res: { Id: 1, Enlace: '00000000-0000-4000-8000-000000000000' } },
-    });
-  });
-  await ctx.route(/\/documentos-contratos$/, (route) => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    llamadasGuardadoActa.push('POST documentos-contratos');
-    return route.fulfill({ status: 201, json: { Success: true, Status: 201, Data: {} } });
-  });
+async function reenviar(route: Route, destino: string) {
+  return route.fulfill({ response: await route.fetch({ url: destino }) });
+}
+
+async function responder(route: Route): Promise<void> {
+  const url = new URL(route.request().url());
+  const ruta = url.pathname.replace('/apioas/', '');
+  if (ruta.startsWith('gestion_contractual_crud/v1/')) {
+    return reenviar(route, `${CRUD_URL}/${ruta.replace('gestion_contractual_crud/', '')}${url.search}`);
+  }
+  if (/^gestion_contractual_mid\/(polizas|amparos-polizas|amparos-contratos)/.test(ruta)) {
+    return reenviar(route, `${MID_URL}/${ruta.replace('gestion_contractual_mid/', '')}${url.search}`);
+  }
+  if (/\/acta-poliza\/contratos\/\d+$/.test(ruta) || /\/document\/upload$/.test(ruta)) {
+    llamadasGuardadoActa.push(`${route.request().method()} ${ruta}`);
+    return route.fulfill({ status: 500, json: { Message: 'No se debería llamar' } });
+  }
+  const externa = responderServicioExterno(route, ruta, url.searchParams);
+  if (externa) return externa;
+  noSimuladas.push(`${route.request().method()} ${url.pathname}${url.search}`);
+  return route.fulfill({ status: 404, json: { Success: false, Status: 404, Message: 'Ruta no simulada', Data: null } });
+}
+
+async function aislar(ctx: BrowserContext) {
+  await ctx.route(/pruebascoreclientes.portaloas.udistrital.edu.co/, (route) =>
+    route.fulfill({ contentType: 'application/javascript', body: CORE_MF_STUB })
+  );
+  await ctx.route(/autenticacion\.portaloas\.udistrital\.edu\.co\/apioas\//, responder);
 }
 
 async function seleccionar(pagina: Page, formControlName: string, opcion: string | RegExp) {
-  // `force`: sin la fuente de iconos (la cargaba el core-mf) el texto de las ligaduras
-  // se superpone al select y Playwright lo considera tapado.
-  await pagina.locator(`mat-select[formcontrolname="${formControlName}"]`).click({ force: true });
-  await pagina.getByRole('option', { name: opcion }).click();
+  const select = pagina.locator(`mat-select[formcontrolname="${formControlName}"]`);
+  const elegida = pagina.getByRole('option', { name: opcion, exact: typeof opcion === 'string' }).first();
+  await expect(async () => {
+    // `force`: sin la fuente de iconos (la cargaba el core-mf) las ligaduras tapan el select.
+    await select.click({ force: true });
+    await expect(elegida).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  await elegida.click();
   await expect(pagina.locator('.cdk-overlay-backdrop-showing')).toHaveCount(0);
 }
 
 test.beforeAll(async ({ browser }) => {
   api = await request.newContext();
-  await limpiarContrato(api);
-  await exigirContratoLibre(api);
+  contratoId = await crearContratoEnMinutaAprobada(CRUD_URL, VIGENCIA_ACTUAL_ID);
   // Lo que en producción hace el paso Garantías: amparos sin póliza.
-  await crearAmparos(api, [AMPARO_CUMPLIMIENTO, AMPARO_CALIDAD]);
+  await crearAmparos(api, [AMPARO_CUMPLIMIENTO, AMPARO_CALIDAD], contratoId);
 
-  // bypassCSP: el root solo permite `connect-src https:`, pero el ambiente de pruebas
-  // apunta Parámetros a http://pruebasapi… y el navegador lo bloquea antes de que el
-  // stub de `aislarServiciosExternos` pueda responderlo.
+  // bypassCSP: el root solo permite `connect-src https:` y los servicios locales son http.
   context = await browser.newContext({ bypassCSP: true });
-  await context.addInitScript(
-    ([menu, user]) => {
-      localStorage.setItem('menu', menu);
-      localStorage.setItem('user', user);
-    },
-    [menuPermitido, usuario]
-  );
-  await aislarServiciosExternos(context);
+  await iniciarSesion(context, ABOGADO_RECTORIA);
+  await aislar(context);
   page = await context.newPage();
 });
 
 test.afterAll(async () => {
-  await limpiarContrato(api);
-  await context.close();
-  await api.dispose();
+  await limpiarContrato(api, contratoId);
+  await context?.close();
+  await api?.dispose();
+  expect(noSimuladas, 'peticiones sin simular').toEqual([]);
 });
 
 test('registrar póliza: guarda los datos básicos y el botón pasa a "Actualizar"', async () => {
-  await page.goto('/polizas/registrar');
+  await page.goto('/gestion-contractual/polizas/registrar');
   await expect(page.getByText('Asociar Contratos')).toBeVisible();
 
   await seleccionar(page, 'vigencia', VIGENCIA);
-  await seleccionar(page, 'consecutivo', String(CONTRATO_ID));
+  await seleccionar(page, 'consecutivo', String(contratoId));
 
   // Sin póliza previa, el formulario arranca vacío.
   await expect(page.locator('input[formcontrolname="numero_poliza"]')).toHaveValue('');
@@ -134,10 +120,10 @@ test('registrar póliza: guarda los datos básicos y el botón pasa a "Actualiza
   await expect(guardar).toBeDisabled();
 
   await page.locator('input[formcontrolname="numero_poliza"]').fill(NUMERO_POLIZA);
-  await page.locator('input[formcontrolname="fecha_inicio"]').fill('01/15/2026');
-  await page.locator('input[formcontrolname="fecha_fin"]').fill('12/15/2026');
-  await page.locator('input[formcontrolname="fecha_expedicion"]').fill('01/10/2026');
-  await page.locator('input[formcontrolname="fecha_aprobacion"]').fill('01/12/2026');
+  await page.locator('input[formcontrolname="fecha_inicio"]').fill('15/01/2026');
+  await page.locator('input[formcontrolname="fecha_fin"]').fill('15/12/2026');
+  await page.locator('input[formcontrolname="fecha_expedicion"]').fill('10/01/2026');
+  await page.locator('input[formcontrolname="fecha_aprobacion"]').fill('12/01/2026');
   await seleccionar(page, 'entidad_aseguradora_id', /Seguros del Estado/);
   await page.locator('textarea[formcontrolname="descripcion"]').fill('Póliza creada por E2E');
 
@@ -147,14 +133,17 @@ test('registrar póliza: guarda los datos básicos y el botón pasa a "Actualiza
   await expect(page.locator('.swal2-popup')).toContainText('Póliza guardada exitosamente');
   await page.locator('.swal2-confirm').click();
   await expect(page.getByRole('button', { name: /Actualizar póliza/ })).toBeVisible();
+  // #447: la póliza de Rectoría arranca en "Por registrar acta".
+  await expect(page.locator('app-acta-poliza .chip-estado')).toHaveText('Por registrar acta');
 
-  const poliza = await obtenerPoliza(api);
+  const poliza = await obtenerPoliza(api, contratoId);
   expect(poliza.numero_poliza).toBe(NUMERO_POLIZA);
   expect(poliza.fecha_inicio).toContain('2026-01-15');
   expect(poliza.fecha_fin).toContain('2026-12-15');
+  expect(poliza.fecha_aprobacion).toContain('2026-01-12');
 });
 
-test('registrar póliza: vincula amparos a la póliza con valor y fechas', async () => {
+test('registrar póliza: vincula amparos con valor y fechas, sin generar el acta sin firmar', async () => {
   const registrar = page.getByRole('button', { name: /Registrar$/ });
   await expect(registrar).toBeDisabled(); // sin filas aún
 
@@ -164,32 +153,21 @@ test('registrar póliza: vincula amparos a la póliza con valor y fechas', async
   const fila = page.locator('table.amparos-table tr.mat-mdc-row');
   await expect(fila).toHaveCount(1);
   await fila.locator('input[placeholder="Ingrese el valor"]').fill('17000000');
-  await fila.locator('input[placeholder="DD/MM/YYYY"]').nth(0).fill('01/15/2026');
-  await fila.locator('input[placeholder="DD/MM/YYYY"]').nth(1).fill('12/15/2026');
+  await fila.locator('input[placeholder="DD/MM/YYYY"]').nth(0).fill('15/01/2026');
+  await fila.locator('input[placeholder="DD/MM/YYYY"]').nth(1).fill('15/12/2026');
 
   await expect(registrar).toBeEnabled();
   await registrar.click();
 
-  // Registrar pide confirmación porque además genera y guarda el acta (#360).
-  await expect(page.locator('.swal2-popup')).toContainText(
-    '¿Registrar los amparos y guardar el acta?'
-  );
+  await expect(page.locator('.swal2-popup')).toContainText('¿Registrar los amparos?');
   await page.locator('.swal2-confirm').click();
-
-  // El snackbar de "Amparos registrados..." sigue saliendo un instante: se filtra por texto.
   await expect(
-    page
-      .locator('.mat-mdc-snack-bar-container')
-      .filter({ hasText: 'Póliza registrada y acta de aprobación guardada' })
+    page.locator('.mat-mdc-snack-bar-container').filter({ hasText: 'Amparos registrados correctamente para la póliza' })
   ).toBeVisible();
-  expect(llamadasGuardadoActa).toEqual([
-    'GET acta-poliza',
-    'POST document/upload',
-    'POST documentos-contratos',
-  ]);
+  expect(llamadasGuardadoActa).toEqual([]);
 
-  const poliza = await obtenerPoliza(api);
-  const amparos = await listarAmparos(api);
+  const poliza = await obtenerPoliza(api, contratoId);
+  const amparos = await listarAmparos(api, contratoId);
   const vinculado = amparos.find((a) => a.amparo_id === AMPARO_CUMPLIMIENTO);
   const libre = amparos.find((a) => a.amparo_id === AMPARO_CALIDAD);
   expect(vinculado.poliza_id).toBe(poliza.id);
@@ -199,21 +177,23 @@ test('registrar póliza: vincula amparos a la póliza con valor y fechas', async
 });
 
 test('registrar póliza: al volver al contrato precarga póliza y amparo, y edita sin duplicar', async () => {
-  await page.goto('/polizas/registrar');
+  await page.goto('/gestion-contractual/polizas/registrar');
   await seleccionar(page, 'vigencia', VIGENCIA);
-  await seleccionar(page, 'consecutivo', String(CONTRATO_ID));
+  await seleccionar(page, 'consecutivo', String(contratoId));
 
   await expect(page.locator('input[formcontrolname="numero_poliza"]')).toHaveValue(NUMERO_POLIZA);
   await expect(page.getByRole('button', { name: /Actualizar póliza/ })).toBeVisible();
   await expect(page.locator('table.amparos-table tr.mat-mdc-row')).toHaveCount(1);
+  // En "Por registrar acta" la póliza y los amparos se editan.
+  await expect(page.locator('app-acta-poliza .chip-estado')).toHaveText('Por registrar acta');
 
-  const antes = await obtenerPoliza(api);
+  const antes = await obtenerPoliza(api, contratoId);
   await page.locator('textarea[formcontrolname="descripcion"]').fill('Póliza editada por E2E');
   await page.getByRole('button', { name: /Actualizar póliza/ }).click();
   await expect(page.locator('.swal2-popup')).toContainText('Póliza guardada exitosamente');
   await page.locator('.swal2-confirm').click();
 
-  const despues = await obtenerPoliza(api);
+  const despues = await obtenerPoliza(api, contratoId);
   expect(despues.id).toBe(antes.id); // PUT, no POST
   expect(despues.descripcion).toBe('Póliza editada por E2E');
 });
@@ -227,30 +207,27 @@ test('registrar póliza: quitar un amparo vinculado lo desvincula', async () => 
   await page.getByRole('button', { name: /Agregar Amparo/ }).click();
   const nueva = page.locator('table.amparos-table tr.mat-mdc-row');
   await nueva.locator('input[placeholder="Ingrese el valor"]').fill('5000000');
-  await nueva.locator('input[placeholder="DD/MM/YYYY"]').nth(0).fill('01/15/2026');
-  await nueva.locator('input[placeholder="DD/MM/YYYY"]').nth(1).fill('12/15/2026');
+  await nueva.locator('input[placeholder="DD/MM/YYYY"]').nth(0).fill('15/01/2026');
+  await nueva.locator('input[placeholder="DD/MM/YYYY"]').nth(1).fill('15/12/2026');
   await page.getByRole('button', { name: /Registrar$/ }).click();
   await page.locator('.swal2-confirm').click();
   await expect(
-    page
-      .locator('.mat-mdc-snack-bar-container')
-      .filter({ hasText: 'Póliza registrada y acta de aprobación guardada' })
+    page.locator('.mat-mdc-snack-bar-container').filter({ hasText: 'Amparos registrados correctamente para la póliza' })
   ).toBeVisible();
 
-  const poliza = await obtenerPoliza(api);
-  const amparos = await listarAmparos(api);
+  const poliza = await obtenerPoliza(api, contratoId);
+  const amparos = await listarAmparos(api, contratoId);
   expect(amparos.find((a) => a.amparo_id === AMPARO_CUMPLIMIENTO).poliza_id).toBeNull();
   expect(amparos.find((a) => a.amparo_id === AMPARO_CALIDAD).poliza_id).toBe(poliza.id);
 });
 
-test('consultar pólizas: el contrato aparece con póliza y su detalle abre en el modal', async () => {
-  await page.goto('/polizas/consultar');
+test('consultar pólizas: el contrato aparece con póliza y su detalle muestra el estado del acta', async () => {
+  await page.goto('/gestion-contractual/polizas/consultar');
   const fila = page
     .getByRole('row')
-    .filter({ has: page.getByRole('cell', { name: String(CONTRATO_ID), exact: true }) });
+    .filter({ has: page.getByRole('cell', { name: String(contratoId), exact: true }) });
 
-  // El listado carga un contrato por petición al MID y pagina de a 10: se avanza
-  // de página hasta encontrar el contrato sandbox.
+  // El listado carga un contrato por petición al MID y pagina de a 10.
   await expect(page.locator('tr.mat-mdc-row').first()).toBeVisible({ timeout: 30_000 });
   const siguiente = page.locator('button.mat-mdc-paginator-navigation-next');
   for (let i = 0; i < 10 && (await fila.count()) === 0 && (await siguiente.isEnabled()); i++) {
@@ -264,16 +241,17 @@ test('consultar pólizas: el contrato aparece con póliza y su detalle abre en e
 
   await fila.getByRole('button', { name: /Ver Detalles/ }).click();
   const modal = page.locator('mat-dialog-container');
-  await expect(modal).toContainText(`DETALLE PÓLIZA — CONTRATO ${CONTRATO_ID}`);
+  await expect(modal).toContainText(`DETALLE PÓLIZA — CONTRATO ${contratoId}`);
   await expect(modal).toContainText(NUMERO_POLIZA);
   await expect(modal).toContainText('Porcentaje');
+  await expect(modal.locator('app-acta-poliza .chip-estado')).toHaveText('Por registrar acta');
 });
 
 test('autorización: sin menú con la ruta, el authGuard bloquea el acceso', async ({ browser }) => {
-  const sinPermisos = await browser.newContext();
-  await aislarServiciosExternos(sinPermisos);
+  const sinPermisos = await browser.newContext({ bypassCSP: true });
+  await aislar(sinPermisos);
   const p = await sinPermisos.newPage();
-  await p.goto('/polizas/registrar');
+  await p.goto('/gestion-contractual/polizas/registrar');
   await expect(p.locator('.swal2-popup')).toContainText('No tiene permisos para realizar esta acción');
   await expect(p.getByText('Asociar Contratos')).toHaveCount(0);
   await sinPermisos.close();
