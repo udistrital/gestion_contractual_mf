@@ -391,7 +391,7 @@ describe('Guardado de los pasos con el CRUD', () => {
 
       it('supervisor sin dependencia_legado: toma el nombre del MID', async () => {
         await montar([{ ...supervisorGuardado, dependencia_legado: '' }], of(DEPENDENCIA_20));
-        expect(component.dependenciasGuardadasSupervisor[0]).toEqual({ id: 20, nombre: 'Facultad de Ingeniería' });
+        expect(component.getDependenciasSupervisor(0)).toContainEqual({ id: 20, nombre: 'Facultad de Ingeniería' });
       });
     });
 
@@ -421,8 +421,7 @@ describe('Guardado de los pasos con el CRUD', () => {
     it('actualiza el supervisor existente con PUT y enteros, y guarda tipo_control_id en el contrato', async () => {
       await montar([supervisorGuardado]);
       // Datos del supervisor que en la pantalla llegan del MID de ordenadores y supervisores.
-      component.supervisorLegacy[0] = { documento: '1000000004' };
-      component.getSupervisoresFormArray().at(0).patchValue({ codigoVerificacion: '3' });
+      component.getSupervisoresFormArray().at(0).patchValue({ documento: '1000000004', codigoVerificacion: '3' });
       jest.spyOn(component.form.get('supervisores')!, 'invalid', 'get').mockReturnValue(false);
       await component.guardarSupervisores();
       expect(crud['putSupervisor']).toHaveBeenCalledWith(
@@ -447,7 +446,7 @@ describe('Guardado de los pasos con el CRUD', () => {
 
     it('no envía en el PUT cargo_id ni el documento sin valor, para no borrar lo guardado', async () => {
       await montar([supervisorGuardado]);
-      component.supervisorLegacy[0] = { documento: '' };
+      component.getSupervisoresFormArray().at(0).patchValue({ documento: '' });
       jest.spyOn(component.form.get('supervisores')!, 'invalid', 'get').mockReturnValue(false);
       await component.guardarSupervisores();
       const cuerpo = crud['putSupervisor'].mock.calls[0][1];
@@ -458,7 +457,7 @@ describe('Guardado de los pasos con el CRUD', () => {
 
     it('crea el supervisor nuevo con POST y toma su id de Data', async () => {
       await montar([]);
-      component.supervisorLegacy[0] = { documento: '1000000004' };
+      component.getSupervisoresFormArray().at(0).patchValue({ documento: '1000000004' });
       jest.spyOn(component.form.get('supervisores')!, 'invalid', 'get').mockReturnValue(false);
       await component.guardarSupervisores();
       expect(crud['postSupervisor']).toHaveBeenCalledWith(
