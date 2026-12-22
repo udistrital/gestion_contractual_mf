@@ -42,6 +42,8 @@ export class PasoSupervisoresComponent implements OnInit {
   viewMode = input<boolean>(false);
 
   supervisoresIds: number[] = [];
+  // #450: ids de supervisores guardados que el usuario quitó; se desactivan al guardar.
+  supervisoresQuitados: number[] = [];
   // Documento del supervisor que llega del MID de ordenadores y supervisores.
   supervisorLegacy = [{ documento: '' }];
   // El formulario no pide sede: se listan todas las dependencias activas del MID. Al cargar un contrato, el nombre de la
@@ -140,6 +142,7 @@ export class PasoSupervisoresComponent implements OnInit {
             this.supervisoresIds = supervisores.map(
               (sup) => sup?.id as number
             );
+            this.supervisoresQuitados = [];
             if (
               supervisores.length > 1 &&
               this.getSupervisoresFormArray().length < 2
@@ -243,6 +246,13 @@ export class PasoSupervisoresComponent implements OnInit {
     }
 
     try {
+      // Primero se desactivan los quitados (borrado lógico). Si falla, quedan pendientes
+      // para el siguiente guardado y no se toca el resto.
+      for (const id of [...this.supervisoresQuitados]) {
+        await firstValueFrom(this.contratoGeneralCrudService.deleteSupervisor(id));
+        this.supervisoresQuitados = this.supervisoresQuitados.filter((pendiente) => pendiente !== id);
+      }
+
       const supervisoresArray = this.getSupervisoresFormArray();
       const supervisoresPromises = [];
 
@@ -381,7 +391,10 @@ export class PasoSupervisoresComponent implements OnInit {
       filter((dependenciaId) => dependenciaId !== null && dependenciaId !== undefined)
     ).subscribe((dependenciaId) => {
       if (this.cargandoDatosGuardados) return;
-      this.cargarSupervisor(String(dependenciaId), index);
+      // Al quitar una fila las demás cambian de posición: se busca la actual.
+      const posicion = this.getSupervisoresFormArray().controls.indexOf(supervisor);
+      if (posicion < 0) return;
+      this.cargarSupervisor(String(dependenciaId), posicion);
     });
   }
 
@@ -487,6 +500,13 @@ export class PasoSupervisoresComponent implements OnInit {
   eliminarSupervisor(index: number) {
     if (this.getSupervisoresFormArray().length > 1) {
       this.getSupervisoresFormArray().removeAt(index);
+      // Los datos por fila van alineados con el formulario: el que queda conserva su id.
+      const [idQuitado] = this.supervisoresIds.splice(index, 1);
+      this.supervisorLegacy.splice(index, 1);
+      this.dependenciasGuardadasSupervisor.splice(index, 1);
+      if (idQuitado) {
+        this.supervisoresQuitados.push(idQuitado);
+      }
     }
   }
 

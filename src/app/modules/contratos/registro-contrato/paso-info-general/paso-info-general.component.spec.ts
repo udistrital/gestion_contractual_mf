@@ -421,6 +421,70 @@ describe('PasoInfoGeneralComponent: guardado', () => {
     expect(polizas['deleteAmparo']).toHaveBeenCalledWith(102);
   });
 
+  describe('póliza de Sí a No cuando falla la desactivación de amparos (#450)', () => {
+    async function pasarANo() {
+      await montar(existente);
+      component.formInfoGeneral.get('aplicaPoliza')?.enable();
+      component.formInfoGeneral.get('aplicaPoliza')?.setValue('0');
+    }
+    const alertas = () => TestBed.inject(AlertService) as unknown as Record<string, jest.Mock>;
+
+    it('si un DELETE falla avisa el error, no muestra "Datos guardados" y no avanza', async () => {
+      await pasarANo();
+      polizas['getAmparos'].mockReturnValue(of({ Success: true, Data: [{ id: 101 }, { id: 102 }] }));
+      polizas['deleteAmparo'].mockImplementation((id: number) =>
+        id === 102 ? throwError(() => ({ status: 500 })) : of({ Success: true })
+      );
+      const avanza = jest.fn();
+      component.nextStep.subscribe(avanza);
+
+      await guardar();
+
+      expect(polizas['deleteAmparo']).toHaveBeenCalledTimes(2);
+      expect(alertas()['showSuccessAlert']).not.toHaveBeenCalled();
+      expect(alertas()['showErrorAlert']).toHaveBeenCalledWith(
+        expect.stringContaining('no se pudieron desactivar los amparos'),
+        'Amparos sin desactivar'
+      );
+      expect(avanza).not.toHaveBeenCalled();
+      expect(component.guardando()).toBe(false);
+    });
+
+    it('si falla la consulta de amparos también avisa el error', async () => {
+      await pasarANo();
+      polizas['getAmparos'].mockReturnValue(throwError(() => ({ status: 502 })));
+
+      await guardar();
+
+      expect(polizas['deleteAmparo']).not.toHaveBeenCalled();
+      expect(alertas()['showSuccessAlert']).not.toHaveBeenCalled();
+      expect(alertas()['showErrorAlert']).toHaveBeenCalledWith(expect.any(String), 'Amparos sin desactivar');
+    });
+
+    it('al reintentar solo desactiva los que siguen activos y entonces sí confirma', async () => {
+      await pasarANo();
+      polizas['getAmparos'].mockReturnValueOnce(of({ Success: true, Data: [{ id: 101 }, { id: 102 }] }));
+      polizas['deleteAmparo'].mockImplementation((id: number) =>
+        id === 102 ? throwError(() => ({ status: 500 })) : of({ Success: true })
+      );
+      await guardar();
+
+      // El 101 ya quedó inactivo: la consulta del reintento solo trae el 102.
+      polizas['getAmparos'].mockReturnValueOnce(of({ Success: true, Data: [{ id: 102 }] }));
+      polizas['deleteAmparo'].mockReset().mockReturnValue(of({ Success: true }));
+      const avanza = jest.fn();
+      component.nextStep.subscribe(avanza);
+      await guardar();
+
+      expect(polizas['deleteAmparo']).toHaveBeenCalledTimes(1);
+      expect(polizas['deleteAmparo']).toHaveBeenCalledWith(102);
+      expect(crud['put']).toHaveBeenCalledTimes(2);
+      expect(crud['post']).not.toHaveBeenCalled();
+      expect(alertas()['showSuccessAlert']).toHaveBeenCalledWith(expect.any(String), 'Datos guardados');
+      expect(avanza).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('al editar con aplica_poliza en Sí (1) no desactiva amparos existentes', async () => {
     await montar(existente);
     polizas['getAmparos'].mockReturnValue(
