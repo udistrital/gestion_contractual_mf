@@ -845,10 +845,9 @@ export class PasoInfoGeneralComponent implements OnInit {
         }
         if (error?.status === 403) {
           this.guardando.set(false);
+          // HttpErrorManager deja la respuesta del MID en `details`; se muestra su Message.
           this.alertService.showErrorAlert(
-            error?.details ||
-              error?.error?.Message ||
-              'No tiene permisos para operar contratos en la unidad ejecutora indicada.',
+            motivoDelMid(error, 'No tiene permisos para operar contratos en la unidad ejecutora indicada.'),
             'Unidad ejecutora no autorizada'
           );
           return;
