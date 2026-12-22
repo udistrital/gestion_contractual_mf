@@ -16,6 +16,7 @@ import { environment } from 'src/environments/environment';
 import { firstValueFrom } from 'rxjs';
 import { AmparoPolizaDto, ApiResponse, ContratoGeneral, ParametroListResponse, ParametroResponse } from 'src/app/types/types';
 import { AlertService } from 'src/app/services/alert.service';
+import { conservarCambiosSinGuardar } from '../cambios-sin-guardar';
 
 export interface AmparosBatchResponse {
   creados?: AmparoPolizaDto[];
@@ -60,6 +61,9 @@ export class PasoGarantiasComponent implements OnInit {
       }
     });
   }
+
+  /** Contrato cuyos datos muestra el formulario. */
+  private contratoMostradoId: number | null = null;
 
   ngOnInit() {
     this.cargarTipoAmparos();
@@ -126,6 +130,12 @@ export class PasoGarantiasComponent implements OnInit {
   }
 
   private async loadSavedData(): Promise<void> {
+    const contratoId = this.contratoGeneral()?.id;
+    // No se pisan amparos agregados, cambiados o quitados sin guardar (#450, D15).
+    if (conservarCambiosSinGuardar(this.form, this.contratoMostradoId, contratoId)) {
+      this.contratoMostradoId = contratoId ?? null;
+      return;
+    }
     if (this.contratoGeneral()) {
       const response = await firstValueFrom(
         this.polizasService.getAmparos({
@@ -164,9 +174,15 @@ export class PasoGarantiasComponent implements OnInit {
         this.datosExitentes = true;
         this.actualizarDataSource();
       } else if (!this.viewMode()) {
+        // Sin amparos guardados queda una sola fila vacía, también al recargar.
+        while (this.filasFormArray.length !== 0) {
+          this.filasFormArray.removeAt(0);
+        }
         this.idsOriginales = [];
         this.agregarFila();
       }
+      this.contratoMostradoId = contratoId ?? null;
+      this.form.markAsPristine();
       this.aplicarModoVisualizacion();
       // En visualización no hay guardado: el estado del paso sale de los datos cargados.
       if (this.viewMode()) {
@@ -276,6 +292,8 @@ export class PasoGarantiasComponent implements OnInit {
       }
 
       this.sincronizarIdsOriginales();
+      // Lo guardado deja de ser un cambio pendiente: una recarga del contrato lo trae.
+      this.form.markAsPristine();
       this.alertService.showSuccessAlert(
         'La información de garantías se ha guardado correctamente',
         'Datos guardados'
@@ -325,6 +343,8 @@ export class PasoGarantiasComponent implements OnInit {
   }
 
   agregarFila() {
+    // Agregar o quitar una fila es un cambio sin guardar; al cargar se vuelve a marcar sin cambios.
+    this.form.markAsDirty();
     const nuevaFila = this.crearFilaFormGroup();
     this.filasFormArray.push(nuevaFila);
     this.configurarAmparoListener(nuevaFila);
@@ -333,6 +353,7 @@ export class PasoGarantiasComponent implements OnInit {
   }
 
   eliminarFila(index: number) {
+    this.form.markAsDirty();
     this.filasFormArray.removeAt(index);
     this.actualizarDataSource();
     this.stepCompleted.emit(this.form.valid && this.filasFormArray.length > 0);

@@ -77,6 +77,59 @@ describe('PasoGarantiasComponent', () => {
     expect(component.filasFormArray.length).toBe(countBefore - 1);
   });
 
+  describe('lo escrito sin guardar al recargar el contrato (#450, D15)', () => {
+    const guardado = (suficiencia: number) =>
+      of({ Success: true, Status: '200', Data: [{ id: 1, amparo_id: 2, tipo_valor_amparo_id: 2, suficiencia, descripcion: 'Cumplimiento' }] });
+    const porcentaje = () => component.filasFormArray.at(0).get('suficienciaPorcentaje');
+    const recargar = async (contrato: any) => {
+      fixture.componentRef.setInput('contratoGeneral', contrato);
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+
+    beforeEach(async () => {
+      mockPolizasService.getAmparos.mockReturnValue(guardado(10));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    });
+
+    it('guardar otro paso no pisa el porcentaje escrito y sin guardar', async () => {
+      expect(porcentaje()?.value).toBe(10);
+      porcentaje()?.setValue(20);
+      porcentaje()?.markAsDirty();
+      await recargar({ id: 100, plazo_ejecucion: 8 });
+      expect(porcentaje()?.value).toBe(20);
+    });
+
+    it('una fila agregada sin guardar sigue después de recargar', async () => {
+      component.agregarFila();
+      await recargar({ id: 100, plazo_ejecucion: 8 });
+      expect(component.filasFormArray.length).toBe(2);
+    });
+
+    it('sin cambios, la recarga trae lo guardado', async () => {
+      mockPolizasService.getAmparos.mockReturnValue(guardado(30));
+      await recargar({ id: 100, plazo_ejecucion: 8 });
+      expect(porcentaje()?.value).toBe(30);
+      expect(component.form.dirty).toBe(false);
+    });
+
+    it('otro contrato se carga aunque haya cambios sin guardar', async () => {
+      porcentaje()?.setValue(20);
+      porcentaje()?.markAsDirty();
+      mockPolizasService.getAmparos.mockReturnValue(guardado(40));
+      await recargar({ id: 101 });
+      expect(porcentaje()?.value).toBe(40);
+    });
+
+    it('sin amparos guardados, recargar no agrega otra fila vacía', async () => {
+      mockPolizasService.getAmparos.mockReturnValue(of({ Success: true, Status: '200', Data: [] }));
+      await recargar({ id: 102 });
+      await recargar({ id: 102, plazo_ejecucion: 8 });
+      expect(component.filasFormArray.length).toBe(1);
+    });
+  });
+
   describe('porcentaje del amparo (#450)', () => {
     const campo = (valor: string, inicio: number, fin = inicio) => {
       const input = document.createElement('input');
