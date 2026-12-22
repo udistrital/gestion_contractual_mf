@@ -8,7 +8,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { FormBuilder, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ValidationErrors, Validators } from '@angular/forms';
 import { finalize, firstValueFrom, Subject } from 'rxjs';
 import { takeUntil, distinctUntilChanged } from 'rxjs/operators';
 import { CdpsService } from 'src/app/services/cdps.service';
@@ -358,6 +358,13 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
           });
 
         this.form.patchValue(formValues);
+        // Después de la moneda: al cambiarla, CambioMoneda limpia estos dos campos.
+        if (formValues.tipoMoneda != null && !this.esPesos(formValues.tipoMoneda)) {
+          this.form.patchValue({
+            monedaExtranjera: this.numeroOActual(contratoGeneral.valor_contrato_me, actual.monedaExtranjera),
+            tasaCambio: this.numeroOActual(contratoGeneral.valor_tasa_cambio, actual.tasaCambio),
+          });
+        }
         this.cdRef.detectChanges();
 
         this.cargarCDPsContrato(contratoGeneral.id);
@@ -395,6 +402,8 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
         tema_gasto_inversion_id: raw.temaGasto,
         tipo_moneda_id: raw.tipoMoneda,
         valor_pesos: Number(raw.valorContrato),
+        // En pesos van en null para que el CRUD los deje vacíos (un campo omitido no cambia).
+        ...this.valoresMonedaExtranjera(raw),
         origen_recursos_id: raw.origenRecurso,
         clausula_registro_presupuestal: true,
         modo_pago: raw.formaPago,
@@ -841,11 +850,42 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       });
   }
 
-  CambioMoneda(id_moneda: number) {
+  /** Peso colombiano por id (environment) o por código COP en Parámetros. */
+  esPesos(id_moneda: number | string | null | undefined): boolean {
     const moneda = this.monedas.find((m) => Number(m.Id) === Number(id_moneda));
-    const esCop =
+    return (
       Number(id_moneda) === environment.PESO_COLOMBIANO_ID ||
-      (moneda?.CodigoAbreviacion ?? '').trim().toUpperCase() === 'COP';
+      (moneda?.CodigoAbreviacion ?? '').trim().toUpperCase() === 'COP'
+    );
+  }
+
+  /** Valor y tasa en moneda extranjera para el PUT: números si la moneda no es pesos; si no, null. */
+  private valoresMonedaExtranjera(raw: { tipoMoneda: number | null; monedaExtranjera: unknown; tasaCambio: unknown }): {
+    valor_contrato_me: number | null;
+    valor_tasa_cambio: number | null;
+  } {
+    if (this.esPesos(raw.tipoMoneda)) {
+      return { valor_contrato_me: null, valor_tasa_cambio: null };
+    }
+    return {
+      valor_contrato_me: this.aNumero(raw.monedaExtranjera),
+      valor_tasa_cambio: this.aNumero(raw.tasaCambio),
+    };
+  }
+
+  private aNumero(valor: unknown): number | null {
+    if (valor === null || valor === undefined || valor === '') return null;
+    const n = Number(valor);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  /** Lo guardado en el CRUD; si no hay, lo que el usuario ya tenía escrito. */
+  private numeroOActual(guardado: number | null | undefined, actual: unknown): number | null {
+    return guardado != null ? this.aNumero(guardado) : this.aNumero(actual);
+  }
+
+  CambioMoneda(id_moneda: number) {
+    const esCop = this.esPesos(id_moneda);
 
     this.showCambioMonedaFields = !esCop;
 
@@ -856,7 +896,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       if (control) {
         control.reset();
         if (this.showCambioMonedaFields && monedaFields.includes(field)) {
-          control.setValidators(Validators.required);
+          control.setValidators([Validators.required, mayorQueCero]);
           if (!this.viewMode()) {
             control.enable();
           }
@@ -954,4 +994,11 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       'Error al cargar los datos iniciales'
     );
   }
+}
+
+/** Valor y tasa en moneda extranjera: obligatorios y mayores que cero. */
+function mayorQueCero(control: AbstractControl): ValidationErrors | null {
+  const valor = control.value;
+  if (valor === null || valor === undefined || valor === '') return null;
+  return Number(valor) > 0 ? null : { mayorQueCero: true };
 }

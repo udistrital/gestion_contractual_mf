@@ -318,7 +318,7 @@ export class PasoGarantiasComponent implements OnInit {
     return this._formBuilder.group({
       id: [null],
       amparo: ['', Validators.required],
-      suficienciaPorcentaje: ['', Validators.required],
+      suficienciaPorcentaje: ['', VALIDADORES_PORCENTAJE],
       suficienciaSalarios: [{ value: '', disabled: true }],
       descripcion: ['', Validators.required],
     });
@@ -368,7 +368,7 @@ export class PasoGarantiasComponent implements OnInit {
           if (!this.viewMode()) {
             suficienciaPorcentajeControl?.enable();
           }
-          suficienciaPorcentajeControl?.setValidators(Validators.required);
+          suficienciaPorcentajeControl?.setValidators(VALIDADORES_PORCENTAJE);
           suficienciaSalariosControl?.disable();
           suficienciaSalariosControl?.setValue('');
         }
@@ -391,7 +391,8 @@ export class PasoGarantiasComponent implements OnInit {
       'Delete',
     ];
 
-    if (allowedKeys.includes(event.key)) {
+    // Atajos (copiar, pegar, seleccionar todo, deshacer): el pegado se valida en pegarPorcentaje.
+    if (allowedKeys.includes(event.key) || event.ctrlKey || event.metaKey) {
       return;
     }
 
@@ -402,19 +403,15 @@ export class PasoGarantiasComponent implements OnInit {
       return;
     }
 
-    let newValue = currentValue;
-    const cursorPosition = (event.target as HTMLInputElement).selectionStart;
-    if (cursorPosition !== null) {
-      newValue =
-        currentValue.slice(0, cursorPosition) +
-        event.key +
-        currentValue.slice(cursorPosition);
-    } else {
-      newValue += event.key;
+    if (!porcentajeValido(textoResultante(event.target as HTMLInputElement, currentValue, event.key))) {
+      event.preventDefault();
     }
+  }
 
-    const numValue = parseInt(newValue, 10);
-    if (numValue < 1 || numValue > 100 || newValue.length > 3) {
+  /** Pegar en el porcentaje: solo si el resultado (con la selección reemplazada) queda entre 1 y 100. */
+  pegarPorcentaje(event: ClipboardEvent, currentValue: string) {
+    const pegado = (event.clipboardData?.getData('text') ?? '').trim();
+    if (!porcentajeValido(textoResultante(event.target as HTMLInputElement, currentValue, pegado))) {
       event.preventDefault();
     }
   }
@@ -533,4 +530,26 @@ export class PasoGarantiasComponent implements OnInit {
       console.log('Paso Garantías - out of view');
     }
   }
+}
+
+/** Porcentaje de un amparo: entero de 1 a 100. */
+const VALIDADORES_PORCENTAJE = [
+  Validators.required,
+  Validators.pattern(/^\d+$/),
+  Validators.min(1),
+  Validators.max(100),
+];
+
+function porcentajeValido(texto: string): boolean {
+  if (!/^\d{1,3}$/.test(texto)) return false;
+  const n = parseInt(texto, 10);
+  return n >= 1 && n <= 100;
+}
+
+/** El texto que quedaría en el campo al insertar `insertado`, reemplazando lo seleccionado. */
+function textoResultante(input: HTMLInputElement | null, actual: unknown, insertado: string): string {
+  const texto = actual === null || actual === undefined ? '' : String(actual);
+  const inicio = input?.selectionStart ?? texto.length;
+  const fin = input?.selectionEnd ?? inicio;
+  return texto.slice(0, inicio) + insertado + texto.slice(fin);
 }

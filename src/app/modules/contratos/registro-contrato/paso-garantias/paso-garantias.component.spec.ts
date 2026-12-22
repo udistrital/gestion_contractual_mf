@@ -77,6 +77,97 @@ describe('PasoGarantiasComponent', () => {
     expect(component.filasFormArray.length).toBe(countBefore - 1);
   });
 
+  describe('porcentaje del amparo (#450)', () => {
+    const campo = (valor: string, inicio: number, fin = inicio) => {
+      const input = document.createElement('input');
+      input.value = valor;
+      input.setSelectionRange(inicio, fin);
+      return input;
+    };
+    const tecla = (key: string, target: HTMLInputElement, extra: Partial<KeyboardEvent> = {}) =>
+      ({ key, target, ctrlKey: false, metaKey: false, preventDefault: jest.fn(), ...extra }) as unknown as KeyboardEvent;
+    const pegado = (texto: string, target: HTMLInputElement) =>
+      ({
+        target,
+        clipboardData: { getData: () => texto },
+        preventDefault: jest.fn(),
+      }) as unknown as ClipboardEvent;
+
+    it('permite reemplazar el valor seleccionado (10 seleccionado + 2 = 2)', () => {
+      const ev = tecla('2', campo('10', 0, 2));
+      component.onlyNumbersFrom1To100(ev, '10');
+      expect(ev.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it('reemplaza solo la parte seleccionada y mantiene el rango de 1 a 100', () => {
+      const a = tecla('5', campo('10', 0, 1)); // 50
+      component.onlyNumbersFrom1To100(a, '10');
+      expect(a.preventDefault).not.toHaveBeenCalled();
+
+      const b = tecla('0', campo('10', 0, 2)); // 0
+      component.onlyNumbersFrom1To100(b, '10');
+      expect(b.preventDefault).toHaveBeenCalled();
+
+      const c = tecla('0', campo('10', 2)); // 100
+      component.onlyNumbersFrom1To100(c, '10');
+      expect(c.preventDefault).not.toHaveBeenCalled();
+
+      const d = tecla('1', campo('100', 3)); // 1001
+      component.onlyNumbersFrom1To100(d, '100');
+      expect(d.preventDefault).toHaveBeenCalled();
+
+      const e = tecla('a', campo('', 0));
+      component.onlyNumbersFrom1To100(e, '');
+      expect(e.preventDefault).toHaveBeenCalled();
+    });
+
+    it('deja pasar Ctrl+V para que se pueda pegar', () => {
+      const ev = tecla('v', campo('10', 0, 2), { ctrlKey: true });
+      component.onlyNumbersFrom1To100(ev, '10');
+      expect(ev.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it('al pegar acepta solo un resultado entero entre 1 y 100', () => {
+      const casos: Array<[string, HTMLInputElement, string, boolean]> = [
+        ['45', campo('10', 0, 2), '10', true], // 45
+        [' 30 ', campo('', 0), '', true], // 30
+        ['150', campo('10', 0, 2), '10', false],
+        ['abc', campo('', 0), '', false],
+        ['2.5', campo('', 0), '', false],
+        ['5', campo('10', 2), '10', false], // 105
+        ['0', campo('', 0), '', false],
+      ];
+      for (const [texto, input, actual, permitido] of casos) {
+        const ev = pegado(texto, input);
+        component.pegarPorcentaje(ev, actual);
+        expect([texto, (ev.preventDefault as jest.Mock).mock.calls.length === 0]).toEqual([texto, permitido]);
+      }
+    });
+
+    it('el formulario exige un entero de 1 a 100', () => {
+      component.agregarFila();
+      const control = component.filasFormArray.at(0).get('suficienciaPorcentaje')!;
+      for (const [valor, valido] of [['150', false], ['0', false], ['2.5', false], ['20', true], [100, true]] as const) {
+        control.setValue(valor as any);
+        expect([valor, control.valid]).toEqual([valor, valido]);
+      }
+    });
+
+    it('en SMLV no cambia: sigue sin aceptar Ctrl+V ni el cero inicial', () => {
+      const pegar = tecla('v', campo('', 0), { ctrlKey: true });
+      component.onlyPositiveIntegers(pegar, '');
+      expect(pegar.preventDefault).toHaveBeenCalled();
+
+      const cero = tecla('0', campo('', 0));
+      component.onlyPositiveIntegers(cero, '');
+      expect(cero.preventDefault).toHaveBeenCalled();
+
+      const mil = tecla('0', campo('100', 3));
+      component.onlyPositiveIntegers(mil, '100');
+      expect(mil.preventDefault).not.toHaveBeenCalled();
+    });
+  });
+
   describe('guardarYContinuar y manejo de respuestas del MID', () => {
     function poblarFila(amparoId: number, suficiencia = '10', descripcion = 'Garantía de prueba') {
       component.agregarFila();
