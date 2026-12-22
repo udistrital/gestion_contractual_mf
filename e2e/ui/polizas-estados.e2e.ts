@@ -70,6 +70,8 @@ for (const [token, u] of Object.entries(USUARIOS)) {
 
 /** Gestor documental simulado: subidas y fallos. */
 const gestor = { subidas: 0, fallar: 0, archivos: new Map<string, string>() };
+/** Acta de minuta_contractual_mid: consultas recibidas y error a devolver en la siguiente (#447). */
+const minuta = { actas: [] as string[], error: null as null | { Status: number; Message: string } };
 const noSimuladas: string[] = [];
 
 let context: BrowserContext;
@@ -95,6 +97,13 @@ async function responder(route: Route): Promise<void> {
   if (simulada) return simulada;
 
   if (/\/acta-poliza\/contratos\/\d+$/.test(ruta)) {
+    minuta.actas.push(`${ruta.split('/').pop()}${url.search}`);
+    if (minuta.error) {
+      // La minuta entrega los errores del acta en el cuerpo, con HTTP 200.
+      const error = minuta.error;
+      minuta.error = null;
+      return route.fulfill({ json: { Success: false, ...error } });
+    }
     return route.fulfill({ json: { Success: true, Status: 200, Data: PDF.toString('base64') } });
   }
   if (/\/document\/upload$/.test(ruta)) {
@@ -305,6 +314,41 @@ test('409 del MID en amparos: si la póliza pasó a revisión mientras tanto, lo
   mid.forzarEstado(poliza, 'POR_REGISTRAR_ACTA');
   await abrirRegistro(CONTRATO);
   await expect(chipEstado()).toHaveText('Por registrar acta');
+});
+
+test('acta por póliza: se descarga con poliza_id y el número de la póliza; si la minuta falla no descarga nada', async () => {
+  test.skip(REAL, 'La minuta se simula en las dos variantes; con el MID real basta la simulada');
+  const poliza = mid.polizaDeContrato(CONTRATO);
+  await acta().locator('.acciones').getByRole('button', { name: /Cargar acta firmada/ }).click();
+  const formulario = acta().locator('.formulario-accion');
+  await expect(formulario).toContainText('de la póliza N.º POL-447-PRUEBA');
+  await expect(formulario).toContainText('Cargue el PDF firmado de la póliza N.º POL-447-PRUEBA');
+
+  const descarga = page.waitForEvent('download');
+  await formulario.getByRole('button', { name: /Descargar acta/ }).click();
+  expect((await descarga).suggestedFilename()).toBe(`acta-aprobacion-poliza-${poliza.id}.pdf`);
+  expect(minuta.actas.at(-1)).toBe(`${CONTRATO}?poliza_id=${poliza.id}`);
+  await capturar('acta-descarga-con-numero');
+
+  minuta.error = { Status: 404, Message: `Póliza ${poliza.id} no encontrada` };
+  let descargas = 0;
+  const contar = () => descargas++;
+  page.on('download', contar);
+  await formulario.getByRole('button', { name: /Descargar acta/ }).click();
+  await expect(page.locator('.swal2-popup')).toContainText(
+    `No se descargó el acta de la póliza N.º POL-447-PRUEBA: Póliza ${poliza.id} no encontrada.`
+  );
+  await capturar('acta-error-minuta');
+  await cerrarSwal();
+  page.off('download', contar);
+  expect(descargas).toBe(0);
+
+  await acta().locator('input[type=file]').setInputFiles({ name: 'acta-firmada.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await acta().locator('.botones-formulario button').last().click();
+  await expect(page.locator('.swal2-popup')).toContainText('como acta firmada de la póliza N.º POL-447-PRUEBA');
+  await capturar('acta-confirmacion-con-numero');
+  await page.locator('.swal2-cancel').click();
+  await acta().locator('.botones-formulario').getByRole('button', { name: 'Cancelar' }).click();
 });
 
 test('archivo inválido: no es PDF o está vacío; no se sube nada', async () => {
@@ -557,5 +601,7 @@ test('IDEXUD conserva el comportamiento de hoy, enviando los campos nuevos', asy
   await confirmarSwal();
   await expect(page.getByText('Póliza registrada y acta de aprobación guardada')).toBeVisible();
   expect(gestor.subidas).toBe(subidas + 1);
+  // IDEXUD usa la misma ruta del acta: también se pide con la póliza (#447).
+  expect(minuta.actas.at(-1)).toMatch(new RegExp(`^${CONTRATO_IDEXUD}\\?poliza_id=\\d+$`));
   await capturar('idexud-como-hoy');
 });
