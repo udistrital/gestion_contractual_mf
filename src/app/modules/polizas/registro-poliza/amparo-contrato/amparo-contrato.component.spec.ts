@@ -476,6 +476,77 @@ describe('AmparoContratoComponent', () => {
     });
   });
 
+  describe('flujo del acta en Rectoría (#447)', () => {
+    function prepararRegistro() {
+      (polizasService.getAmparosContratoMid as jest.Mock).mockReturnValue(
+        of({ Data: [{ ...amparoBase, id: 1, poliza_id: 1 }] })
+      );
+      component.polizaId = 1;
+      component.contratoId = '5';
+      component.amparosFormArray.at(0).patchValue({
+        valor: '100',
+        fecha_inicio: new Date(),
+        fecha_fin: new Date(),
+      });
+    }
+
+    it('"Registrar" guarda los amparos pero ya no genera, sube ni asocia el acta sin firmar', async () => {
+      component.conFlujoActa = true;
+      prepararRegistro();
+      const emitidos: unknown[] = [];
+      component.amparosRegistrados.subscribe((v) => emitidos.push(v));
+
+      await component.registrarAmparos();
+
+      expect(alertService.showConfirmAlert).toHaveBeenCalledWith(
+        expect.stringContaining('fírmela y cárguela'),
+        '¿Registrar los amparos?'
+      );
+      expect(polizasService.putAmparo).toHaveBeenCalled();
+      expect(polizasService.getActaAprobacionPoliza).not.toHaveBeenCalled();
+      expect(polizasService.subirActa).not.toHaveBeenCalled();
+      expect(polizasService.registrarDocumentoActa).not.toHaveBeenCalled();
+      expect(emitidos).toHaveLength(1);
+    });
+
+    it('IDEXUD (sin flujo) sigue generando y guardando el acta como hoy', async () => {
+      component.conFlujoActa = false;
+      prepararRegistro();
+
+      await component.registrarAmparos();
+
+      expect(polizasService.subirActa).toHaveBeenCalled();
+      expect(polizasService.registrarDocumentoActa).toHaveBeenCalled();
+    });
+
+    it('solo lectura: no agrega, no quita ni registra amparos y deshabilita el formulario', async () => {
+      prepararRegistro();
+      component.editable = false;
+      component.ngOnChanges({
+        editable: { currentValue: false, previousValue: true, firstChange: false, isFirstChange: () => false },
+      });
+      const filas = component.amparosFormArray.length;
+
+      component.removeAmparo(0);
+      component.addAmparo();
+      await component.registrarAmparos();
+
+      expect(component.form.disabled).toBe(true);
+      expect(component.amparosFormArray.length).toBe(filas);
+      expect(polizasService.putAmparo).not.toHaveBeenCalled();
+      expect(alertService.showConfirmAlert).not.toHaveBeenCalled();
+    });
+
+    it('bloquea el doble clic: un solo registro mientras se guarda', async () => {
+      component.conFlujoActa = true;
+      prepararRegistro();
+
+      await Promise.all([component.registrarAmparos(), component.registrarAmparos()]);
+
+      expect(alertService.showConfirmAlert).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('ngOnDestroy', () => {
     it('hace unsubscribe de la subscripción interna', () => {
       component.contratoId = '5';
