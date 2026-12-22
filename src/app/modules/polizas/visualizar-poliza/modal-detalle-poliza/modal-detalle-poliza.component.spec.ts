@@ -84,4 +84,36 @@ describe('ModalDetallePolizaComponent', () => {
     expect(component.poliza).toEqual({ id: 1, numero_poliza: 'P-001' });
     expect(component.isLoading).toBe(false);
   });
+
+  describe('botón "Ver acta de aprobación" (#447)', () => {
+    const consulta = (flujo: boolean) => ({
+      poliza_id: 1,
+      contrato_general_id: 5,
+      unidad_ejecutora_id: flujo ? 1 : 2,
+      flujo,
+      estado: null,
+      historial: [],
+      acta: null,
+      acciones: [],
+    });
+
+    it('no aparece antes de consultar el estado', () => {
+      expect(component.mostrarActaSinFlujo).toBe(false);
+    });
+
+    it('IDEXUD (flujo false): aparece, como antes', () => {
+      component.onConsultaActa(consulta(false));
+      expect(component.mostrarActaSinFlujo).toBe(true);
+    });
+
+    it('Rectoría (flujo true): no aparece; el acta se ve en la sección del flujo', () => {
+      component.onConsultaActa(consulta(true));
+      expect(component.mostrarActaSinFlujo).toBe(false);
+    });
+
+    it('si la consulta del estado falla, aparece igual: IDEXUD no pierde el acta', () => {
+      component.onConsultaActa(null);
+      expect(component.mostrarActaSinFlujo).toBe(true);
+    });
+  });
 });

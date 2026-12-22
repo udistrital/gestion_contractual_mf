@@ -347,9 +347,10 @@ describe('AmparoContratoComponent', () => {
           valor: 100,
           fecha_inicio: expect.any(String),
           fecha_fin: expect.any(String),
-        })
+        }),
+        'todos'
       );
-      expect(polizasService.putAmparo).toHaveBeenCalledWith(2, { poliza_id: null });
+      expect(polizasService.putAmparo).toHaveBeenCalledWith(2, { poliza_id: null }, 'todos');
     });
 
     it('éxito muestra mensaje info y recarga; error muestra mensaje de error', async () => {
@@ -392,7 +393,7 @@ describe('AmparoContratoComponent', () => {
       await component.registrarAmparos();
 
       expect(snackBar.open).toHaveBeenCalledWith(
-        'Ocurrió un error al registrar los amparos',
+        expect.stringContaining('No se pudo registrar el amparo "Cumplimiento": boom.'),
         'Cerrar',
         expect.anything()
       );
@@ -535,6 +536,132 @@ describe('AmparoContratoComponent', () => {
       expect(component.amparosFormArray.length).toBe(filas);
       expect(polizasService.putAmparo).not.toHaveBeenCalled();
       expect(alertService.showConfirmAlert).not.toHaveBeenCalled();
+    });
+
+    describe('falla a mitad de varios amparos', () => {
+      function prepararDos() {
+        (polizasService.getAmparosContratoMid as jest.Mock).mockReturnValue(
+          of({
+            Data: [
+              { ...amparoBase, id: 1, poliza_id: 1, amparo: 'Cumplimiento' },
+              { ...amparoBase, id: 2, poliza_id: 1, amparo: 'Calidad del servicio' },
+              { ...amparoBase, id: 3, poliza_id: 1, amparo: 'Salarios' },
+            ],
+          })
+        );
+        component.conFlujoActa = true;
+        component.polizaId = 1;
+        component.contratoId = '5';
+        [0, 1, 2].forEach((i) =>
+          component.amparosFormArray.at(i).patchValue({
+            valor: '100',
+            fecha_inicio: new Date(),
+            fecha_fin: new Date(),
+          })
+        );
+      }
+
+      it('dice cuántos quedaron guardados, cuál falló y por qué; conserva las filas para reintentar', async () => {
+        prepararDos();
+        (polizasService.putAmparo as jest.Mock)
+          .mockReturnValueOnce(of({ Success: true }))
+          .mockReturnValueOnce(
+            throwError(() => ({
+              status: 502,
+              details: { Message: 'No se pudo consultar el estado de la póliza' },
+            }))
+          );
+        const emitidos: unknown[] = [];
+        component.amparosRegistrados.subscribe((v) => emitidos.push(v));
+        const cargas = (polizasService.getAmparosContratoMid as jest.Mock).mock.calls.length;
+
+        await component.registrarAmparos();
+
+        expect(polizasService.putAmparo).toHaveBeenCalledTimes(2);
+        const mensaje = snackBar.open.mock.calls.at(-1)[0];
+        expect(mensaje).toContain('Calidad del servicio');
+        expect(mensaje).toContain('No se pudo consultar el estado de la póliza');
+        expect(mensaje).toContain('1 de 3');
+        expect(mensaje).toContain('no se duplican');
+        expect(mensaje).not.toMatch(/\.\./);
+        // Sin recargar: la fila que falló sigue en la tabla con sus valores.
+        expect((polizasService.getAmparosContratoMid as jest.Mock).mock.calls.length).toBe(cargas);
+        expect(component.amparosFormArray.length).toBe(3);
+        expect(component.amparosFormArray.at(1).get('valor')?.value).toBe('100');
+        expect(emitidos).toEqual([]);
+        expect(component.isRegistrando).toBe(false);
+
+        // Reintento: repite los PUT (vincular es idempotente) y termina.
+        (polizasService.putAmparo as jest.Mock).mockReturnValue(of({ Success: true }));
+        await component.registrarAmparos();
+        expect(polizasService.putAmparo).toHaveBeenCalledTimes(5);
+        expect(emitidos).toHaveLength(1);
+      });
+
+      it('409 del MID: muestra su mensaje y avisa que la póliza cambió de estado', async () => {
+        prepararDos();
+        (polizasService.putAmparo as jest.Mock).mockReturnValue(
+          throwError(() => ({
+            status: 409,
+            details: {
+              Message:
+                'No se pueden modificar los amparos: la póliza 1 está en EN_REVISION_JEFE. Los amparos solo se modifican con la póliza en POR_REGISTRAR_ACTA o RECHAZADA',
+              Data: { polizas_bloqueadas: [{ poliza_id: 1, estado: 'EN_REVISION_JEFE' }] },
+            },
+          }))
+        );
+        const emitidos: unknown[] = [];
+        component.amparosRegistrados.subscribe((v) => emitidos.push(v));
+        const cargas = (polizasService.getAmparosContratoMid as jest.Mock).mock.calls.length;
+
+        await component.registrarAmparos();
+
+        const mensaje = snackBar.open.mock.calls.at(-1)[0];
+        expect(mensaje).toBe(
+          'La póliza está en "En revisión del jefe": los amparos solo se modifican con la póliza en ' +
+            '"Por registrar acta" o "Rechazada". Ningún amparo se modificó. Se actualizó el estado de la póliza.'
+        );
+        // Recarga lo guardado y vuelve a consultar el estado (queda de solo lectura).
+        expect((polizasService.getAmparosContratoMid as jest.Mock).mock.calls.length).toBe(cargas + 1);
+        expect(emitidos).toHaveLength(1);
+      });
+
+      it('falla al desvincular un amparo quitado: lo informa con su nombre', async () => {
+        prepararDos();
+        component.removeAmparo(2);
+        (polizasService.putAmparo as jest.Mock)
+          .mockReturnValueOnce(of({ Success: true }))
+          .mockReturnValueOnce(of({ Success: true }))
+          .mockReturnValueOnce(throwError(() => ({ status: 500, details: { Message: 'falla' } })));
+
+        await component.registrarAmparos();
+
+        expect(polizasService.putAmparo).toHaveBeenLastCalledWith(3, { poliza_id: null }, 'todos');
+        const mensaje = snackBar.open.mock.calls.at(-1)[0];
+        expect(mensaje).toContain('quitar');
+        expect(mensaje).toContain('Salarios');
+      });
+
+        it('409 sin el detalle de pólizas: muestra el mensaje del MID', async () => {
+        prepararDos();
+        (polizasService.putAmparo as jest.Mock).mockReturnValue(
+          throwError(() => ({ status: 409, details: { Message: 'La póliza cambió de estado' } }))
+        );
+
+        await component.registrarAmparos();
+
+        expect(snackBar.open.mock.calls.at(-1)[0]).toBe(
+          'La póliza cambió de estado. Ningún amparo se modificó. Se actualizó el estado de la póliza.'
+        );
+      });
+
+    it('los PUT van sin la alerta genérica: el componente muestra el mensaje', async () => {
+        prepararDos();
+
+        await component.registrarAmparos();
+
+        expect(polizasService.putAmparo).toHaveBeenCalledWith(1, expect.any(Object), 'todos');
+      });
     });
 
     it('bloquea el doble clic: un solo registro mientras se guarda', async () => {

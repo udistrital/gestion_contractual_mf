@@ -456,6 +456,31 @@ describe('ActaPolizaComponent', () => {
       );
       expect(estados.consultar.mock.calls.length).toBe(llamadas + 1);
     });
+
+    it('no repite el punto cuando el mensaje del MID ya termina en punto', async () => {
+      estados.registrarEvento
+        .mockReturnValueOnce(
+          throwError(() => ({ status: 409, details: { Message: 'La póliza está en RECHAZADA.' } }))
+        )
+        .mockReturnValueOnce(
+          throwError(() => ({ status: 500, details: { Message: 'Error interno del servidor.' } }))
+        );
+      await component.elegir(RECHAZAR_JEFE);
+      component.motivo.setValue('motivo');
+      await component.enviarFormulario();
+      await component.elegir(RECHAZAR_JEFE);
+      component.motivo.setValue('motivo');
+      await component.enviarFormulario();
+
+      const textos = [
+        ...alertas.showAlert.mock.calls.map((c) => c[0]),
+        ...alertas.showErrorAlert.mock.calls.map((c) => c[0]),
+      ];
+      expect(textos).toEqual([
+        'La póliza está en RECHAZADA. Se actualizó el estado de la póliza.',
+        'Error interno del servidor.',
+      ]);
+    });
   });
 
   it('enviar al jefe pide confirmación, sin documento ni motivo', async () => {

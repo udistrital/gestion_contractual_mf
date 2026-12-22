@@ -68,6 +68,8 @@ export interface FallaMid {
   /** Estado en que queda la póliza (p. ej. el jefe aprobó pero no pasó al supervisor). */
   dejarEn?: Codigo;
   veces?: number;
+  /** Llamadas que coinciden y se dejan pasar antes de fallar (p. ej. el segundo amparo). */
+  saltar?: number;
 }
 
 export class MidPolizasSimulado {
@@ -144,7 +146,9 @@ export class MidPolizasSimulado {
     const falla = this.fallas.find(
       (f) => f.operacion === `${metodo} ${recurso.replace(/\/\d+$/, '')}` && (f.veces ?? 1) > 0
     );
-    if (falla) {
+    if (falla && (falla.saltar ?? 0) > 0) {
+      falla.saltar = (falla.saltar ?? 0) - 1;
+    } else if (falla) {
       falla.veces = (falla.veces ?? 1) - 1;
       const polizaId = Number(query.get('poliza_id'));
       if (falla.dejarEn && polizaId) this.agregarEstado(polizaId, falla.dejarEn, null, body?.usuario_id ?? 0, body?.usuario_rol ?? '');
@@ -240,6 +244,29 @@ export class MidPolizasSimulado {
     if (amparo && metodo === 'PUT') {
       const fila = this.amparos.find((a) => a.id === Number(amparo[1]));
       if (!fila) return error(404, 'Amparo no encontrado');
+      // Como el MID (#447): 409 si la póliza guardada o la del cuerpo es de Rectoría y no
+      // está en POR_REGISTRAR_ACTA ni RECHAZADA.
+      const afectadas = [fila.poliza_id, body && 'poliza_id' in body ? body.poliza_id : null]
+        .map((id) => Number(id))
+        .filter((id, i, todas) => id > 0 && todas.indexOf(id) === i);
+      const bloqueadas = afectadas.filter((id) => {
+        const poliza = this.polizas.get(id);
+        const actual = this.estadoActual(id);
+        return (
+          poliza &&
+          this.contratos.get(poliza.contrato_general_id)?.unidad === RECTORIA &&
+          actual !== null &&
+          !['POR_REGISTRAR_ACTA', 'RECHAZADA'].includes(actual)
+        );
+      });
+      if (bloqueadas.length > 0) {
+        const detalle = bloqueadas.map((id) => `la póliza ${id} está en ${this.estadoActual(id)}`).join('; ');
+        return error(
+          409,
+          `No se pueden modificar los amparos: ${detalle}. Los amparos solo se modifican con la póliza en POR_REGISTRAR_ACTA o RECHAZADA`,
+          { polizas_bloqueadas: bloqueadas.map((id) => ({ poliza_id: id, estado: this.estadoActual(id) })) }
+        );
+      }
       Object.assign(fila, body);
       return json(200, ok({ ...fila }));
     }

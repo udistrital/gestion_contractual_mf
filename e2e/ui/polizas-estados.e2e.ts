@@ -62,6 +62,7 @@ const mid = new MidPolizasSimulado()
   .conContrato(CONTRATO_BORRADOR, RECTORIA, BORRADOR)
   .conContrato(CONTRATO_IDEXUD, IDEXUD, BORRADOR)
   .conAmparo(CONTRATO, { amparo_id: 6602, amparo: 'Cumplimiento', descripcion: 'Cumplimiento', tipo_valor_amparo_id: 2, suficiencia: '10' })
+  .conAmparo(CONTRATO, { amparo_id: 6603, amparo: 'Calidad del servicio', descripcion: 'Calidad del servicio', tipo_valor_amparo_id: 2, suficiencia: '20' })
   .conAmparo(CONTRATO_IDEXUD, { amparo_id: 6602, amparo: 'Cumplimiento', descripcion: 'Cumplimiento', tipo_valor_amparo_id: 2, suficiencia: '10' });
 for (const [token, u] of Object.entries(USUARIOS)) {
   mid.conUsuario(token, { roles: [...u.roles], documento: 'documento' in u ? u.documento : undefined });
@@ -255,6 +256,55 @@ test('registrar amparos ya no genera, sube ni asocia el acta sin firmar', async 
 
   expect(gestor.subidas).toBe(subidas);
   if (!REAL) expect(mid.escrituras('POST documentos-contratos')).toEqual([]);
+});
+
+test('falla a mitad de varios amparos: dice cuál falló y cuántos quedaron; reintentar no duplica', async () => {
+  test.skip(REAL, 'Fallos simulados solo con el MID simulado');
+  await seleccionar('amparoSeleccionado', /Calidad del servicio/);
+  await page.getByRole('button', { name: /Agregar Amparo/ }).click();
+  const filas = page.locator('table.amparos-table tr.mat-mdc-row');
+  await expect(filas).toHaveCount(2);
+  const segunda = filas.nth(1);
+  await segunda.locator('input[placeholder="Ingrese el valor"]').fill('2000000');
+  await segunda.locator('input[placeholder="DD/MM/YYYY"]').nth(0).fill('15/01/2027');
+  await segunda.locator('input[placeholder="DD/MM/YYYY"]').nth(1).fill('15/12/2027');
+  // El primer PUT pasa y el segundo falla (MID sin respuesta del CRUD).
+  mid.fallas.push({ operacion: 'PUT amparos-polizas', status: 502, veces: 1, saltar: 1 });
+  const puts = mid.escrituras('PUT amparos-polizas').length;
+
+  await page.getByRole('button', { name: /Registrar$/ }).click();
+  await confirmarSwal();
+  const aviso = page.locator('.error-snackbar');
+  await expect(aviso).toContainText('No se pudo registrar el amparo "Calidad del servicio"');
+  await expect(aviso).toContainText('Quedaron guardados 1 de 2 amparos');
+  await expect(aviso).not.toContainText('..');
+  await capturar('amparos-falla-a-mitad');
+  expect(mid.escrituras('PUT amparos-polizas').length).toBe(puts + 2);
+
+  await page.getByRole('button', { name: /Registrar$/ }).click();
+  await confirmarSwal();
+  await expect(page.getByText('Amparos registrados correctamente para la póliza')).toBeVisible();
+  const poliza = mid.polizaDeContrato(CONTRATO).id;
+  expect(mid.amparos.filter((a) => a.contrato_general_id === CONTRATO && a.poliza_id === poliza)).toHaveLength(2);
+  expect(mid.escrituras('POST amparos-polizas')).toEqual([]);
+});
+
+test('409 del MID en amparos: si la póliza pasó a revisión mientras tanto, lo dice y queda de solo lectura', async () => {
+  test.skip(REAL, 'Requiere cambiar el estado por fuera de la pantalla');
+  const poliza = mid.polizaDeContrato(CONTRATO).id;
+  // Otra pestaña la envió al jefe: esta pantalla sigue mostrando los amparos editables.
+  mid.forzarEstado(poliza, 'EN_REVISION_JEFE');
+  await page.getByRole('button', { name: /Registrar$/ }).click();
+  await confirmarSwal();
+  const aviso = page.locator('.error-snackbar');
+  await expect(aviso).toContainText('La póliza está en "En revisión del jefe"');
+  await expect(aviso).toContainText('Ningún amparo se modificó');
+  await expect(chipEstado()).toHaveText('En revisión del jefe');
+  await expect(page.getByRole('button', { name: /Registrar$/ })).toBeDisabled();
+  await capturar('amparos-409');
+  mid.forzarEstado(poliza, 'POR_REGISTRAR_ACTA');
+  await abrirRegistro(CONTRATO);
+  await expect(chipEstado()).toHaveText('Por registrar acta');
 });
 
 test('archivo inválido: no es PDF o está vacío; no se sube nada', async () => {
