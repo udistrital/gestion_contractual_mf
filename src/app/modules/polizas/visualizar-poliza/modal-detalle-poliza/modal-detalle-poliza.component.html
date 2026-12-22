@@ -32,6 +32,7 @@
       <app-acta-poliza
         [hidden]="consultaActa?.flujo === false"
         [polizaId]="poliza.id"
+        [numeroPoliza]="poliza.numero_poliza"
         [contratoId]="dataModal.contratoId"
         (consultaCargada)="onConsultaActa($event)"
       ></app-acta-poliza>

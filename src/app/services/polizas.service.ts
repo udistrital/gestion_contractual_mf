@@ -143,11 +143,14 @@ export class PolizasService {
 
   // --- acta de aprobación de póliza (minuta_contractual_mid) ---
 
-  /** PDF (base64) del acta con la póliza y amparos ya registrados. */
-  getActaAprobacionPoliza(contratoGeneralId: number): Observable<any> {
+  /**
+   * PDF (base64) del acta de la póliza `polizaId` con sus amparos ya registrados. El
+   * contrato puede tener varias pólizas: sin `poliza_id` la minuta no sabe cuál usar (#447).
+   */
+  getActaAprobacionPoliza(contratoGeneralId: number, polizaId: number): Observable<any> {
     this.requestManager.setPath('MINUTA_CONTRACTUAL_MID_SERVICE');
     return this.requestManager.get(
-      `acta-poliza/contratos/${contratoGeneralId}`
+      `acta-poliza/contratos/${contratoGeneralId}?poliza_id=${polizaId}`
     );
   }
 
@@ -157,6 +160,7 @@ export class PolizasService {
    */
   getBorradorActaAprobacion(
     contratoGeneralId: number,
+    polizaId: number,
     amparos: {
       id: number;
       valor: number;
@@ -165,9 +169,11 @@ export class PolizasService {
     }[]
   ): Observable<any> {
     this.requestManager.setPath('MINUTA_CONTRACTUAL_MID_SERVICE');
+    // Los errores los muestra quien llama, sin la alerta genérica.
     return this.requestManager.post(
-      `acta-poliza/contratos/borrador?contrato_id=${contratoGeneralId}`,
-      { amparos }
+      `acta-poliza/contratos/borrador?contrato_id=${contratoGeneralId}&poliza_id=${polizaId}`,
+      { amparos },
+      'todos'
     );
   }
 

@@ -90,6 +90,7 @@
                 <mat-icon>download</mat-icon>
                 {{ consultandoActa ? 'Generando...' : 'Descargar acta' }}
               </button>
+              <span class="poliza-acta">de la póliza {{ nombrePoliza }}</span>
             </li>
             <li>
               {{ accion.evento === 'registrar-acta'
@@ -97,7 +98,7 @@
                 : 'Agregue su firma por fuera del sistema (el PDF debe tener las dos firmas).' }}
             </li>
             <li>
-              Cargue el PDF firmado:
+              Cargue el PDF firmado de la póliza {{ nombrePoliza }}:
               <input
                 #entradaArchivo
                 type="file"

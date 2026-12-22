@@ -474,23 +474,26 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
 
     this.generandoBorrador = true;
     this.polizasService
-      .getBorradorActaAprobacion(Number(this.contratoId), filas)
+      .getBorradorActaAprobacion(Number(this.contratoId), this.polizaId, filas)
       .subscribe({
         next: (response: any) => {
           this.generandoBorrador = false;
+          // La minuta responde 201 con el resultado en Status (400, 404, 409...).
           if (!response?.Success || !response?.Data) {
             ventana.close();
             this.showErrorMessage(
-              response?.Message || 'No fue posible generar el borrador del acta'
+              `No se generó el borrador del acta: ${conPuntoFinal(response?.Message || 'error desconocido')}`
             );
             return;
           }
           mostrarPdfEnVentana(ventana, response.Data);
         },
-        error: () => {
+        error: (error: unknown) => {
           this.generandoBorrador = false;
           ventana.close();
-          this.showErrorMessage('Error al generar el borrador del acta');
+          this.showErrorMessage(
+            `No se generó el borrador del acta: ${conPuntoFinal(leerErrorHttp(error).mensaje)}`
+          );
         },
       });
   }
@@ -503,7 +506,7 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
     const contratoId = Number(this.contratoId);
     try {
       const acta: any = await firstValueFrom(
-        this.polizasService.getActaAprobacionPoliza(contratoId)
+        this.polizasService.getActaAprobacionPoliza(contratoId, this.polizaId!)
       );
       if (!acta?.Success || !acta?.Data) {
         this.showErrorMessage(
@@ -532,7 +535,7 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
       this.showInfoMessage('Póliza registrada y acta de aprobación guardada');
     } catch (error) {
       this.showErrorMessage(
-        'Amparos registrados, pero ocurrió un error al guardar el acta de aprobación'
+        `Amparos registrados, pero no se guardó el acta de aprobación: ${conPuntoFinal(leerErrorHttp(error).mensaje)}`
       );
     }
   }

@@ -59,6 +59,8 @@ export class DatosBasicosComponent implements OnDestroy {
 
   /** Emite el id de la póliza guardada, para que amparo-contrato la vincule. */
   @Output() polizaGuardada = new EventEmitter<number>();
+  /** Número guardado de la póliza, para identificarla en el acta (#447). */
+  @Output() numeroPolizaGuardado = new EventEmitter<string | null>();
 
   polizaForm: FormGroup = this.createForm();
   polizaId: number | null = null;
@@ -111,6 +113,7 @@ export class DatosBasicosComponent implements OnDestroy {
               entidad_aseguradora_id: poliza.entidad_aseguradora_id,
               descripcion: poliza.descripcion,
             });
+            this.numeroPolizaGuardado.emit(poliza.numero_poliza ?? null);
             this.polizaGuardada.emit(polizaId);
           }
         },
@@ -192,6 +195,7 @@ export class DatosBasicosComponent implements OnDestroy {
           : 'Póliza guardada exitosamente',
       });
       if (this.polizaId) {
+        this.numeroPolizaGuardado.emit(response?.Data?.numero_poliza ?? body.numero_poliza ?? null);
         this.polizaGuardada.emit(this.polizaId);
       }
     } catch (error: any) {

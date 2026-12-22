@@ -54,6 +54,8 @@ interface ActaSubida {
 })
 export class ActaPolizaComponent implements OnChanges {
   @Input() polizaId: number | null = null;
+  /** Número de la póliza, para que el usuario sepa de cuál es el acta que descarga y carga. */
+  @Input() numeroPoliza: string | null = null;
   @Input() contratoId: number | string | null = null;
   /** Cambia cuando el contenedor sabe que el estado pudo cambiar (p. ej. tras editar). */
   @Input() version = 0;
@@ -94,6 +96,13 @@ export class ActaPolizaComponent implements OnChanges {
    */
   private get capa(): HTMLElement | undefined {
     return this.elementRef.nativeElement.closest<HTMLElement>('.cdk-overlay-popover') ?? undefined;
+  }
+
+  /** Cómo se nombra la póliza en pantalla: por su número, o por su id si no lo tiene. */
+  get nombrePoliza(): string {
+    return this.numeroPoliza?.trim()
+      ? `N.º ${this.numeroPoliza.trim()}`
+      : `(id ${this.polizaId})`;
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -180,7 +189,7 @@ export class ActaPolizaComponent implements OnChanges {
     }
     const confirmacion = await this.alertService.showConfirmAlert(
       accion.requiere_documento
-        ? `Se cargará "${this.archivo?.name}" como acta firmada y la póliza pasará a "${this.nombreEstado(accion.siguiente ?? accion.destino)}".`
+        ? `Se cargará "${this.archivo?.name}" como acta firmada de la póliza ${this.nombrePoliza} y la póliza pasará a "${this.nombreEstado(accion.siguiente ?? accion.destino)}".`
         : `La póliza pasará a "${this.nombreEstado(accion.destino)}" con el motivo indicado.`,
       `¿${this.etiqueta(accion)}?`,
       this.capa
@@ -272,10 +281,14 @@ export class ActaPolizaComponent implements OnChanges {
       let base64: string | null = null;
       if (accion.evento === 'registrar-acta') {
         const acta: any = await firstValueFrom(
-          this.polizasService.getActaAprobacionPoliza(Number(this.contratoId))
+          this.polizasService.getActaAprobacionPoliza(
+            Number(this.contratoId),
+            Number(this.polizaId)
+          )
         );
+        // Los errores de la minuta llegan en el cuerpo (Status) o como error HTTP.
         base64 = acta?.Success && acta?.Data ? acta.Data : null;
-        if (!base64) throw new Error(acta?.Message || 'No fue posible generar el acta');
+        if (!base64) throw new Error(acta?.Message || 'error desconocido');
       } else {
         const enlace = this.consulta?.acta?.documento_enlace;
         if (!enlace) throw new Error('La póliza no tiene un acta vigente');
@@ -285,7 +298,11 @@ export class ActaPolizaComponent implements OnChanges {
       }
       descargarPdf(base64, `acta-aprobacion-poliza-${this.polizaId}.pdf`);
     } catch (error) {
-      this.alertService.showErrorAlert(leerErrorHttp(error).mensaje, 'Error', this.capa);
+      this.alertService.showErrorAlert(
+        `No se descargó el acta de la póliza ${this.nombrePoliza}: ${conPuntoFinal(leerErrorHttp(error).mensaje)}`,
+        'Error',
+        this.capa
+      );
     } finally {
       this.consultandoActa = false;
     }

@@ -30,6 +30,8 @@ export class AsociarContratoComponent implements OnInit, OnDestroy {
   private subscriptions: Subscription[] = [];
   selectedContratoId: string | null = null;
   polizaId: number | null = null;
+  /** Número guardado de la póliza (lo emite datos-básicos), para el acta. */
+  numeroPoliza: string | null = null;
   hasError = false;
   /** Unidad ejecutora de cada contrato de la lista (decide el rol y el flujo del acta). */
   private unidadPorContrato = new Map<string, number | null>();
@@ -106,6 +108,7 @@ export class AsociarContratoComponent implements OnInit, OnDestroy {
         consecutivoControl.valueChanges.subscribe((value) => {
           this.hasError = false;
           this.polizaId = null;
+          this.numeroPoliza = null;
           this.consultaActa = null;
           if (value) {
             this.selectedContratoId = value.toString();
