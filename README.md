@@ -45,6 +45,9 @@ Las pólizas y los amparos se consumen únicamente de `gestion_contractual_mid` 
 | MID | `GET polizas?query={"contrato_general_id":id,"activo":true}&limit=1` | Consultar la póliza de un contrato |
 | MID | `POST polizas` / `PUT polizas/:id` | Crear o actualizar la póliza |
 | MID | `GET amparos-contratos/:id` | Amparos de un contrato con el nombre del parámetro |
+| MID | `GET polizas/estados?poliza_id=id` / `POST polizas/estados` | Estado, historial, acta vigente y acciones del acta de aprobación (Rectoría, #447) |
+
+**Acta de aprobación (Rectoría, #447):** el MF y `gestion_contractual_mid` se despliegan juntos, con las variables `POLIZA_*` del MID configuradas y `/polizas/estados` en WSO2. El id del tipo de documento del acta (`POLIZA_TIPO_DOCUMENTO_ACTA_ID` en el MID) está por confirmar con Edwar.
 
 Documentación detallada de la migración y de las pruebas: [`docs/integracion-polizas-352.md`](docs/integracion-polizas-352.md).
 
