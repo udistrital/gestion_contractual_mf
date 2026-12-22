@@ -10,6 +10,9 @@ import { RolService } from 'src/app/services/rol.service';
 import { UserService } from 'src/app/services/user.service';
 import { PolizasService } from 'src/app/services/polizas.service';
 import { of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { NgZone } from '@angular/core';
+import { HttpErrorManager } from 'src/app/managers/errorManager';
 import { environment } from 'src/environments/environment';
 
 describe('PasoInfoGeneralComponent', () => {
@@ -436,6 +439,19 @@ describe('PasoInfoGeneralComponent: guardado', () => {
   });
 });
 
+/** Cuerpo del 403 de AutorizacionUnidadService en el MID. */
+const respuestaMid403 = (Message: string) => ({ Success: false, Status: 403, Message, Data: null });
+
+/**
+ * Error tal como lo propaga RequestManager: HttpErrorManager.handleError arma
+ * `{ status, message, details }` con el cuerpo de la respuesta en `details`.
+ * 'todos' evita la alerta global (Swal) en la prueba.
+ */
+function errorDelServidor(status: number, cuerpo: unknown) {
+  const zona = { run: (fn: () => unknown) => fn() } as unknown as NgZone;
+  return new HttpErrorManager(zona).handleError(new HttpErrorResponse({ status, error: cuerpo }), 'todos');
+}
+
 describe('PasoInfoGeneralComponent: unidades ejecutoras permitidas', () => {
   const RECTORIA = 6818;
   const IDEXUD = 6819;
@@ -598,19 +614,60 @@ describe('PasoInfoGeneralComponent: unidades ejecutoras permitidas', () => {
     alertas['showErrorAlert'].mockClear();
     component.formInfoGeneral.patchValue({ unidadEjecutoraId: RECTORIA });
     crud['post'].mockReturnValue(
-      throwError(() => ({
-        status: 403,
-        details: 'No tiene permisos para operar contratos en la unidad ejecutora indicada',
-      }))
+      errorDelServidor(403, respuestaMid403('No tiene permisos para operar contratos en la unidad ejecutora indicada'))
     );
 
     component.guardarYContinuar();
     await new Promise((resuelto) => setTimeout(resuelto));
 
     expect(alertas['showErrorAlert']).toHaveBeenCalledWith(
-      expect.stringContaining('No tiene permisos'),
+      'No tiene permisos para operar contratos en la unidad ejecutora indicada',
       'Unidad ejecutora no autorizada'
     );
+  });
+
+  describe('mensaje del 403 del MID al guardar (#439)', () => {
+    it('al crear muestra el Message del MID y no el objeto de la respuesta', async () => {
+      await montar(['ABOGADO_CONTRATACION_RECTOR']);
+      jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
+      const mensaje = 'Su usuario no tiene una unidad ejecutora autorizada para registrar contratos';
+      crud['post'].mockReturnValue(errorDelServidor(403, respuestaMid403(mensaje)));
+
+      component.guardarYContinuar();
+      await new Promise((resuelto) => setTimeout(resuelto));
+
+      expect(alertas['showErrorAlert']).toHaveBeenCalledTimes(1);
+      expect(alertas['showErrorAlert']).toHaveBeenCalledWith(mensaje, 'Unidad ejecutora no autorizada');
+      expect(alertas['showErrorAlert'].mock.calls[0][0]).not.toContain('[object Object]');
+      expect(component.guardando()).toBe(false);
+    });
+
+    it('al editar muestra el Message del MID del PUT', async () => {
+      await montar(['ABOGADO_CONTRATACION_RECTOR'], { contrato: { id: 42, unidad_ejecutora_id: RECTORIA } });
+      jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
+      const mensaje = 'No tiene permisos para modificar un contrato perteneciente a otra unidad ejecutora';
+      crud['put'].mockReturnValue(errorDelServidor(403, respuestaMid403(mensaje)));
+
+      component.guardarYContinuar();
+      await new Promise((resuelto) => setTimeout(resuelto));
+
+      expect(crud['put']).toHaveBeenCalledWith(42, expect.anything());
+      expect(alertas['showErrorAlert']).toHaveBeenCalledWith(mensaje, 'Unidad ejecutora no autorizada');
+    });
+
+    it('si la respuesta no trae Message muestra el texto por defecto', async () => {
+      await montar(['ABOGADO_CONTRATACION_RECTOR']);
+      jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
+      crud['post'].mockReturnValue(errorDelServidor(403, { code: '900908', message: 'Resource forbidden' }));
+
+      component.guardarYContinuar();
+      await new Promise((resuelto) => setTimeout(resuelto));
+
+      expect(alertas['showErrorAlert']).toHaveBeenCalledWith(
+        'No tiene permisos para operar contratos en la unidad ejecutora indicada.',
+        'Unidad ejecutora no autorizada'
+      );
+    });
   });
 });
 
