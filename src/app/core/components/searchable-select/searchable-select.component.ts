@@ -1,5 +1,5 @@
 import { Component, Input, OnInit, OnDestroy, OnChanges, SimpleChanges } from '@angular/core';
-import {AbstractControl, FormControl} from '@angular/forms';
+import {AbstractControl, FormControl, Validators} from '@angular/forms';
 import { Subject } from 'rxjs';
 import { startWith, takeUntil } from 'rxjs/operators';
 import {CDPItem, DependenciaItem, NestedItem, ParametroResponse, SimpleItem} from "../../../types/types";
@@ -17,7 +17,11 @@ export class SearchableSelectComponent implements OnInit, OnDestroy, OnChanges {
   @Input() icon: string = '';
   @Input() required: boolean = false;
 
+  /** Deshabilitado a propósito por el componente padre. */
+  private deshabilitadoExplicito = false;
+
   @Input() set disabled(value: boolean) {
+    this.deshabilitadoExplicito = !!value;
     if (value) {
       this.controlValue.disable({emitEvent: false});
     } else {
@@ -84,10 +88,25 @@ export class SearchableSelectComponent implements OnInit, OnDestroy, OnChanges {
       this.controlValue.setValue(this.getValue(this._items[0]));
       this.controlValue.disable({emitEvent: false});
     } else if (!this._items?.length) {
-      this.controlValue.disable({emitEvent: false});
+      // Un control deshabilitado no cuenta en la validez del formulario: si es obligatorio
+      // se deja habilitado para que, sin opciones, el formulario siga siendo inválido.
+      if (this.esObligatorio() && !this.deshabilitadoExplicito) {
+        this.controlValue.enable({emitEvent: false});
+      } else {
+        this.controlValue.disable({emitEvent: false});
+      }
     } else {
       this.controlValue.enable({emitEvent: false});
     }
+  }
+
+  /** Obligatorio y sin opciones para elegir (fuera de solo lectura). */
+  get sinOpciones(): boolean {
+    return !this.soloLectura && !this.deshabilitadoExplicito && !this._items?.length && this.esObligatorio();
+  }
+
+  private esObligatorio(): boolean {
+    return this.required || this.controlValue.hasValidator(Validators.required);
   }
 
   private subscribeToValueChanges() {

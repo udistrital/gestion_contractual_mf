@@ -213,6 +213,12 @@ export class PasoInfoGeneralComponent implements OnInit {
   private transicionRegistro: TransicionEstado | null = null;
   private rolRegistro = '';
 
+  // #450: el tipo de contrato y la tipología dependen del campo anterior. Se limpian solo
+  // cuando el usuario cambia ese campo, no al cargar un contrato guardado.
+  private cargandoContrato = false;
+  private tipoCompromisoAnterior: number | null = null;
+  private tipoContratoAnterior: number | null = null;
+
   constructor() {
     effect(() => {
       const contrato = this.contratoGeneral();
@@ -277,6 +283,12 @@ export class PasoInfoGeneralComponent implements OnInit {
     this.formInfoGeneral
       .get('tipoCompromisoId')
       ?.valueChanges.subscribe((id_compromiso) => {
+        if (this.cambioDelUsuario(this.tipoCompromisoAnterior, id_compromiso)) {
+          this.limpiarCampo('tipoContratoId');
+          this.tipoContratoAnterior = null;
+          this.limpiarCampo('tipologiaEspecificaId');
+        }
+        this.tipoCompromisoAnterior = id_compromiso ?? null;
         if (id_compromiso) {
           //Emite el evento para que el padre sepa que se seleccionó un tipo de compromiso
           this.tipoCompromisoChange.emit(id_compromiso.toString());
@@ -312,6 +324,10 @@ export class PasoInfoGeneralComponent implements OnInit {
     this.formInfoGeneral
       .get('tipoContratoId')
       ?.valueChanges.subscribe((id_contrato) => {
+        if (this.cambioDelUsuario(this.tipoContratoAnterior, id_contrato)) {
+          this.limpiarCampo('tipologiaEspecificaId');
+        }
+        this.tipoContratoAnterior = id_contrato ?? null;
         if (id_contrato) {
           this.CargartipologiaEspecificaId(id_contrato);
 
@@ -497,6 +513,15 @@ export class PasoInfoGeneralComponent implements OnInit {
     this.cdRef.detectChanges();
   }
 
+  /** El valor cambió por acción del usuario (no al cargar un contrato guardado ni en vista). */
+  private cambioDelUsuario(anterior: number | null, nuevo: number | null): boolean {
+    return !this.cargandoContrato && !this.viewMode() && Number(anterior ?? 0) !== Number(nuevo ?? 0);
+  }
+
+  private limpiarCampo(campo: 'tipoContratoId' | 'tipologiaEspecificaId'): void {
+    this.formInfoGeneral.get(campo)?.setValue(null, { emitEvent: false });
+  }
+
   CargartipoContratoIds(id_compromiso: number) {
     const catalogo = this.parametrosService.getParametroPorPadreIdyTipoId(
       id_compromiso,
@@ -587,9 +612,14 @@ export class PasoInfoGeneralComponent implements OnInit {
       plazoEjecucion: data.plazo_ejecucion,
       unidadEjecucionId: data.unidad_ejecucion_id,
     };
-    this.formInfoGeneral.patchValue(formData);
-    // Revalidar después de patchValue para que un contrato histórico con tipo no permitido no lo conserve en edición.
-    this.limpiarTipoContratoNoPermitido();
+    this.cargandoContrato = true;
+    try {
+      this.formInfoGeneral.patchValue(formData);
+      // Revalidar después de patchValue para que un contrato histórico con tipo no permitido no lo conserve en edición.
+      this.limpiarTipoContratoNoPermitido();
+    } finally {
+      this.cargandoContrato = false;
+    }
     this.unidadEjecutoraChange.emit(
       data.unidad_ejecutora_id ? Number(data.unidad_ejecutora_id) : null
     );
