@@ -207,7 +207,7 @@
         mat-raised-button
         color="primary"
         class="dock-btn-continue"
-        [disabled]="!form.valid || totalAmparos === 0"
+        [disabled]="!form.valid || totalAmparos === 0 || guardando()"
         (click)="guardarYContinuar()"
       >
         <span>Guardar y Continuar</span>

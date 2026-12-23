@@ -47,7 +47,7 @@
                     mat-raised-button
                     class="btn-asociar-cdp w-100"
                     (click)="guardarListaCDP()"
-                    [disabled]="selectedCDP.length === 0"
+                    [disabled]="selectedCDP.length === 0 || guardando()"
                   >
                     <mat-icon>add_circle</mat-icon>
                     Asociar CDP

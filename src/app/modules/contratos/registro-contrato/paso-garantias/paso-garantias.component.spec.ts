@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ReactiveFormsModule, FormBuilder } from '@angular/forms';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { PasoGarantiasComponent } from './paso-garantias.component';
 import { PolizasService } from 'src/app/services/polizas.service';
 import { ParametrosService } from 'src/app/services/parametros.service';
@@ -245,6 +245,37 @@ describe('PasoGarantiasComponent', () => {
       ]);
       expect(component.filasFormArray.at(1).get('id')?.value).toBe(13);
       expect(nextSpy).toHaveBeenCalledTimes(1);
+    });
+
+    describe('doble guardado (#450)', () => {
+      it('un segundo disparo mientras guarda no manda otro POST y el botón queda bloqueado', async () => {
+        poblarFila(1);
+        const pendiente = new Subject<any>();
+        mockPolizasService.postAmparos.mockReturnValue(pendiente.asObservable());
+
+        const primero = component.guardarYContinuar();
+        expect(component.guardando()).toBe(true);
+        await component.guardarYContinuar(); // Enter otra vez o clic tras ocultarse el spinner
+        expect(mockPolizasService.postAmparos).toHaveBeenCalledTimes(1);
+
+        pendiente.next({ Success: true, Status: 201, Data: [{ id: 50, amparo_id: 1 }] });
+        pendiente.complete();
+        await primero;
+        expect(component.guardando()).toBe(false);
+      });
+
+      it('si el guardado falla, desbloquea y se puede reintentar', async () => {
+        poblarFila(1);
+        mockPolizasService.postAmparos.mockReturnValueOnce(throwError(() => new Error('Error de conexión')));
+        await component.guardarYContinuar();
+        expect(component.guardando()).toBe(false);
+
+        mockPolizasService.postAmparos.mockReturnValueOnce(
+          of({ Success: true, Status: 201, Data: [{ id: 50, amparo_id: 1 }] })
+        );
+        await component.guardarYContinuar();
+        expect(mockPolizasService.postAmparos).toHaveBeenCalledTimes(2);
+      });
     });
   });
 });

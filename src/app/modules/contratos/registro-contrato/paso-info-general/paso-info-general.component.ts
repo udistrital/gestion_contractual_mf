@@ -804,16 +804,25 @@ export class PasoInfoGeneralComponent implements OnInit {
       next: async (response: ApiResponse<any>) => {
         // El estado inicial solo se registra al crear: editar no cambia el estado del contrato.
         let errorEstado: string | null = null;
+        let amparosSinDesactivar = false;
         if (!contratoId) {
           errorEstado = await this.guardarEstado(response.Data.id);
         } else if (formParsed.aplica_poliza === false) {
-          await this.desactivarAmparosSiExisten(contratoId);
+          amparosSinDesactivar = !(await this.desactivarAmparosSiExisten(contratoId));
         }
 
         if (errorEstado) {
           this.alertService.showErrorAlert(
             `El contrato se guardó (ID ${response.Data.id}), pero no se registró su estado inicial: ${errorEstado}`,
             'Estado inicial no registrado'
+          );
+        } else if (amparosSinDesactivar) {
+          // #450: el contrato quedó sin póliza pero con amparos activos. Guardar de nuevo
+          // reintenta solo con los que sigan activos, así que no duplica ni deja datos a medias.
+          this.alertService.showErrorAlert(
+            `El contrato se guardó (ID ${response.Data.id}), pero no se pudieron desactivar los amparos de la póliza. ` +
+              'Vuelva a guardar para reintentar.',
+            'Amparos sin desactivar'
           );
         } else {
           this.alertService.showSuccessAlert(
@@ -825,6 +834,11 @@ export class PasoInfoGeneralComponent implements OnInit {
         this.initialFormValue = this.formInfoGeneral.value;
         this.formSaved = true;
         this.contratoGuardado.emit(response.Data.id);
+        if (amparosSinDesactivar) {
+          // Se queda en el paso para reintentar.
+          this.guardando.set(false);
+          return;
+        }
         this.nextStep.emit();
       },
       error: async (error) => {
@@ -862,7 +876,9 @@ export class PasoInfoGeneralComponent implements OnInit {
     });
   }
 
-  private async desactivarAmparosSiExisten(contratoId: number): Promise<void> {
+  /** Desactiva los amparos activos del contrato. Devuelve false si alguno quedó activo. */
+  private async desactivarAmparosSiExisten(contratoId: number): Promise<boolean> {
+    let amparos: Array<{ id?: number }>;
     try {
       const res = await firstValueFrom(
         this.polizasService.getAmparos({
@@ -872,17 +888,24 @@ export class PasoInfoGeneralComponent implements OnInit {
           limit: 0,
         })
       );
-      const amparos: Array<{ id?: number }> = Array.isArray(res?.Data) ? res.Data : [];
-      if (amparos.length === 0) return;
-
-      await Promise.all(
-        amparos
-          .filter((a): a is { id: number } => typeof a.id === 'number' && a.id > 0)
-          .map((a) => firstValueFrom(this.polizasService.deleteAmparo(a.id)))
-      );
+      amparos = Array.isArray(res?.Data) ? res.Data : [];
     } catch (err) {
-      console.error('Error al desactivar amparos que dejaron de aplicar:', err);
+      console.error('Error al consultar los amparos que dejaron de aplicar:', err);
+      return false;
     }
+
+    // allSettled: se esperan todos, para avisar una sola vez y después de los errores de cada petición.
+    const resultados = await Promise.allSettled(
+      amparos
+        .filter((a): a is { id: number } => typeof a.id === 'number' && a.id > 0)
+        .map((a) => firstValueFrom(this.polizasService.deleteAmparo(a.id)))
+    );
+    const fallidos = resultados.filter((r) => r.status === 'rejected');
+    if (fallidos.length > 0) {
+      console.error('Error al desactivar amparos que dejaron de aplicar:', fallidos);
+      return false;
+    }
+    return true;
   }
 
   /**
