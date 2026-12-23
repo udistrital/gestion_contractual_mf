@@ -218,6 +218,11 @@ describe('PasoInfoPresupuestalComponent', () => {
     describe('CDP elegido sin asociar al guardar el paso (#450, D17)', () => {
       const prepararGuardado = () => {
         Object.defineProperty(component.form, 'valid', { get: () => true });
+        // Cargo elegido y ordenador vigente simulado, como en pantalla.
+        jest
+          .spyOn(TestBed.inject(OrdenadoresSupervisoresContratacionMidService), 'getOrdenadorActuales')
+          .mockReturnValue(of({ Status: 200, Data: [{ id: '203', rol_id: '3', nombre_ordenador: 'Ordenador Prueba' }] }));
+        component.form.get('ordenadorGasto')?.setValue(3);
         jest.spyOn(crud(), 'getOrdenadores').mockReturnValue(of({ Data: [{ id: 5 }] }));
         const putOrdenador = jest.spyOn(crud(), 'putOrdenadorContrato').mockReturnValue(of({ Data: { id: 5 } }));
         const put = jest.spyOn(crud(), 'put').mockReturnValue(of({ Data: { id: 31 } }));
