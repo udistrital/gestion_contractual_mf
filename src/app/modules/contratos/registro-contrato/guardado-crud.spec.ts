@@ -488,6 +488,61 @@ describe('Guardado de los pasos con el CRUD', () => {
         expect(crud['putSupervisor']).toHaveBeenCalledWith(9, expect.any(Object));
       });
 
+      const botonGuardar = (): HTMLButtonElement => {
+        fixture.detectChanges();
+        return Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find((b) =>
+          b.textContent?.includes('Guardar Supervisores')
+        )!;
+      };
+
+      it('si falla el POST del supervisor 2, desbloquea el botón y el reintento no vuelve a crear el 1', async () => {
+        await montar([]);
+        component.agregarSupervisor();
+        const filas = component.getSupervisoresFormArray();
+        filas.at(0).patchValue({ dependencia: 21, tipoControl: 6611, documento: '1000000004' });
+        filas.at(1).patchValue({ dependencia: 22, documento: '1000000005' });
+        jest.spyOn(filas, 'invalid', 'get').mockReturnValue(false);
+        crud['postSupervisor']
+          .mockReturnValueOnce(of(ok({ id: 9 })))
+          .mockReturnValueOnce(throwError(() => new Error('500')))
+          .mockReturnValueOnce(of(ok({ id: 10 })));
+
+        const guardado = component.guardarSupervisores();
+        expect(botonGuardar().disabled).toBe(true);
+        await guardado;
+        expect(component.guardando()).toBe(false);
+        expect(botonGuardar().disabled).toBe(false);
+        expect(filas.at(0).get('id')?.value).toBe(9);
+
+        await component.guardarSupervisores();
+        const documentosCreados = crud['postSupervisor'].mock.calls.map(([cuerpo]) => cuerpo.documento);
+        expect(documentosCreados).toEqual([1000000004, 1000000005, 1000000005]);
+        expect(crud['putSupervisor']).toHaveBeenCalledTimes(1);
+        expect(crud['putSupervisor']).toHaveBeenCalledWith(9, expect.objectContaining({ documento: 1000000004 }));
+        expect(component.supervisoresIds).toEqual([9, 10]);
+        expect(component.guardando()).toBe(false);
+      });
+
+      it('si falla la desactivación del eliminado, desbloquea y el reintento solo repite la desactivación', async () => {
+        await montar([supervisorGuardado, { ...supervisorGuardado, id: 2, documento: 1000000005, dependencia_id: 21 }]);
+        component.eliminarSupervisor(0);
+        jest.spyOn(component.getSupervisoresFormArray(), 'invalid', 'get').mockReturnValue(false);
+        crud['deleteSupervisor'] = jest
+          .fn()
+          .mockReturnValueOnce(throwError(() => new Error('500')))
+          .mockReturnValueOnce(of(ok({ id: 1 })));
+
+        await component.guardarSupervisores();
+        expect(component.guardando()).toBe(false);
+        expect(botonGuardar().disabled).toBe(false);
+
+        await component.guardarSupervisores();
+        expect(crud['deleteSupervisor']).toHaveBeenCalledTimes(2);
+        expect(crud['deleteSupervisor']).toHaveBeenNthCalledWith(2, 1);
+        expect(crud['postSupervisor']).not.toHaveBeenCalled();
+        expect(crud['putSupervisor'].mock.calls.every(([id]) => id === 2)).toBe(true);
+        expect(component.guardando()).toBe(false);
+      });
     });
 
     it('crea el supervisor nuevo con POST y toma su id de Data', async () => {
