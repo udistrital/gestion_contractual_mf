@@ -16,6 +16,8 @@ jest.mock('src/environments/environment', () => {
         EN_REVISION_ABOGADO: 99003,
         APROBADO_ABOGADO: 99004,
         FIRMADO_JEFE: 99005,
+        EN_VALIDACION_FIRMA_SUPERVISOR: 99006,
+        VALIDADA_SUPERVISOR: 99007,
       },
     },
   };
@@ -242,11 +244,11 @@ describe('tablero.utils: estados internos', () => {
       EI.EN_REVISION_SUPERVISOR,
       EI.APROBADO_SUPERVISOR,
       EI.EN_FIRMA_CONTRATISTA,
-      EI.FIRMADO_CONTRATISTA,
     ]);
     expect(etapasDelEstado(IDEXUD, 'suscrito')).toEqual([
-      EI.EN_REVISION_SUPERVISOR,
-      EI.APROBADO_SUPERVISOR,
+      EI.FIRMADO_CONTRATISTA,
+      EI.EN_VALIDACION_FIRMA_SUPERVISOR,
+      EI.VALIDADA_SUPERVISOR,
       EI.EN_REVISION_ABOGADO,
       EI.APROBADO_ABOGADO,
       EI.EN_REVISION_JEFE,
@@ -258,25 +260,18 @@ describe('tablero.utils: estados internos', () => {
   });
 
   // Rectoría no se compara: su flujoEstados aún no refleja la firma en paralelo de la #437.
-  // IDEXUD (matriz v5): EN_REVISION_SUPERVISOR se repite en Suscrito, así que el recorrido de
-  // flujoEstados se compara por tramos.
+  // IDEXUD (matriz v5): la firma del contratista (E7) abre Suscrito.
   it('el catálogo de IDEXUD sigue el orden de su flujoEstados (con ids simulados)', () => {
     const flujo = flujoEstados[IDEXUD];
-    const tramo = (inicio: number, pasos: number) => {
-      const cadena = [inicio];
-      for (let actual = inicio, i = 0; i < pasos; i++) {
-        const [automatico, siguiente] = flujo[actual] as [number, number];
-        cadena.push(automatico, siguiente);
-        actual = siguiente;
-      }
-      return cadena;
-    };
-    expect(etapasDelEstado(IDEXUD, 'porSuscribir')).toEqual([EI.BORRADOR, ...tramo(EI.EN_REVISION_SUPERVISOR, 2).slice(0, 4)]);
-    expect(etapasDelEstado(IDEXUD, 'suscrito')).toEqual([
-      EI.EN_REVISION_SUPERVISOR,
-      EI.APROBADO_SUPERVISOR,
-      ...tramo(EI.EN_REVISION_ABOGADO, 2),
-    ]);
+    const cadena = [EI.BORRADOR, EI.EN_REVISION_SUPERVISOR];
+    for (let actual = EI.EN_REVISION_SUPERVISOR; flujo[actual] && cadena.length < 20; ) {
+      const [automatico, siguiente] = flujo[actual] as [number, number];
+      cadena.push(automatico, siguiente);
+      actual = siguiente;
+    }
+    const corte = cadena.indexOf(EI.FIRMADO_CONTRATISTA);
+    expect(etapasDelEstado(IDEXUD, 'porSuscribir')).toEqual(cadena.slice(0, corte));
+    expect(etapasDelEstado(IDEXUD, 'suscrito')).toEqual(cadena.slice(corte));
   });
 
   it('marca las etapas recorridas con la fecha de entrada, la actual y las pendientes del estado general actual', () => {
@@ -331,7 +326,7 @@ describe('tablero.utils: estados internos', () => {
     expect(etapas[5].nombre).toBe('Minuta aprobada');
     const idexud = contratoPrueba({ estado: 'suscrito', unidadId: IDEXUD, estadoInternoId: EI.MINUTA_APROBADA });
     expect(etapasInternas(idexud, []).map((e) => e.situacion)).toEqual([
-      'completada', 'completada', 'completada', 'completada', 'completada', 'completada', 'actual',
+      'completada', 'completada', 'completada', 'completada', 'completada', 'completada', 'completada', 'actual',
     ]);
   });
 

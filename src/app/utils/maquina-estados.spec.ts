@@ -11,7 +11,6 @@ import {
   pasosDeAprobacion,
   resolverTransicion,
   rolEnTurno,
-  tramoDelHistorial,
   transicionActiva,
 } from './maquina-estados';
 
@@ -68,12 +67,7 @@ describe('maquina-estados', () => {
           t.origen.forEach((origen) => {
             const roles = t.roles.length ? t.roles : [undefined];
             roles.forEach((rol) => {
-              // IDEXUD: E10 y E11 comparten estado, evento y rol con E4 y E5; los separa el tramo.
-              const fila =
-                t.tramo === 'suscrito'
-                  ? transicionActiva(id, origen, t.evento, rol, [EI.FIRMADO_CONTRATISTA, origen as number])
-                  : resolverTransicion(id, origen, t.evento, rol);
-              expect(fila).toBe(t);
+              expect(resolverTransicion(id, origen, t.evento, rol)).toBe(t);
             });
           });
         });
@@ -121,6 +115,8 @@ describe('maquina-estados', () => {
         const soloIdexud = [
           'EN_REVISION_SUPERVISOR',
           'APROBADO_SUPERVISOR',
+          'EN_VALIDACION_FIRMA_SUPERVISOR',
+          'VALIDADA_SUPERVISOR',
           'EN_REVISION_ABOGADO',
           'APROBADO_ABOGADO',
           'FIRMADO_JEFE',
@@ -168,7 +164,7 @@ describe('maquina-estados', () => {
           EI.APROBADO_ABOGADO
         );
         expect(resolverTransicion(id, EI.EN_REVISION_ABOGADO, EVENTOS.RECHAZAR, abogado)).toMatchObject({
-          destino: EI.EN_REVISION_SUPERVISOR,
+          destino: EI.EN_VALIDACION_FIRMA_SUPERVISOR,
           estadoGeneral: EG.SUSCRITO,
         });
         expect(
@@ -298,8 +294,8 @@ describe('maquina-estados: consultas para el flujo', () => {
 
     it('IDEXUD: firma del contratista y del jefe con paso automático (E7+E9, E16+E18)', () => {
       const firmaContratista = pasosDeAprobacion(I, EI.EN_FIRMA_CONTRATISTA, ROLES.PROVEEDOR);
-      expect(destinos(firmaContratista)).toEqual([EI.FIRMADO_CONTRATISTA, EI.EN_REVISION_SUPERVISOR]);
-      expect(firmaContratista.map((t) => t.estadoGeneral)).toEqual([EG.POR_SUSCRIBIR, EG.SUSCRITO]);
+      expect(destinos(firmaContratista)).toEqual([EI.FIRMADO_CONTRATISTA, EI.EN_VALIDACION_FIRMA_SUPERVISOR]);
+      expect(firmaContratista.map((t) => t.estadoGeneral)).toEqual([EG.SUSCRITO, EG.SUSCRITO]);
       expect(destinos(pasosDeAprobacion(I, EI.EN_REVISION_JEFE, ROLES.JEFE_IDEXUD))).toEqual([
         EI.FIRMADO_JEFE,
         EI.MINUTA_APROBADA,
@@ -529,52 +525,41 @@ describe('maquina-estados: IDEXUD (matriz v5)', () => {
   const I = UE.IDEXUD;
   const S = ROLES.SUPERVISOR;
   const destinos = (pasos: TransicionEstado[]) => pasos.map((t) => t.destino);
-  // Historiales del más antiguo al actual.
-  const enPorSuscribir = [EI.BORRADOR, EI.EN_REVISION_SUPERVISOR];
-  const enSuscrito = [
-    ...enPorSuscribir,
-    EI.APROBADO_SUPERVISOR,
-    EI.EN_FIRMA_CONTRATISTA,
-    EI.FIRMADO_CONTRATISTA,
-    EI.EN_REVISION_SUPERVISOR,
-  ];
+  const generales = (pasos: TransicionEstado[]) => pasos.map((t) => t.estadoGeneral);
 
-  it('el tramo es SUSCRITO tras la firma del contratista y vuelve a POR SUSCRIBIR tras un rechazo', () => {
-    expect(tramoDelHistorial([])).toBe('porSuscribir');
-    expect(tramoDelHistorial(enPorSuscribir)).toBe('porSuscribir');
-    expect(tramoDelHistorial(enSuscrito)).toBe('suscrito');
-    expect(tramoDelHistorial([...enSuscrito, EI.EN_FIRMA_CONTRATISTA, EI.RECHAZADO])).toBe('porSuscribir');
-  });
-
-  it('E4+E6: en POR SUSCRIBIR el supervisor aprueba y envía a firma del contratista en un clic', () => {
-    const pasos = pasosDeAprobacion(I, EI.EN_REVISION_SUPERVISOR, S, enPorSuscribir);
+  it('E4+E6: el supervisor aprueba la minuta y la envía a firma del contratista en un clic', () => {
+    const pasos = pasosDeAprobacion(I, EI.EN_REVISION_SUPERVISOR, S);
     expect(destinos(pasos)).toEqual([EI.APROBADO_SUPERVISOR, EI.EN_FIRMA_CONTRATISTA]);
-    expect(pasos.map((t) => t.estadoGeneral)).toEqual([EG.POR_SUSCRIBIR, EG.POR_SUSCRIBIR]);
+    expect(generales(pasos)).toEqual([EG.POR_SUSCRIBIR, EG.POR_SUSCRIBIR]);
   });
 
-  it('E10+E12: en SUSCRITO el supervisor aprueba la minuta firmada y la envía al abogado (a)', () => {
-    const pasos = pasosDeAprobacion(I, EI.EN_REVISION_SUPERVISOR, S, enSuscrito);
-    expect(destinos(pasos)).toEqual([EI.APROBADO_SUPERVISOR, EI.EN_REVISION_ABOGADO]);
-    expect(pasos.map((t) => t.estadoGeneral)).toEqual([EG.SUSCRITO, EG.SUSCRITO]);
+  it('E7+E9: la firma del contratista pasa a SUSCRITO y sigue sola a la validación del supervisor', () => {
+    const pasos = pasosDeAprobacion(I, EI.EN_FIRMA_CONTRATISTA, ROLES.PROVEEDOR);
+    expect(destinos(pasos)).toEqual([EI.FIRMADO_CONTRATISTA, EI.EN_VALIDACION_FIRMA_SUPERVISOR]);
+    expect(generales(pasos)).toEqual([EG.SUSCRITO, EG.SUSCRITO]);
   });
 
-  it('E5 y E11: el rechazo del supervisor depende del tramo', () => {
-    expect(
-      transicionActiva(I, EI.EN_REVISION_SUPERVISOR, EVENTOS.RECHAZAR, S, enPorSuscribir)
-    ).toMatchObject({ destino: EI.RECHAZADO, estadoGeneral: EG.POR_SUSCRIBIR });
-    // «Corregir Firma»: vuelve a POR SUSCRIBIR (el MID conserva el número de contrato).
-    expect(
-      transicionActiva(I, EI.EN_REVISION_SUPERVISOR, EVENTOS.RECHAZAR, S, enSuscrito)
-    ).toMatchObject({ destino: EI.EN_FIRMA_CONTRATISTA, estadoGeneral: EG.POR_SUSCRIBIR });
+  it('E10+E12: el supervisor valida la firma y envía la minuta al abogado (a) en un clic', () => {
+    const pasos = pasosDeAprobacion(I, EI.EN_VALIDACION_FIRMA_SUPERVISOR, S);
+    expect(destinos(pasos)).toEqual([EI.VALIDADA_SUPERVISOR, EI.EN_REVISION_ABOGADO]);
+    expect(generales(pasos)).toEqual([EG.SUSCRITO, EG.SUSCRITO]);
   });
 
-  it('E6 y E12: sin el envío encadenado, el supervisor completa el envío que corresponde a su tramo', () => {
-    expect(
-      destinos(pasosDeAprobacion(I, EI.APROBADO_SUPERVISOR, S, [...enPorSuscribir, EI.APROBADO_SUPERVISOR]))
-    ).toEqual([EI.EN_FIRMA_CONTRATISTA]);
-    expect(
-      destinos(pasosDeAprobacion(I, EI.APROBADO_SUPERVISOR, S, [...enSuscrito, EI.APROBADO_SUPERVISOR]))
-    ).toEqual([EI.EN_REVISION_ABOGADO]);
+  it('E5 y E11: cada revisión del supervisor tiene su rechazo', () => {
+    expect(transicionActiva(I, EI.EN_REVISION_SUPERVISOR, EVENTOS.RECHAZAR, S)).toMatchObject({
+      destino: EI.RECHAZADO,
+      estadoGeneral: EG.POR_SUSCRIBIR,
+    });
+    // Firma inválida: vuelve a POR SUSCRIBIR (el MID conserva el número de contrato).
+    expect(transicionActiva(I, EI.EN_VALIDACION_FIRMA_SUPERVISOR, EVENTOS.RECHAZAR, S)).toMatchObject({
+      destino: EI.EN_FIRMA_CONTRATISTA,
+      estadoGeneral: EG.POR_SUSCRIBIR,
+    });
+  });
+
+  it('E6 y E12: sin el envío encadenado, el supervisor completa el envío desde su aprobación', () => {
+    expect(destinos(pasosDeAprobacion(I, EI.APROBADO_SUPERVISOR, S))).toEqual([EI.EN_FIRMA_CONTRATISTA]);
+    expect(destinos(pasosDeAprobacion(I, EI.VALIDADA_SUPERVISOR, S))).toEqual([EI.EN_REVISION_ABOGADO]);
   });
 
   it('E8: el contratista rechaza a RECHAZADO; E20: abogado (a) y contratista pueden declinar desde RECHAZADO', () => {
@@ -588,18 +573,33 @@ describe('maquina-estados: IDEXUD (matriz v5)', () => {
     expect(transicionActiva(UE.RECTORIA, EI.RECHAZADO, EVENTOS.DECLINAR, ROLES.PROVEEDOR)).toBeNull();
   });
 
-  it('E13+E15: el abogado (a) aprueba y envía al jefe; E17: el jefe devuelve al abogado (a)', () => {
+  it('E13+E15: el abogado (a) aprueba y envía al jefe; E14: devuelve a la validación del supervisor', () => {
     expect(destinos(pasosDeAprobacion(I, EI.EN_REVISION_ABOGADO, ROLES.ABOGADO_IDEXUD))).toEqual([
       EI.APROBADO_ABOGADO,
       EI.EN_REVISION_JEFE,
     ]);
-    expect(transicionActiva(I, EI.EN_REVISION_JEFE, EVENTOS.RECHAZAR, ROLES.JEFE_IDEXUD)?.destino).toBe(
-      EI.EN_REVISION_ABOGADO
-    );
+    expect(
+      transicionActiva(I, EI.EN_REVISION_ABOGADO, EVENTOS.RECHAZAR, ROLES.ABOGADO_IDEXUD)
+    ).toMatchObject({ destino: EI.EN_VALIDACION_FIRMA_SUPERVISOR, estadoGeneral: EG.SUSCRITO });
   });
 
-  it('el supervisor solo actúa en la revisión y en su aprobado', () => {
-    expect(rolEnTurno(I, EI.EN_REVISION_SUPERVISOR, [S])).toBe(S);
+  it('E17: el rechazo del jefe va a RECHAZADO en POR SUSCRIBIR y el abogado (a) reenvía al supervisor (E19)', () => {
+    expect(transicionActiva(I, EI.EN_REVISION_JEFE, EVENTOS.RECHAZAR, ROLES.JEFE_IDEXUD)).toMatchObject({
+      destino: EI.RECHAZADO,
+      estadoGeneral: EG.POR_SUSCRIBIR,
+    });
+    expect(
+      transicionActiva(I, EI.RECHAZADO, EVENTOS.ENVIAR_A_SUPERVISOR, ROLES.ABOGADO_IDEXUD)?.destino
+    ).toBe(EI.EN_REVISION_SUPERVISOR);
+  });
+
+  it('el supervisor solo actúa en sus revisiones y en sus aprobaciones', () => {
+    [
+      EI.EN_REVISION_SUPERVISOR,
+      EI.APROBADO_SUPERVISOR,
+      EI.EN_VALIDACION_FIRMA_SUPERVISOR,
+      EI.VALIDADA_SUPERVISOR,
+    ].forEach((estado) => expect(rolEnTurno(I, estado, [S])).toBe(S));
     expect(rolEnTurno(I, EI.EN_FIRMA_CONTRATISTA, [S])).toBe('');
     expect(rolEnTurno(UE.RECTORIA, EI.EN_REVISION_JEFE, [S])).toBe('');
   });

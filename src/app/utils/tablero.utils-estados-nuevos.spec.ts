@@ -14,9 +14,9 @@ const situaciones = (c: ReturnType<typeof contratoPrueba>) =>
 describe('tablero.utils con los estados internos nuevos', () => {
   it('los estados nuevos de IDEXUD usan su id de Parámetros y conservan su nombre', () => {
     const nuevos = ['EN_REVISION_SUPERVISOR', 'APROBADO_SUPERVISOR', 'EN_REVISION_ABOGADO', 'APROBADO_ABOGADO',
-      'FIRMADO_JEFE'] as const;
+      'FIRMADO_JEFE', 'EN_VALIDACION_FIRMA_SUPERVISOR', 'VALIDADA_SUPERVISOR'] as const;
     const ids = nuevos.map(id);
-    expect(ids).toEqual([6822, 8494, 8495, 8496, 8497]);
+    expect(ids).toEqual([6822, 8494, 8495, 8496, 8497, 8551, 8552]);
     expect(new Set(ids).size).toBe(nuevos.length);
     expect(NOMBRES_ESTADOS_INTERNOS[id('APROBADO_SUPERVISOR')]).toBe('Aprobado por el supervisor');
     expect(id('BORRADOR')).toBe(EI.BORRADOR);
@@ -28,11 +28,11 @@ describe('tablero.utils con los estados internos nuevos', () => {
       'En revisión del supervisor',
       'Aprobado por el supervisor',
       'En firma del contratista',
-      'Firmado por el contratista',
     ]);
     expect(etapasDelEstado(IDEXUD, 'suscrito').map((i) => NOMBRES_ESTADOS_INTERNOS[i])).toEqual([
-      'En revisión del supervisor',
-      'Aprobado por el supervisor',
+      'Firmado por el contratista',
+      'En validación de firma del supervisor',
+      'Validado por el supervisor',
       'En revisión del abogado(a)',
       'Aprobado por el abogado(a)',
       'En revisión del jefe',
@@ -57,16 +57,26 @@ describe('tablero.utils con los estados internos nuevos', () => {
     expect(situaciones(c).map(([, s]) => s)).toEqual(['actual', 'pendiente', 'pendiente', 'pendiente', 'pendiente', 'pendiente']);
   });
 
-  it('IDEXUD: en revisión del supervisor alerta y es la primera etapa de Suscrito tras la firma', () => {
-    const c = contratoPrueba({ estado: 'suscrito', unidadId: IDEXUD, estadoInternoId: id('EN_REVISION_SUPERVISOR'), diasEnEstadoInterno: 6 });
-    expect(alertaDe(c, hoy)).toMatchObject({ prioridad: 'alta', texto: 'Lleva 6 días en En revisión del supervisor · Suscrito' });
-    expect(situaciones(c).map(([, s]) => s)).toEqual(['actual', 'pendiente', 'pendiente', 'pendiente', 'pendiente', 'pendiente', 'pendiente']);
+  it('IDEXUD: en validación de firma del supervisor alerta y sigue a la firma del contratista en Suscrito', () => {
+    const c = contratoPrueba({ estado: 'suscrito', unidadId: IDEXUD, estadoInternoId: id('EN_VALIDACION_FIRMA_SUPERVISOR'), diasEnEstadoInterno: 6 });
+    expect(alertaDe(c, hoy)).toMatchObject({ prioridad: 'alta', texto: 'Lleva 6 días en En validación de firma del supervisor · Suscrito' });
+    expect(situaciones(c).map(([, s]) => s)).toEqual([
+      'completada',
+      'actual',
+      'pendiente',
+      'pendiente',
+      'pendiente',
+      'pendiente',
+      'pendiente',
+      'pendiente',
+    ]);
   });
 
   it('IDEXUD: firmado por el jefe alerta y queda como etapa actual de Suscrito', () => {
     const c = contratoPrueba({ estado: 'suscrito', unidadId: IDEXUD, estadoInternoId: id('FIRMADO_JEFE'), diasEnEstadoInterno: 4 });
     expect(alertaDe(c, hoy)?.texto).toBe('Lleva 4 días en Firmado por el jefe · Suscrito');
     expect(situaciones(c).map(([, s]) => s)).toEqual([
+      'completada',
       'completada',
       'completada',
       'completada',
