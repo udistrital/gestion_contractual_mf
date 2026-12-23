@@ -22,7 +22,6 @@ import {
   TransicionEstado,
   pasosDeAprobacion,
   rolEnTurno,
-  tramoDelHistorial,
   transicionActiva,
 } from 'src/app/utils/maquina-estados';
 import { SubirArchivoComponent } from './cargar-archivo/cargar-archivo.component';
@@ -200,8 +199,6 @@ export class RevisionContratoComponent {
       textosMensaje[this.unidad_ejecutora_id]?.[rol]?.[
         this.estadoInternoActual
       ];
-    // IDEXUD: un estado que se usa en POR SUSCRIBIR y en SUSCRITO tiene un texto por tramo.
-    this.textos = this.textos?.[tramoDelHistorial(this.historialEstados)] ?? this.textos;
     this.mostrarBotones = Boolean(this.textos);
   }
 

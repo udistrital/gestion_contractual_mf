@@ -110,6 +110,8 @@ const NOMBRES_POR_CLAVE: Partial<Record<ClaveEstadoInterno, string>> = {
   FIRMADO_CONTRATISTA: 'Firmado por el contratista',
   EN_REVISION_SUPERVISOR: 'En revisión del supervisor',
   APROBADO_SUPERVISOR: 'Aprobado por el supervisor',
+  EN_VALIDACION_FIRMA_SUPERVISOR: 'En validación de firma del supervisor',
+  VALIDADA_SUPERVISOR: 'Validado por el supervisor',
   EN_REVISION_ABOGADO: 'En revisión del abogado(a)',
   APROBADO_ABOGADO: 'Aprobado por el abogado(a)',
   FIRMADO_JEFE: 'Firmado por el jefe',
@@ -141,11 +143,12 @@ export const ETAPAS_TABLERO: Record<number, Record<EstadoConEtapas, ClaveEstadoI
     ],
   },
   [environment.UNIDADES_EJECUTORAS.IDEXUD]: {
-    // Matriz v5: el supervisor revisa en los dos estados generales
-    porSuscribir: ['BORRADOR', 'EN_REVISION_SUPERVISOR', 'APROBADO_SUPERVISOR', 'EN_FIRMA_CONTRATISTA', 'FIRMADO_CONTRATISTA'],
+    // Matriz v5: la firma del contratista pasa a Suscrito (E7)
+    porSuscribir: ['BORRADOR', 'EN_REVISION_SUPERVISOR', 'APROBADO_SUPERVISOR', 'EN_FIRMA_CONTRATISTA'],
     suscrito: [
-      'EN_REVISION_SUPERVISOR',
-      'APROBADO_SUPERVISOR',
+      'FIRMADO_CONTRATISTA',
+      'EN_VALIDACION_FIRMA_SUPERVISOR',
+      'VALIDADA_SUPERVISOR',
       'EN_REVISION_ABOGADO',
       'APROBADO_ABOGADO',
       'EN_REVISION_JEFE',

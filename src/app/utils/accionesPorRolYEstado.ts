@@ -144,7 +144,7 @@ export const accionesPorRolYEstado: {
     [environment.ESTADOS_INTERNOS.DECLINADO]: ['Ver Documentos'],
   },
   SUPERVISOR: {
-    //SUPERVISOR (IDEXUD): revisa la minuta en POR SUSCRIBIR y la minuta firmada en SUSCRITO.
+    //SUPERVISOR (IDEXUD): revisa la minuta en POR SUSCRIBIR y valida la firma en SUSCRITO.
     [environment.ESTADOS_INTERNOS.EN_REVISION_SUPERVISOR]: [
       'Revisar Contrato',
       'Ver Contrato',
@@ -152,6 +152,18 @@ export const accionesPorRolYEstado: {
       'Ver Historial',
     ],
     [environment.ESTADOS_INTERNOS.APROBADO_SUPERVISOR]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
+    [environment.ESTADOS_INTERNOS.EN_VALIDACION_FIRMA_SUPERVISOR]: [
+      'Revisar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
+    [environment.ESTADOS_INTERNOS.VALIDADA_SUPERVISOR]: [
       'Revisar Contrato',
       'Ver Contrato',
       'Ver Detalle',

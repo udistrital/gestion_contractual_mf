@@ -65,12 +65,6 @@ export interface TransicionEstado {
    * parte aún no firma (C15, C16) y `completas` si ya firmaron las dos (C17).
    */
   firmas?: 'pendiente' | 'completas';
-  /**
-   * IDEXUD: tramo del estado general en que aplica la fila cuando el estado de origen se usa
-   * en POR SUSCRIBIR y en SUSCRITO (EN_REVISION_SUPERVISOR, APROBADO_SUPERVISOR). Ver
-   * `tramoDelHistorial`.
-   */
-  tramo?: 'porSuscribir' | 'suscrito';
 }
 
 const BORRADOR_O_RECHAZADO = [EI.BORRADOR, EI.RECHAZADO];
@@ -271,7 +265,6 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
     roles: [ROLES.SUPERVISOR],
     destino: EI.APROBADO_SUPERVISOR,
     estadoGeneral: EG.POR_SUSCRIBIR,
-    tramo: 'porSuscribir',
   },
   {
     origen: [EI.EN_REVISION_SUPERVISOR],
@@ -280,7 +273,6 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
     roles: [ROLES.SUPERVISOR],
     destino: EI.RECHAZADO,
     estadoGeneral: EG.POR_SUSCRIBIR,
-    tramo: 'porSuscribir',
   },
   {
     // E6: se encadena a E4 en el mismo clic («Aprobar y enviar para firmar»).
@@ -290,15 +282,15 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
     roles: [ROLES.SUPERVISOR],
     destino: EI.EN_FIRMA_CONTRATISTA,
     estadoGeneral: EG.POR_SUSCRIBIR,
-    tramo: 'porSuscribir',
   },
   {
+    // E7: con la firma del contratista pasa a SUSCRITO: el MID asigna el número.
     origen: [EI.EN_FIRMA_CONTRATISTA],
     evento: EVENTOS.FIRMAR,
     actividad: '¿Aprueba y Firma Minuta?',
     roles: [ROLES.PROVEEDOR],
     destino: EI.FIRMADO_CONTRATISTA,
-    estadoGeneral: EG.POR_SUSCRIBIR,
+    estadoGeneral: EG.SUSCRITO,
   },
   {
     origen: [EI.EN_FIRMA_CONTRATISTA],
@@ -309,42 +301,39 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
     estadoGeneral: EG.POR_SUSCRIBIR,
   },
   {
-    // E9: se encadena a la firma del contratista. Pasa a SUSCRITO: el MID asigna el número.
+    // E9: se encadena a la firma del contratista.
     origen: [EI.FIRMADO_CONTRATISTA],
     evento: EVENTOS.AUTOMATICO,
     actividad: 'Sin etiqueta en el diagrama',
     roles: [],
-    destino: EI.EN_REVISION_SUPERVISOR,
+    destino: EI.EN_VALIDACION_FIRMA_SUPERVISOR,
     estadoGeneral: EG.SUSCRITO,
   },
   {
-    origen: [EI.EN_REVISION_SUPERVISOR],
+    origen: [EI.EN_VALIDACION_FIRMA_SUPERVISOR],
     evento: EVENTOS.APROBAR,
-    actividad: '¿Minuta Firmada Correctamente?',
+    actividad: '¿Firma válida y completa?',
     roles: [ROLES.SUPERVISOR],
-    destino: EI.APROBADO_SUPERVISOR,
+    destino: EI.VALIDADA_SUPERVISOR,
     estadoGeneral: EG.SUSCRITO,
-    tramo: 'suscrito',
   },
   {
     // E11: vuelve a POR SUSCRIBIR y conserva el número de contrato.
-    origen: [EI.EN_REVISION_SUPERVISOR],
+    origen: [EI.EN_VALIDACION_FIRMA_SUPERVISOR],
     evento: EVENTOS.RECHAZAR,
-    actividad: '¿Minuta Firmada Correctamente?',
+    actividad: '¿Firma válida y completa?',
     roles: [ROLES.SUPERVISOR],
     destino: EI.EN_FIRMA_CONTRATISTA,
     estadoGeneral: EG.POR_SUSCRIBIR,
-    tramo: 'suscrito',
   },
   {
     // E12: se encadena a E10 en el mismo clic (visto bueno y envío a revisión del abogado).
-    origen: [EI.APROBADO_SUPERVISOR],
+    origen: [EI.VALIDADA_SUPERVISOR],
     evento: EVENTOS.ENVIAR_A_ABOGADO,
     actividad: 'Sin etiqueta en el diagrama (visto bueno y envío a revisión del abogado)',
     roles: [ROLES.SUPERVISOR],
     destino: EI.EN_REVISION_ABOGADO,
     estadoGeneral: EG.SUSCRITO,
-    tramo: 'suscrito',
   },
   {
     origen: [EI.EN_REVISION_ABOGADO],
@@ -355,12 +344,12 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
     estadoGeneral: EG.SUSCRITO,
   },
   {
-    // E14: «¿Requiere Modificaciones?» = SI: vuelve a la revisión del supervisor.
+    // E14: «¿Requiere Modificaciones?» = SI: vuelve a la validación de firma del supervisor.
     origen: [EI.EN_REVISION_ABOGADO],
     evento: EVENTOS.RECHAZAR,
     actividad: '¿Requiere Modificaciones?',
     roles: [ROLES.ABOGADO_IDEXUD],
-    destino: EI.EN_REVISION_SUPERVISOR,
+    destino: EI.EN_VALIDACION_FIRMA_SUPERVISOR,
     estadoGeneral: EG.SUSCRITO,
   },
   {
@@ -381,12 +370,13 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
     estadoGeneral: EG.SUSCRITO,
   },
   {
+    // E17: el rechazo del jefe vuelve a POR SUSCRIBIR (nueva versión vN+1) y conserva el número.
     origen: [EI.EN_REVISION_JEFE],
     evento: EVENTOS.RECHAZAR,
     actividad: '¿Aprueba y Firma Minuta?',
     roles: [ROLES.JEFE_IDEXUD],
-    destino: EI.EN_REVISION_ABOGADO,
-    estadoGeneral: EG.SUSCRITO,
+    destino: EI.RECHAZADO,
+    estadoGeneral: EG.POR_SUSCRIBIR,
   },
   {
     // E18: se encadena a la firma del jefe (ya firmó el contratista en E7). Fin de la máquina.
@@ -463,23 +453,10 @@ export function firmasDeLaRonda(historial: number[]): { ordenador: boolean; cont
 }
 
 /**
- * IDEXUD: el contrato está en el tramo SUSCRITO si, en el historial, la última firma del
- * contratista (E7, que pasa a SUSCRITO en E9) es posterior al último RECHAZADO. Sin historial
- * se toma POR SUSCRIBIR.
- */
-export function tramoDelHistorial(historial: number[]): 'porSuscribir' | 'suscrito' {
-  return historial.lastIndexOf(EI.FIRMADO_CONTRATISTA) > historial.lastIndexOf(EI.RECHAZADO)
-    ? 'suscrito'
-    : 'porSuscribir';
-}
-
-/**
  * La fila cumple su condición de firmas con el historial. Sin historial se toma solo el
  * estado actual: en FIRMADO_ORDENADOR o FIRMADO_CONTRATISTA falta la firma de la otra parte.
- * En IDEXUD, también su condición de tramo (ver `tramoDelHistorial`).
  */
 function cumpleFirmas(t: TransicionEstado, historial: number[]): boolean {
-  if (t.tramo && t.tramo !== tramoDelHistorial(historial)) return false;
   if (!t.firmas) return true;
   const { ordenador, contratista } = firmasDeLaRonda(historial);
   return (t.firmas === 'completas') === (ordenador && contratista);
@@ -572,8 +549,7 @@ export function pasosDeAprobacion(
 /**
  * Transición de un evento sin encadenar (enviar, rechazar, declinar, registrar) para el actor
  * en turno. Igual que `resolverTransicion`, pero ignora las filas que pasan por un estado sin id
- * y las que no cumplen su condición de firmas con el historial. Busca entre las que la cumplen:
- * en IDEXUD el mismo evento desde EN_REVISION_SUPERVISOR lleva a destinos distintos por tramo.
+ * y las que no cumplen su condición de firmas con el historial.
  */
 export function transicionActiva(
   unidadEjecutora: number,

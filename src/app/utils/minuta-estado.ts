@@ -18,6 +18,8 @@ const {
   EN_REVISION_ABOGADO,
   APROBADO_ABOGADO,
   FIRMADO_JEFE,
+  EN_VALIDACION_FIRMA_SUPERVISOR,
+  VALIDADA_SUPERVISOR,
 } = environment.ESTADOS_INTERNOS;
 
 /**
@@ -48,6 +50,8 @@ export const ESTADOS_MINUTA_CARGADA: readonly number[] = [
   // IDEXUD: desde el envío a revisión del supervisor se muestra la minuta registrada en ese envío.
   EN_REVISION_SUPERVISOR,
   APROBADO_SUPERVISOR,
+  EN_VALIDACION_FIRMA_SUPERVISOR,
+  VALIDADA_SUPERVISOR,
   EN_REVISION_ABOGADO,
   APROBADO_ABOGADO,
   FIRMADO_JEFE,

@@ -109,17 +109,12 @@ export const textosMensaje: any = {
     },
   },
   [environment.UNIDADES_EJECUTORAS.IDEXUD]: {
-    // EN_REVISION_SUPERVISOR y APROBADO_SUPERVISOR se usan en POR SUSCRIBIR y en SUSCRITO: el
-    // texto depende del tramo (tramoDelHistorial en maquina-estados.ts).
     SUPERVISOR: {
-      [environment.ESTADOS_INTERNOS.EN_REVISION_SUPERVISOR]: {
-        porSuscribir: textos.SUPERVISOR_APROBAR,
-        suscrito: textos.SUPERVISOR_APROBAR_FIRMADA,
-      },
-      [environment.ESTADOS_INTERNOS.APROBADO_SUPERVISOR]: {
-        porSuscribir: textos.SUPERVISOR_ENVIAR_A_FIRMA,
-        suscrito: textos.SUPERVISOR_ENVIAR_A_ABOGADO,
-      },
+      [environment.ESTADOS_INTERNOS.EN_REVISION_SUPERVISOR]: textos.SUPERVISOR_APROBAR,
+      [environment.ESTADOS_INTERNOS.APROBADO_SUPERVISOR]: textos.SUPERVISOR_ENVIAR_A_FIRMA,
+      [environment.ESTADOS_INTERNOS.EN_VALIDACION_FIRMA_SUPERVISOR]:
+        textos.SUPERVISOR_APROBAR_FIRMADA,
+      [environment.ESTADOS_INTERNOS.VALIDADA_SUPERVISOR]: textos.SUPERVISOR_ENVIAR_A_ABOGADO,
     },
     PROVEEDOR: {
       [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: textos.PROVEEDOR,
@@ -151,8 +146,7 @@ export const flujoEstados: any = {
       environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS,
     ],
   },
-  // IDEXUD (matriz v5): EN_REVISION_SUPERVISOR se repite en SUSCRITO, donde le siguen
-  // APROBADO_SUPERVISOR y EN_REVISION_ABOGADO. El catálogo del tablero está en ETAPAS_TABLERO.
+  // IDEXUD (matriz v5). El catálogo del tablero está en ETAPAS_TABLERO.
   [environment.UNIDADES_EJECUTORAS.IDEXUD]: {
     [environment.ESTADOS_INTERNOS.EN_REVISION_SUPERVISOR]: [
       environment.ESTADOS_INTERNOS.APROBADO_SUPERVISOR, //Estado automático
@@ -160,7 +154,11 @@ export const flujoEstados: any = {
     ],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: [
       environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA, //Estado automático
-      environment.ESTADOS_INTERNOS.EN_REVISION_SUPERVISOR,
+      environment.ESTADOS_INTERNOS.EN_VALIDACION_FIRMA_SUPERVISOR,
+    ],
+    [environment.ESTADOS_INTERNOS.EN_VALIDACION_FIRMA_SUPERVISOR]: [
+      environment.ESTADOS_INTERNOS.VALIDADA_SUPERVISOR, //Estado automático
+      environment.ESTADOS_INTERNOS.EN_REVISION_ABOGADO,
     ],
     [environment.ESTADOS_INTERNOS.EN_REVISION_ABOGADO]: [
       environment.ESTADOS_INTERNOS.APROBADO_ABOGADO, //Estado automático
