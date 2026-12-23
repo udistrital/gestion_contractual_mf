@@ -183,6 +183,31 @@ describe('PasoContratistasComponent', () => {
     );
   });
 
+  describe('lo escrito sin guardar al crear el contrato (#450, D15)', () => {
+    it('la clase elegida antes de guardar el paso 1 no se pisa con la guardada', async () => {
+      component.form.get('claseContratista')?.setValue(CONSORCIO);
+      component.form.get('claseContratista')?.markAsDirty();
+      mockContratoGeneralCrudService.get.mockClear();
+      fixture.componentRef.setInput('contratoGeneral', { id: 108 } as any);
+      fixture.detectChanges();
+      await tick();
+      expect(component.form.get('claseContratista')?.value).toBe(CONSORCIO);
+      expect(mockContratoGeneralCrudService.get).not.toHaveBeenCalled();
+    });
+
+    it('otro contrato se carga aunque haya cambios sin guardar', async () => {
+      fixture.componentRef.setInput('contratoGeneral', { id: 106 } as any);
+      fixture.detectChanges();
+      await tick();
+      component.form.get('claseContratista')?.setValue(CONSORCIO);
+      component.form.get('claseContratista')?.markAsDirty();
+      fixture.componentRef.setInput('contratoGeneral', { id: 109 } as any);
+      fixture.detectChanges();
+      await tick();
+      expect(component.form.get('claseContratista')?.value).toBe(UNICO);
+    });
+  });
+
   describe('clase de contratista guardada', () => {
     it('al editar carga la clase guardada en clase_proveedor_id', async () => {
       mockContratoGeneralCrudService.get.mockReturnValueOnce(

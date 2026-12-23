@@ -41,6 +41,7 @@ import {
   filtrarTiposContrato,
   resolverProcedimientoOtrosId,
 } from '../selectores-registro.utils';
+import { conservarCambiosSinGuardar } from '../cambios-sin-guardar';
 
 @Component({
     selector: 'app-paso-info-general',
@@ -83,6 +84,8 @@ export class PasoInfoGeneralComponent implements OnInit {
   maxDate: Date = new Date();
 
   private initialFormValue: any;
+  /** Contrato cuyos datos muestra el formulario. */
+  private contratoMostradoId: number | null = null;
   formSaved: boolean = false;
 
   get estimacionTermino(): string {
@@ -210,10 +213,22 @@ export class PasoInfoGeneralComponent implements OnInit {
   private transicionRegistro: TransicionEstado | null = null;
   private rolRegistro = '';
 
+  // #450: el tipo de contrato y la tipología dependen del campo anterior. Se limpian solo
+  // cuando el usuario cambia ese campo, no al cargar un contrato guardado.
+  private cargandoContrato = false;
+  private tipoCompromisoAnterior: number | null = null;
+  private tipoContratoAnterior: number | null = null;
+
   constructor() {
     effect(() => {
-      if (this.loadedData() && this.contratoGeneral()) {
-        this.setFormData();
+      const contrato = this.contratoGeneral();
+      if (this.loadedData() && contrato) {
+        // No se pisa lo que el usuario cambió y no ha guardado (#450, D15).
+        if (!conservarCambiosSinGuardar(this.formInfoGeneral, this.contratoMostradoId, contrato.id)) {
+          this.setFormData();
+          this.formInfoGeneral.markAsPristine();
+        }
+        this.contratoMostradoId = contrato.id ?? null;
         this.guardando.set(false);
       }
     });
@@ -268,6 +283,12 @@ export class PasoInfoGeneralComponent implements OnInit {
     this.formInfoGeneral
       .get('tipoCompromisoId')
       ?.valueChanges.subscribe((id_compromiso) => {
+        if (this.cambioDelUsuario(this.tipoCompromisoAnterior, id_compromiso)) {
+          this.limpiarCampo('tipoContratoId');
+          this.tipoContratoAnterior = null;
+          this.limpiarCampo('tipologiaEspecificaId');
+        }
+        this.tipoCompromisoAnterior = id_compromiso ?? null;
         if (id_compromiso) {
           //Emite el evento para que el padre sepa que se seleccionó un tipo de compromiso
           this.tipoCompromisoChange.emit(id_compromiso.toString());
@@ -303,6 +324,10 @@ export class PasoInfoGeneralComponent implements OnInit {
     this.formInfoGeneral
       .get('tipoContratoId')
       ?.valueChanges.subscribe((id_contrato) => {
+        if (this.cambioDelUsuario(this.tipoContratoAnterior, id_contrato)) {
+          this.limpiarCampo('tipologiaEspecificaId');
+        }
+        this.tipoContratoAnterior = id_contrato ?? null;
         if (id_contrato) {
           this.CargartipologiaEspecificaId(id_contrato);
 
@@ -488,6 +513,15 @@ export class PasoInfoGeneralComponent implements OnInit {
     this.cdRef.detectChanges();
   }
 
+  /** El valor cambió por acción del usuario (no al cargar un contrato guardado ni en vista). */
+  private cambioDelUsuario(anterior: number | null, nuevo: number | null): boolean {
+    return !this.cargandoContrato && !this.viewMode() && Number(anterior ?? 0) !== Number(nuevo ?? 0);
+  }
+
+  private limpiarCampo(campo: 'tipoContratoId' | 'tipologiaEspecificaId'): void {
+    this.formInfoGeneral.get(campo)?.setValue(null, { emitEvent: false });
+  }
+
   CargartipoContratoIds(id_compromiso: number) {
     const catalogo = this.parametrosService.getParametroPorPadreIdyTipoId(
       id_compromiso,
@@ -578,9 +612,14 @@ export class PasoInfoGeneralComponent implements OnInit {
       plazoEjecucion: data.plazo_ejecucion,
       unidadEjecucionId: data.unidad_ejecucion_id,
     };
-    this.formInfoGeneral.patchValue(formData);
-    // Revalidar después de patchValue para que un contrato histórico con tipo no permitido no lo conserve en edición.
-    this.limpiarTipoContratoNoPermitido();
+    this.cargandoContrato = true;
+    try {
+      this.formInfoGeneral.patchValue(formData);
+      // Revalidar después de patchValue para que un contrato histórico con tipo no permitido no lo conserve en edición.
+      this.limpiarTipoContratoNoPermitido();
+    } finally {
+      this.cargandoContrato = false;
+    }
     this.unidadEjecutoraChange.emit(
       data.unidad_ejecutora_id ? Number(data.unidad_ejecutora_id) : null
     );
@@ -804,16 +843,25 @@ export class PasoInfoGeneralComponent implements OnInit {
       next: async (response: ApiResponse<any>) => {
         // El estado inicial solo se registra al crear: editar no cambia el estado del contrato.
         let errorEstado: string | null = null;
+        let amparosSinDesactivar = false;
         if (!contratoId) {
           errorEstado = await this.guardarEstado(response.Data.id);
         } else if (formParsed.aplica_poliza === false) {
-          await this.desactivarAmparosSiExisten(contratoId);
+          amparosSinDesactivar = !(await this.desactivarAmparosSiExisten(contratoId));
         }
 
         if (errorEstado) {
           this.alertService.showErrorAlert(
             `El contrato se guardó (ID ${response.Data.id}), pero no se registró su estado inicial: ${errorEstado}`,
             'Estado inicial no registrado'
+          );
+        } else if (amparosSinDesactivar) {
+          // #450: el contrato quedó sin póliza pero con amparos activos. Guardar de nuevo
+          // reintenta solo con los que sigan activos, así que no duplica ni deja datos a medias.
+          this.alertService.showErrorAlert(
+            `El contrato se guardó (ID ${response.Data.id}), pero no se pudieron desactivar los amparos de la póliza. ` +
+              'Vuelva a guardar para reintentar.',
+            'Amparos sin desactivar'
           );
         } else {
           this.alertService.showSuccessAlert(
@@ -824,7 +872,14 @@ export class PasoInfoGeneralComponent implements OnInit {
 
         this.initialFormValue = this.formInfoGeneral.value;
         this.formSaved = true;
+        // Lo guardado deja de ser un cambio pendiente: la recarga del contrato lo trae.
+        this.formInfoGeneral.markAsPristine();
         this.contratoGuardado.emit(response.Data.id);
+        if (amparosSinDesactivar) {
+          // Se queda en el paso para reintentar.
+          this.guardando.set(false);
+          return;
+        }
         this.nextStep.emit();
       },
       error: async (error) => {
@@ -845,10 +900,9 @@ export class PasoInfoGeneralComponent implements OnInit {
         }
         if (error?.status === 403) {
           this.guardando.set(false);
+          // HttpErrorManager deja la respuesta del MID en `details`; se muestra su Message.
           this.alertService.showErrorAlert(
-            error?.details ||
-              error?.error?.Message ||
-              'No tiene permisos para operar contratos en la unidad ejecutora indicada.',
+            motivoDelMid(error, 'No tiene permisos para operar contratos en la unidad ejecutora indicada.'),
             'Unidad ejecutora no autorizada'
           );
           return;
@@ -862,7 +916,9 @@ export class PasoInfoGeneralComponent implements OnInit {
     });
   }
 
-  private async desactivarAmparosSiExisten(contratoId: number): Promise<void> {
+  /** Desactiva los amparos activos del contrato. Devuelve false si alguno quedó activo. */
+  private async desactivarAmparosSiExisten(contratoId: number): Promise<boolean> {
+    let amparos: Array<{ id?: number }>;
     try {
       const res = await firstValueFrom(
         this.polizasService.getAmparos({
@@ -872,17 +928,24 @@ export class PasoInfoGeneralComponent implements OnInit {
           limit: 0,
         })
       );
-      const amparos: Array<{ id?: number }> = Array.isArray(res?.Data) ? res.Data : [];
-      if (amparos.length === 0) return;
-
-      await Promise.all(
-        amparos
-          .filter((a): a is { id: number } => typeof a.id === 'number' && a.id > 0)
-          .map((a) => firstValueFrom(this.polizasService.deleteAmparo(a.id)))
-      );
+      amparos = Array.isArray(res?.Data) ? res.Data : [];
     } catch (err) {
-      console.error('Error al desactivar amparos que dejaron de aplicar:', err);
+      console.error('Error al consultar los amparos que dejaron de aplicar:', err);
+      return false;
     }
+
+    // allSettled: se esperan todos, para avisar una sola vez y después de los errores de cada petición.
+    const resultados = await Promise.allSettled(
+      amparos
+        .filter((a): a is { id: number } => typeof a.id === 'number' && a.id > 0)
+        .map((a) => firstValueFrom(this.polizasService.deleteAmparo(a.id)))
+    );
+    const fallidos = resultados.filter((r) => r.status === 'rejected');
+    if (fallidos.length > 0) {
+      console.error('Error al desactivar amparos que dejaron de aplicar:', fallidos);
+      return false;
+    }
+    return true;
   }
 
   /**

@@ -1,7 +1,7 @@
 <mat-form-field
   appearance="outline"
   class="w-100"
-  [class.error-border]="controlValue.disabled && !items.length"
+  [class.error-border]="sinOpciones || (controlValue.disabled && !items.length)"
   [class.mat-form-field-should-float]="controlValue.disabled && items.length">
   <mat-label>{{ label }}</mat-label>
   @if (icon) {
@@ -28,9 +28,12 @@
       </mat-option>
     }
   </mat-select>
+  @if (sinOpciones) {
+    <mat-hint>No hay opciones disponibles</mat-hint>
+  }
   @if (controlValue.hasError('required')) {
     <mat-error>
-      Este campo es requerido
+      {{ sinOpciones ? 'No hay opciones disponibles' : 'Este campo es requerido' }}
     </mat-error>
   }
 </mat-form-field>

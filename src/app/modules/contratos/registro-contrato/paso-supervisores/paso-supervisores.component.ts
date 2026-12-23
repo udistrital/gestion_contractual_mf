@@ -8,6 +8,7 @@ import {
   input,
   inject,
   effect,
+  signal,
 } from '@angular/core';
 import {FormBuilder, Validators, FormArray, AbstractControl, FormGroup} from '@angular/forms';
 import { distinctUntilChanged, filter, finalize } from 'rxjs/operators';
@@ -36,6 +37,8 @@ import {firstValueFrom} from "rxjs";
     standalone: false
 })
 export class PasoSupervisoresComponent implements OnInit {
+  /** #450: true mientras guarda; bloquea el botón y evita un segundo envío (Enter ×2, servicio lento). */
+  guardando = signal<boolean>(false);
   nextStep = output<void>();
   stepCompleted = output<boolean>();
   contratoGeneral = input<ContratoGeneral>();
@@ -240,6 +243,17 @@ export class PasoSupervisoresComponent implements OnInit {
   }
 
   async guardarSupervisores() {
+    if (this.guardando()) return;
+    this.guardando.set(true);
+    try {
+      await this.guardarSupervisoresSinBloqueo();
+    } finally {
+      this.guardando.set(false);
+      this.cdRef.detectChanges();
+    }
+  }
+
+  private async guardarSupervisoresSinBloqueo() {
     if (!this.contratoGeneral()) {
       this.alertService.showErrorAlert(
         'No se ha encontrado información del contrato'
@@ -277,10 +291,10 @@ export class PasoSupervisoresComponent implements OnInit {
     // antes que el 2, así el principal (activo con menor id) es el primero de la lista (#447).
     // Cada id se guarda en su fila apenas se crea: el reintento la actualiza, no la duplica.
     // 2) Después se desactivan las filas eliminadas, para no dejar el contrato sin supervisor.
-    let guardando = 0;
+    let filaEnCurso = 0;
     try {
       for (let i = 0; i < supervisoresArray.length; i++) {
-        guardando = i;
+        filaEnCurso = i;
         const fila = supervisoresArray.at(i);
         const supervisorData = this.datosSupervisor(fila);
         const supervisorId = Number(fila.get('id')?.value);
@@ -300,10 +314,10 @@ export class PasoSupervisoresComponent implements OnInit {
       }
     } catch (error) {
       console.error('Error saving supervisors:', error);
-      const guardados = guardando > 0
-        ? ` Los supervisores anteriores al ${guardando + 1} quedaron guardados; al intentar de nuevo se actualizan, no se duplican.`
+      const guardados = filaEnCurso > 0
+        ? ` Los supervisores anteriores al ${filaEnCurso + 1} quedaron guardados; al intentar de nuevo se actualizan, no se duplican.`
         : '';
-      this.alertService.showErrorAlert(`Ocurrió un error al guardar el supervisor ${guardando + 1}.${guardados}`);
+      this.alertService.showErrorAlert(`Ocurrió un error al guardar el supervisor ${filaEnCurso + 1}.${guardados}`);
       this.cdRef.detectChanges();
       return;
     }

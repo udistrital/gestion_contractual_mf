@@ -7,6 +7,7 @@ import {
   OnInit,
   OnChanges,
   output,
+  signal,
 } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, FormArray } from '@angular/forms';
 import { MatTableDataSource } from '@angular/material/table';
@@ -16,6 +17,7 @@ import { environment } from 'src/environments/environment';
 import { firstValueFrom } from 'rxjs';
 import { AmparoPolizaDto, ApiResponse, ContratoGeneral, ParametroListResponse, ParametroResponse } from 'src/app/types/types';
 import { AlertService } from 'src/app/services/alert.service';
+import { conservarCambiosSinGuardar } from '../cambios-sin-guardar';
 
 export interface AmparosBatchResponse {
   creados?: AmparoPolizaDto[];
@@ -29,6 +31,8 @@ export interface AmparosBatchResponse {
     standalone: false
 })
 export class PasoGarantiasComponent implements OnInit {
+  /** #450: true mientras guarda; bloquea el botón y evita un segundo envío (Enter ×2, servicio lento). */
+  guardando = signal<boolean>(false);
   nextStep = output<void>();
   prevStep = output<void>();
   stepCompleted = output<boolean>();
@@ -60,6 +64,9 @@ export class PasoGarantiasComponent implements OnInit {
       }
     });
   }
+
+  /** Contrato cuyos datos muestra el formulario. */
+  private contratoMostradoId: number | null = null;
 
   ngOnInit() {
     this.cargarTipoAmparos();
@@ -126,6 +133,12 @@ export class PasoGarantiasComponent implements OnInit {
   }
 
   private async loadSavedData(): Promise<void> {
+    const contratoId = this.contratoGeneral()?.id;
+    // No se pisan amparos agregados, cambiados o quitados sin guardar (#450, D15).
+    if (conservarCambiosSinGuardar(this.form, this.contratoMostradoId, contratoId)) {
+      this.contratoMostradoId = contratoId ?? null;
+      return;
+    }
     if (this.contratoGeneral()) {
       const response = await firstValueFrom(
         this.polizasService.getAmparos({
@@ -164,9 +177,15 @@ export class PasoGarantiasComponent implements OnInit {
         this.datosExitentes = true;
         this.actualizarDataSource();
       } else if (!this.viewMode()) {
+        // Sin amparos guardados queda una sola fila vacía, también al recargar.
+        while (this.filasFormArray.length !== 0) {
+          this.filasFormArray.removeAt(0);
+        }
         this.idsOriginales = [];
         this.agregarFila();
       }
+      this.contratoMostradoId = contratoId ?? null;
+      this.form.markAsPristine();
       this.aplicarModoVisualizacion();
       // En visualización no hay guardado: el estado del paso sale de los datos cargados.
       if (this.viewMode()) {
@@ -181,6 +200,7 @@ export class PasoGarantiasComponent implements OnInit {
    * filas quitadas por el usuario se eliminan (soft delete en el CRUD).
    */
   async guardarYContinuar() {
+    if (this.guardando()) return;
     if (this.filasFormArray.length === 0) {
       this.alertService.showAlert(
         'Debe registrar al menos un amparo o garantía para el contrato',
@@ -205,6 +225,7 @@ export class PasoGarantiasComponent implements OnInit {
       return;
     }
 
+    this.guardando.set(true);
     try {
       const amparosNuevos = formData.filter((a) => !a.id);
       const amparosExistentes = formData.filter((a) => !!a.id);
@@ -276,6 +297,8 @@ export class PasoGarantiasComponent implements OnInit {
       }
 
       this.sincronizarIdsOriginales();
+      // Lo guardado deja de ser un cambio pendiente: una recarga del contrato lo trae.
+      this.form.markAsPristine();
       this.alertService.showSuccessAlert(
         'La información de garantías se ha guardado correctamente',
         'Datos guardados'
@@ -287,6 +310,8 @@ export class PasoGarantiasComponent implements OnInit {
         err?.message || 'Ocurrió un error al enviar el amparo. Por favor, inténtelo de nuevo.',
         'Error al enviar amparo'
       );
+    } finally {
+      this.guardando.set(false);
     }
   }
 
@@ -318,13 +343,15 @@ export class PasoGarantiasComponent implements OnInit {
     return this._formBuilder.group({
       id: [null],
       amparo: ['', Validators.required],
-      suficienciaPorcentaje: ['', Validators.required],
+      suficienciaPorcentaje: ['', VALIDADORES_PORCENTAJE],
       suficienciaSalarios: [{ value: '', disabled: true }],
       descripcion: ['', Validators.required],
     });
   }
 
   agregarFila() {
+    // Agregar o quitar una fila es un cambio sin guardar; al cargar se vuelve a marcar sin cambios.
+    this.form.markAsDirty();
     const nuevaFila = this.crearFilaFormGroup();
     this.filasFormArray.push(nuevaFila);
     this.configurarAmparoListener(nuevaFila);
@@ -333,6 +360,7 @@ export class PasoGarantiasComponent implements OnInit {
   }
 
   eliminarFila(index: number) {
+    this.form.markAsDirty();
     this.filasFormArray.removeAt(index);
     this.actualizarDataSource();
     this.stepCompleted.emit(this.form.valid && this.filasFormArray.length > 0);
@@ -368,7 +396,7 @@ export class PasoGarantiasComponent implements OnInit {
           if (!this.viewMode()) {
             suficienciaPorcentajeControl?.enable();
           }
-          suficienciaPorcentajeControl?.setValidators(Validators.required);
+          suficienciaPorcentajeControl?.setValidators(VALIDADORES_PORCENTAJE);
           suficienciaSalariosControl?.disable();
           suficienciaSalariosControl?.setValue('');
         }
@@ -391,7 +419,8 @@ export class PasoGarantiasComponent implements OnInit {
       'Delete',
     ];
 
-    if (allowedKeys.includes(event.key)) {
+    // Atajos (copiar, pegar, seleccionar todo, deshacer): el pegado se valida en pegarPorcentaje.
+    if (allowedKeys.includes(event.key) || event.ctrlKey || event.metaKey) {
       return;
     }
 
@@ -402,19 +431,15 @@ export class PasoGarantiasComponent implements OnInit {
       return;
     }
 
-    let newValue = currentValue;
-    const cursorPosition = (event.target as HTMLInputElement).selectionStart;
-    if (cursorPosition !== null) {
-      newValue =
-        currentValue.slice(0, cursorPosition) +
-        event.key +
-        currentValue.slice(cursorPosition);
-    } else {
-      newValue += event.key;
+    if (!porcentajeValido(textoResultante(event.target as HTMLInputElement, currentValue, event.key))) {
+      event.preventDefault();
     }
+  }
 
-    const numValue = parseInt(newValue, 10);
-    if (numValue < 1 || numValue > 100 || newValue.length > 3) {
+  /** Pegar en el porcentaje: solo si el resultado (con la selección reemplazada) queda entre 1 y 100. */
+  pegarPorcentaje(event: ClipboardEvent, currentValue: string) {
+    const pegado = (event.clipboardData?.getData('text') ?? '').trim();
+    if (!porcentajeValido(textoResultante(event.target as HTMLInputElement, currentValue, pegado))) {
       event.preventDefault();
     }
   }
@@ -533,4 +558,26 @@ export class PasoGarantiasComponent implements OnInit {
       console.log('Paso Garantías - out of view');
     }
   }
+}
+
+/** Porcentaje de un amparo: entero de 1 a 100. */
+const VALIDADORES_PORCENTAJE = [
+  Validators.required,
+  Validators.pattern(/^\d+$/),
+  Validators.min(1),
+  Validators.max(100),
+];
+
+function porcentajeValido(texto: string): boolean {
+  if (!/^\d{1,3}$/.test(texto)) return false;
+  const n = parseInt(texto, 10);
+  return n >= 1 && n <= 100;
+}
+
+/** El texto que quedaría en el campo al insertar `insertado`, reemplazando lo seleccionado. */
+function textoResultante(input: HTMLInputElement | null, actual: unknown, insertado: string): string {
+  const texto = actual === null || actual === undefined ? '' : String(actual);
+  const inicio = input?.selectionStart ?? texto.length;
+  const fin = input?.selectionEnd ?? inicio;
+  return texto.slice(0, inicio) + insertado + texto.slice(fin);
 }

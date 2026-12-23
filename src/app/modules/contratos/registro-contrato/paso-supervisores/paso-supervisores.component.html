@@ -205,7 +205,7 @@
             mat-raised-button
             class="btn-institucional-wine"
             (click)="guardarSupervisores()"
-            [disabled]="getSupervisoresFormArray().invalid">
+            [disabled]="getSupervisoresFormArray().invalid || guardando()">
             <div class="btn-flex-center">
               <mat-icon>save</mat-icon>
               <span>Guardar Supervisores</span>

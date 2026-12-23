@@ -1,6 +1,6 @@
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { AlertService } from 'src/app/services/alert.service';
 import { CdpsService } from 'src/app/services/cdps.service';
@@ -453,6 +453,41 @@ describe('Guardado de los pasos con el CRUD', () => {
       expect(cuerpo).not.toHaveProperty('cargo_id');
       expect(cuerpo).not.toHaveProperty('supervisor_id');
       expect(cuerpo).not.toHaveProperty('documento');
+    });
+
+    describe('doble guardado de supervisores (#450)', () => {
+      it('un segundo disparo mientras guarda no manda otro POST', async () => {
+        await montar([]);
+        component.getSupervisoresFormArray().at(0).patchValue({ dependencia: 21, tipoControl: 6611, documento: '1000000004' });
+        jest.spyOn(component.form.get('supervisores')!, 'invalid', 'get').mockReturnValue(false);
+        const pendiente = new Subject<any>();
+        crud['postSupervisor'].mockReturnValue(pendiente.asObservable());
+
+        const primero = component.guardarSupervisores();
+        expect(component.guardando()).toBe(true);
+        await component.guardarSupervisores();
+        expect(crud['postSupervisor']).toHaveBeenCalledTimes(1);
+
+        pendiente.next(ok({ id: 9 }));
+        pendiente.complete();
+        await primero;
+        expect(component.guardando()).toBe(false);
+        expect(crud['put']).toHaveBeenCalledTimes(1);
+      });
+
+      it('si falla, desbloquea y el reintento actualiza el creado (PUT), sin crear otro', async () => {
+        await montar([]);
+        component.getSupervisoresFormArray().at(0).patchValue({ dependencia: 21, tipoControl: 6611, documento: '1000000004' });
+        jest.spyOn(component.form.get('supervisores')!, 'invalid', 'get').mockReturnValue(false);
+        crud['put'].mockReturnValueOnce(throwError(() => new Error('500')));
+
+        await component.guardarSupervisores();
+        expect(component.guardando()).toBe(false);
+        await component.guardarSupervisores();
+        expect(crud['postSupervisor']).toHaveBeenCalledTimes(1);
+        expect(crud['putSupervisor']).toHaveBeenCalledWith(9, expect.any(Object));
+      });
+
     });
 
     it('crea el supervisor nuevo con POST y toma su id de Data', async () => {

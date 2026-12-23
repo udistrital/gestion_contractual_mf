@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { Location } from '@angular/common';
 import { Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { environment } from 'src/environments/environment';
@@ -235,6 +236,48 @@ describe('RegistroContratoComponent', () => {
     component.cargarContratoGeneral({ forzar: true });
     expect(alertSpy).toHaveBeenCalledWith('Error al cargar el contrato general');
     expect(mockRouter.navigate).not.toHaveBeenCalled();
+  });
+
+  describe('dirección después de crear el contrato (#450)', () => {
+    let location: Location;
+    let replaceState: jest.SpyInstance;
+
+    beforeEach(() => {
+      location = TestBed.inject(Location);
+      replaceState = jest.spyOn(location, 'replaceState').mockImplementation(() => undefined);
+      jest
+        .spyOn(TestBed.inject(ContratoGeneralCrudService), 'get')
+        .mockReturnValue(of({ Data: { id: 42, plazo_ejecucion: 6 } }));
+    });
+
+    it('en /registrar pasa a /editar/{id} reemplazando la entrada del historial, sin navegar', () => {
+      jest.spyOn(location, 'path').mockReturnValue('/gestion-contractual/contratos/registrar');
+
+      component.onContratoGuardado(42);
+
+      expect(replaceState).toHaveBeenCalledTimes(1);
+      expect(replaceState).toHaveBeenCalledWith('/gestion-contractual/contratos/editar/42', '', history.state);
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+      // El mismo componente queda con el contrato cargado: el siguiente guardado del paso 1 es PUT.
+      expect(component.contratoGeneralId()).toBe(42);
+      expect(component.contratoGeneral?.id).toBe(42);
+    });
+
+    it('también con la ruta corta /contratos/registrar y sin conservar la consulta', () => {
+      jest.spyOn(location, 'path').mockReturnValue('/contratos/registrar?origen=consulta');
+
+      component.onContratoGuardado(42);
+
+      expect(replaceState).toHaveBeenCalledWith('/contratos/editar/42', '', history.state);
+    });
+
+    it('en /editar/{id} no cambia la dirección', () => {
+      jest.spyOn(location, 'path').mockReturnValue('/gestion-contractual/contratos/editar/42');
+
+      component.onContratoGuardado(42);
+
+      expect(replaceState).not.toHaveBeenCalled();
+    });
   });
 
   describe('tituloVista', () => {
