@@ -952,14 +952,11 @@ describe('RevisionContratoComponent: transiciones desde la máquina de estados (
     expect(dialogo.open).not.toHaveBeenCalled();
   });
 
-  it('IDEXUD: la firma del contratista pasa a SUSCRITO y sola a la validación del supervisor; su rechazo va a RECHAZADO (E7+E9, E8)', async () => {
+  it('IDEXUD: la firma del contratista pasa a SUSCRITO (E7; E9 lo registra el MID); su rechazo va a RECHAZADO (E8)', async () => {
     const contratista = await montar(IDEXUD, EI.EN_FIRMA_CONTRATISTA, ['PROVEEDOR']);
     expect(contratista.mostrarBotonRechazo()).toBe(true);
     contratista.aprobarContrato();
-    expect(registrados()).toEqual([
-      [EI.FIRMADO_CONTRATISTA, EG.SUSCRITO],
-      [EI.EN_VALIDACION_FIRMA_SUPERVISOR, EG.SUSCRITO],
-    ]);
+    expect(registrados()).toEqual([[EI.FIRMADO_CONTRATISTA, EG.SUSCRITO]]);
     contratista.abrirModalRechazo();
     const [, config] = dialogo.open.mock.calls[0];
     expect(config.data.transicion).toEqual(
@@ -992,15 +989,12 @@ describe('RevisionContratoComponent: transiciones desde la máquina de estados (
     ]);
   });
 
-  it('IDEXUD: el jefe aprueba y firma y la minuta queda aprobada (E16+E18)', async () => {
+  it('IDEXUD: el jefe aprueba y firma (E16); la minuta aprobada (E18) la registra el MID', async () => {
     const jefe = await montar(IDEXUD, EI.EN_REVISION_JEFE, ['JEFE_CONTRATACION_IDEXUD']);
     expect(jefe.textos.accion).toBe('Aprobar y Firmar');
     expect(jefe.requiereCargueArchivo()).toBe(true);
     jefe.aprobarContrato();
-    expect(registrados()).toEqual([
-      [EI.FIRMADO_JEFE, EG.SUSCRITO],
-      [EI.MINUTA_APROBADA, EG.SUSCRITO],
-    ]);
+    expect(registrados()).toEqual([[EI.FIRMADO_JEFE, EG.SUSCRITO]]);
   });
 
   it('IDEXUD: el rechazo del jefe va a RECHAZADO en POR SUSCRIBIR (E17)', async () => {

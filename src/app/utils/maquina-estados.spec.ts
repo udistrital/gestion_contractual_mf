@@ -9,6 +9,7 @@ import {
   TransicionEstado,
   eventosDisponibles,
   pasosDeAprobacion,
+  registraElServidor,
   resolverTransicion,
   rolEnTurno,
   transicionActiva,
@@ -292,13 +293,12 @@ describe('maquina-estados: consultas para el flujo', () => {
       expect(pasosDeAprobacion(R, EI.FIRMADO_ORDENADOR, ROLES.ABOGADO_RECTORIA)).toEqual([]);
     });
 
-    it('IDEXUD: firma del contratista y del jefe con paso automático (E7+E9, E16+E18)', () => {
+    it('IDEXUD: las firmas del contratista y del jefe son un solo paso; E9 y E18 los registra el MID', () => {
       const firmaContratista = pasosDeAprobacion(I, EI.EN_FIRMA_CONTRATISTA, ROLES.PROVEEDOR);
-      expect(destinos(firmaContratista)).toEqual([EI.FIRMADO_CONTRATISTA, EI.EN_VALIDACION_FIRMA_SUPERVISOR]);
-      expect(firmaContratista.map((t) => t.estadoGeneral)).toEqual([EG.SUSCRITO, EG.SUSCRITO]);
+      expect(destinos(firmaContratista)).toEqual([EI.FIRMADO_CONTRATISTA]);
+      expect(firmaContratista.map((t) => t.estadoGeneral)).toEqual([EG.SUSCRITO]);
       expect(destinos(pasosDeAprobacion(I, EI.EN_REVISION_JEFE, ROLES.JEFE_IDEXUD))).toEqual([
         EI.FIRMADO_JEFE,
-        EI.MINUTA_APROBADA,
       ]);
     });
 
@@ -533,10 +533,16 @@ describe('maquina-estados: IDEXUD (matriz v5)', () => {
     expect(generales(pasos)).toEqual([EG.POR_SUSCRIBIR, EG.POR_SUSCRIBIR]);
   });
 
-  it('E7+E9: la firma del contratista pasa a SUSCRITO y sigue sola a la validación del supervisor', () => {
+  it('E7: la firma del contratista pasa a SUSCRITO; la validación del supervisor (E9) la registra el MID', () => {
     const pasos = pasosDeAprobacion(I, EI.EN_FIRMA_CONTRATISTA, ROLES.PROVEEDOR);
-    expect(destinos(pasos)).toEqual([EI.FIRMADO_CONTRATISTA, EI.EN_VALIDACION_FIRMA_SUPERVISOR]);
-    expect(generales(pasos)).toEqual([EG.SUSCRITO, EG.SUSCRITO]);
+    expect(destinos(pasos)).toEqual([EI.FIRMADO_CONTRATISTA]);
+    expect(generales(pasos)).toEqual([EG.SUSCRITO]);
+    const e9 = resolverTransicion(I, EI.FIRMADO_CONTRATISTA, EVENTOS.AUTOMATICO);
+    const e18 = resolverTransicion(I, EI.FIRMADO_JEFE, EVENTOS.AUTOMATICO);
+    expect(e9?.destino).toBe(EI.EN_VALIDACION_FIRMA_SUPERVISOR);
+    expect(e18?.destino).toBe(EI.MINUTA_APROBADA);
+    expect(registraElServidor(e9!)).toBe(true);
+    expect(registraElServidor(e18!)).toBe(true);
   });
 
   it('E10+E12: el supervisor valida la firma y envía la minuta al abogado (a) en un clic', () => {
