@@ -215,6 +215,81 @@ describe('PasoInfoPresupuestalComponent', () => {
       expect(putCdp).not.toHaveBeenCalled();
     });
 
+    describe('CDP elegido sin asociar al guardar el paso (#450, D17)', () => {
+      const prepararGuardado = () => {
+        Object.defineProperty(component.form, 'valid', { get: () => true });
+        jest.spyOn(crud(), 'getOrdenadores').mockReturnValue(of({ Data: [{ id: 5 }] }));
+        const putOrdenador = jest.spyOn(crud(), 'putOrdenadorContrato').mockReturnValue(of({ Data: { id: 5 } }));
+        const put = jest.spyOn(crud(), 'put').mockReturnValue(of({ Data: { id: 31 } }));
+        const postCdp = jest.spyOn(crud(), 'postCdp');
+        const alertas = TestBed.inject(AlertService) as unknown as Record<string, jest.Mock>;
+        const avanza = jest.fn();
+        component.nextStep.subscribe(avanza);
+        return { putOrdenador, put, postCdp, alertas, avanza };
+      };
+
+      it('no guarda, no dice que guardó ni avanza, y pide asociar o quitar el CDP', async () => {
+        component.cdpsContrato = [];
+        component.selectedCDP = [cdpFinanciera('328', '12000000')];
+        const { putOrdenador, put, postCdp, alertas, avanza } = prepararGuardado();
+
+        await component.guardarYContinuar();
+
+        expect(put).not.toHaveBeenCalled();
+        expect(putOrdenador).not.toHaveBeenCalled();
+        expect(postCdp).not.toHaveBeenCalled();
+        expect(alertas['showSuccessAlert']).not.toHaveBeenCalled();
+        expect(avanza).not.toHaveBeenCalled();
+        expect(alertas['showErrorAlert']).toHaveBeenCalledWith(expect.stringContaining('328'), 'CDP sin asociar');
+        expect(alertas['showErrorAlert'].mock.calls[0][0]).toContain('Asociar CDP');
+      });
+
+      it('con uno asociado y otro no, tampoco guarda y nombra solo el que falta', async () => {
+        component.cdpsContrato = [guardadoCrud(10, 28, 2500000)];
+        component.selectedCDP = [cdpFinanciera('28', '2500000', 2500000), cdpFinanciera('329', '800000')];
+        const { put, alertas, avanza } = prepararGuardado();
+
+        await component.guardarYContinuar();
+
+        expect(put).not.toHaveBeenCalled();
+        expect(avanza).not.toHaveBeenCalled();
+        const mensaje = alertas['showErrorAlert'].mock.calls[0][0] as string;
+        expect(mensaje).toContain('329');
+        expect(mensaje).not.toContain('28,');
+      });
+
+      it('después de «Asociar CDP» guarda y avanza', async () => {
+        component.cdpsContrato = [];
+        component.selectedCDP = [cdpFinanciera('328', '12000000')];
+        const { put, alertas, avanza } = prepararGuardado();
+        jest.spyOn(crud(), 'postCdp').mockReturnValue(of({ Data: guardadoCrud(9, 328, 12000000) }));
+
+        await component.guardarListaCDP();
+        alertas['showSuccessAlert'].mockClear();
+        await component.guardarYContinuar();
+
+        expect(put).toHaveBeenCalledTimes(1);
+        expect(alertas['showSuccessAlert']).toHaveBeenCalledWith(
+          'La información presupuestal se ha guardado correctamente',
+          'Datos guardados'
+        );
+        expect(avanza).toHaveBeenCalledTimes(1);
+      });
+
+      it('si se quita el CDP de la tabla, guarda y avanza', async () => {
+        component.cdpsContrato = [];
+        const cdp = cdpFinanciera('328', '12000000');
+        component.selectedCDP = [cdp];
+        const { put, avanza } = prepararGuardado();
+
+        await component.eliminarCDP(cdp);
+        await component.guardarYContinuar();
+
+        expect(put).toHaveBeenCalledTimes(1);
+        expect(avanza).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it('hace PUT del valor vigente cuando el CRUD lo tiene en null (contratos guardados antes de la columna)', async () => {
       component.cdpsContrato = [guardadoCrud(10, 28, null)];
       component.selectedCDP = [cdpFinanciera('28', '2500000', 2500000)];
