@@ -5,8 +5,9 @@ import { environment } from 'src/environments/environment';
  *
  * Cada fila reproduce una fila de las matrices validadas de la documentación
  * (Rectoría, IDEXUD). En Rectoría la máquina termina en MINUTA_APROBADA, que el MID registra
- * sin actor cuando firman las dos partes (C17); en IDEXUD también, de forma automática cuando
- * firma el jefe de la Oficina de Extensión (E18).
+ * sin actor cuando firman las dos partes (C17); en IDEXUD también, cuando firma el jefe de la
+ * Oficina de Extensión (E18).
+ * Los pasos sin actor (C17, E9, E18) los registra el MID en la misma solicitud de la firma.
  * El tramo posterior (registro de la póliza y acta de aprobación) no se incluye.
  * Una transición que no figura en la tabla no está permitida.
  */
@@ -301,7 +302,7 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
     estadoGeneral: EG.POR_SUSCRIBIR,
   },
   {
-    // E9: se encadena a la firma del contratista.
+    // E9: lo registra el MID en la misma solicitud de la firma del contratista (E7).
     origen: [EI.FIRMADO_CONTRATISTA],
     evento: EVENTOS.AUTOMATICO,
     actividad: 'Sin etiqueta en el diagrama',
@@ -379,7 +380,8 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
     estadoGeneral: EG.POR_SUSCRIBIR,
   },
   {
-    // E18: se encadena a la firma del jefe (ya firmó el contratista en E7). Fin de la máquina.
+    // E18: lo registra el MID en la misma solicitud de la firma del jefe (E16); el contratista
+    // ya firmó en E7. Fin de la máquina.
     origen: [EI.FIRMADO_JEFE],
     evento: EVENTOS.AUTOMATICO,
     actividad: 'SÍ (Ambas firmas completas)',
@@ -417,12 +419,13 @@ export function resolverTransicion(
 }
 
 /**
- * Fila que registra el MID y no el MF: el paso automático que depende de que la ronda tenga
- * las dos firmas (C17 de Rectoría, → MINUTA_APROBADA). El MID la registra en la misma
- * solicitud de la segunda firma y rechaza que un cliente la envíe.
+ * Fila que registra el MID y no el MF: el paso automático tras una firma. En Rectoría, C17
+ * (→ MINUTA_APROBADA, cuando la ronda tiene las dos firmas); en IDEXUD, E9 (→ validación de
+ * firma del supervisor) y E18 (→ MINUTA_APROBADA). El MID la registra en la misma solicitud
+ * de la firma y rechaza que un cliente la envíe.
  */
 export function registraElServidor(t: TransicionEstado): boolean {
-  return t.evento === EVENTOS.AUTOMATICO && t.firmas === 'completas';
+  return t.evento === EVENTOS.AUTOMATICO;
 }
 
 /** Id de un estado que no existe en Parámetros (p. ej. los estados anteriores de IDEXUD en 0). */
@@ -517,11 +520,11 @@ const EVENTOS_ENCADENADOS: Evento[] = [
 
 /**
  * Transiciones que registra la aprobación del actor en turno, en orden: la de aprobar,
- * revisar o firmar y, si desde su destino sigue un envío o un paso automático del mismo
- * actor (o sin actor), también esa (un clic, dos estados). Si en ese estado el actor solo
- * puede enviar, ese envío es el paso.
- * La segunda firma de Rectoría es un solo paso: el cierre (C17, MINUTA_APROBADA) lo registra
- * el MID en la misma solicitud. Devuelve `[]` si no está permitida.
+ * revisar o firmar y, si desde su destino sigue un envío del mismo actor, también esa (un
+ * clic, dos estados). Si en ese estado el actor solo puede enviar, ese envío es el paso.
+ * Las firmas que siguen con un paso automático son un solo paso: ese paso (C17 de Rectoría,
+ * E9 y E18 de IDEXUD) lo registra el MID en la misma solicitud. Devuelve `[]` si no está
+ * permitida.
  */
 export function pasosDeAprobacion(
   unidadEjecutora: number,
