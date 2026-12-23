@@ -137,7 +137,18 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   documentoIdentidadOrdenador: string | null = null;
   cargoIdOrdenador: number | null = null;
   idSicapitalOrdenador: number | null = null;
+  /** Cargo (rol) del ordenador: es el valor del select «Cargo Ordenador del Gasto». */
   ordenadorGastoId: number | null = null;
+  /**
+   * Llave del ordenador en ordenador_supervisor_mid (ordenadores/{id}): es lo que se guarda en
+   * ordenador_argo_id y lo que lee la minuta. No es el rol (#450).
+   */
+  ordenadorArgoId: number | null = null;
+  /** Nombre del ordenador guardado: se muestra aunque el cargo ya tenga otro ordenador vigente. */
+  private nombreOrdenadorGuardado: string | null = null;
+  /** El contrato tenía guardado el id del rol (formato anterior): al guardar se reemplaza por la llave. */
+  ordenadorConRolGuardado = false;
+  private rolesListos: Promise<boolean> = Promise.resolve(false);
   loadedData = signal<boolean>(false);
   private contratoCargadoId: number = 0;
   private cargandoPresupuestal: boolean = false;
@@ -168,7 +179,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     this.cargarCDPs();
     this.setupVigenciaListener();
     this.setupCdpListener();
-    this.CargarRolOrdenadores();
+    this.rolesListos = this.CargarRolOrdenadores().catch(() => false);
     this.loadInitialData();
 
     this.form.get('tipoMoneda')?.valueChanges.subscribe((id_moneda) => {
@@ -178,8 +189,10 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     });
 
     this.form.get('ordenadorGasto')?.valueChanges.subscribe((rol) => {
+      // Solo cuando el usuario elige un cargo: el ordenador guardado se pone sin emitir.
+      this.ordenadorArgoId = null;
+      this.nombreOrdenadorGuardado = null;
       if (rol) {
-        console.log('Si se llama a la función con el rol' + Number(rol));
         this.CargarOrdenadorActuales(Number(rol));
       }
     });
@@ -350,8 +363,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
             next: (response: any) => {
               const data = response?.Data?.[0];
               if (data && data.ordenador_argo_id) {
-                this.ordenadorGastoId = Number(data.ordenador_argo_id);
-                this.setOrdenadorGuardado();
+                this.cargarOrdenadorGuardado(data);
               }
             },
             error: () => {
@@ -377,7 +389,66 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   }
 
   private setOrdenadorGuardado() {
-    this.form.get('ordenadorGasto')?.setValue(this.ordenadorGastoId)
+    if (this.ordenadorGastoId == null) return;
+    this.form.get('ordenadorGasto')?.setValue(this.ordenadorGastoId, { emitEvent: false });
+    if (this.nombreOrdenadorGuardado) {
+      this.form.get('nombreOrdenador')?.setValue(this.nombreOrdenadorGuardado);
+    }
+  }
+
+  /**
+   * ordenador_argo_id guarda la llave del ordenador (ordenadores/{id}). Los contratos guardados
+   * antes de #450 tienen el id del rol (1 a 20). Como esos números también son llaves de
+   * ordenadores antiguos, un valor que es un rol se toma como llave solo si ese ordenador estaba
+   * vigente el día en que se guardó la fila; si no, es un rol guardado con el formato anterior.
+   * - Llave: cargo y nombre de ese ordenador, aunque hoy el cargo tenga otro.
+   * - Rol: se selecciona el cargo y se muestra el ordenador vigente, cuya llave se guarda al
+   *   guardar el paso (no se corrige nada sin que el usuario guarde).
+   */
+  private async cargarOrdenadorGuardado(fila: { ordenador_argo_id?: number | null; fecha_creacion?: string }): Promise<void> {
+    const valor = Number(fila.ordenador_argo_id);
+    const [ordenador] = await Promise.all([
+      Promise.resolve()
+        .then(() => firstValueFrom(this.ordenadoresSupervisoresMidService.getOrdenadorPorId(valor)))
+        .then((r: any) => (r?.Data && !Array.isArray(r.Data) ? r.Data : r?.Data?.[0]) ?? null)
+        .catch(() => null),
+      this.rolesListos,
+    ]);
+    const esRol = this.ordenadores.some((o) => Number(o.Id) === valor);
+    const dia = (fecha: unknown) => String(fecha ?? '').slice(0, 10);
+    const guardadoEl = dia(fila.fecha_creacion);
+    const vigenteAlGuardar =
+      !!ordenador &&
+      !!guardadoEl &&
+      dia(ordenador.fecha_inicio) <= guardadoEl &&
+      guardadoEl <= (dia(ordenador.fecha_fin) || '9999-12-31');
+
+    if (ordenador?.rol_id != null && (!esRol || vigenteAlGuardar)) {
+      this.ordenadorConRolGuardado = false;
+      this.ordenadorArgoId = valor;
+      this.ordenadorGastoId = Number(ordenador.rol_id);
+      this.nombreOrdenadorGuardado = ordenador.nombre_ordenador ?? null;
+      this.setOrdenadorGuardado();
+    } else if (esRol) {
+      this.ordenadorConRolGuardado = true;
+      this.ordenadorArgoId = null;
+      this.ordenadorGastoId = valor;
+      this.nombreOrdenadorGuardado = null;
+      this.setOrdenadorGuardado();
+      this.CargarOrdenadorActuales(valor);
+    }
+    this.cdRef.detectChanges();
+  }
+
+  /** Llave del ordenador vigente del cargo, si al guardar aún no se tiene. */
+  private async llaveOrdenador(rol: number | null): Promise<number | null> {
+    if (this.ordenadorArgoId) return this.ordenadorArgoId;
+    if (!rol) return null;
+    const respuesta: any = await firstValueFrom(this.ordenadoresSupervisoresMidService.getOrdenadorActuales(rol)).catch(
+      () => null
+    );
+    const id = Number(respuesta?.Status === 200 ? respuesta?.Data?.[0]?.id : NaN);
+    return Number.isFinite(id) && id > 0 ? id : null;
   }
 
   /** En modo visualización el formulario queda en solo lectura. */
@@ -414,10 +485,19 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       const contratoId = this.contratoGeneral()?.id as number;
 
       this.ordenadorGastoId = raw.ordenadorGasto as number;
+      // Se guarda la llave del ordenador, no el rol (#450).
+      const llaveOrdenador = await this.llaveOrdenador(this.ordenadorGastoId ? Number(this.ordenadorGastoId) : null);
+      if (!llaveOrdenador) {
+        this.alertService.showErrorAlert(
+          'No se pudo identificar el ordenador del gasto del cargo seleccionado. Vuelva a elegir el cargo.',
+          'Ordenador del gasto'
+        );
+        return;
+      }
 
       // Preparar datos para el POST de OrdenadorContrato
       const ordenadorContratoData: OrdenadorContratoData = {
-        ordenador_argo_id: this.ordenadorGastoId ? Number(this.ordenadorGastoId) : null,
+        ordenador_argo_id: llaveOrdenador,
         // No vienen del formulario: sin valor no se envían, un null en el PUT borra lo guardado.
         ...(this.idSicapitalOrdenador ? { ordenador_sicapital_id: Number(this.idSicapitalOrdenador) } : {}),
         ...(this.documentoIdentidadOrdenador ? { documento_identidad: this.documentoIdentidadOrdenador } : {}),
@@ -447,6 +527,8 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       await firstValueFrom(
         this.contratoGeneralCrudService.put(contratoId, formData)
       );
+      this.ordenadorArgoId = llaveOrdenador;
+      this.ordenadorConRolGuardado = false;
 
       await this.actualizarValoresATomar();
 
@@ -841,12 +923,14 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     this.ordenadoresSupervisoresMidService
       .getOrdenadorActuales(rol)
       .subscribe(async (response: any) => {
-        console.log('Respuesta de ordenadores', response);
-        if (response.Status === 200) {
+        if (response.Status === 200 && response.Data?.[0]) {
+          const id = Number(response.Data[0].id);
+          this.ordenadorArgoId = Number.isFinite(id) && id > 0 ? id : null;
           this.form
             .get('nombreOrdenador')
             ?.setValue(response.Data[0].nombre_ordenador);
         } else {
+          this.ordenadorArgoId = null;
           this.form.get('ordenadorGasto')?.reset();
           this.form.get('nombreOrdenador')?.reset();
           this.alertService.showErrorAlert(
