@@ -41,6 +41,7 @@ import {
   filtrarTiposContrato,
   resolverProcedimientoOtrosId,
 } from '../selectores-registro.utils';
+import { conservarCambiosSinGuardar } from '../cambios-sin-guardar';
 
 @Component({
     selector: 'app-paso-info-general',
@@ -83,6 +84,8 @@ export class PasoInfoGeneralComponent implements OnInit {
   maxDate: Date = new Date();
 
   private initialFormValue: any;
+  /** Contrato cuyos datos muestra el formulario. */
+  private contratoMostradoId: number | null = null;
   formSaved: boolean = false;
 
   get estimacionTermino(): string {
@@ -212,8 +215,14 @@ export class PasoInfoGeneralComponent implements OnInit {
 
   constructor() {
     effect(() => {
-      if (this.loadedData() && this.contratoGeneral()) {
-        this.setFormData();
+      const contrato = this.contratoGeneral();
+      if (this.loadedData() && contrato) {
+        // No se pisa lo que el usuario cambió y no ha guardado (#450, D15).
+        if (!conservarCambiosSinGuardar(this.formInfoGeneral, this.contratoMostradoId, contrato.id)) {
+          this.setFormData();
+          this.formInfoGeneral.markAsPristine();
+        }
+        this.contratoMostradoId = contrato.id ?? null;
         this.guardando.set(false);
       }
     });
@@ -833,6 +842,8 @@ export class PasoInfoGeneralComponent implements OnInit {
 
         this.initialFormValue = this.formInfoGeneral.value;
         this.formSaved = true;
+        // Lo guardado deja de ser un cambio pendiente: la recarga del contrato lo trae.
+        this.formInfoGeneral.markAsPristine();
         this.contratoGuardado.emit(response.Data.id);
         if (amparosSinDesactivar) {
           // Se queda en el paso para reintentar.

@@ -77,6 +77,150 @@ describe('PasoGarantiasComponent', () => {
     expect(component.filasFormArray.length).toBe(countBefore - 1);
   });
 
+  describe('lo escrito sin guardar al recargar el contrato (#450, D15)', () => {
+    const guardado = (suficiencia: number) =>
+      of({ Success: true, Status: '200', Data: [{ id: 1, amparo_id: 2, tipo_valor_amparo_id: 2, suficiencia, descripcion: 'Cumplimiento' }] });
+    const porcentaje = () => component.filasFormArray.at(0).get('suficienciaPorcentaje');
+    const recargar = async (contrato: any) => {
+      fixture.componentRef.setInput('contratoGeneral', contrato);
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+
+    beforeEach(async () => {
+      mockPolizasService.getAmparos.mockReturnValue(guardado(10));
+      fixture.detectChanges();
+      await fixture.whenStable();
+    });
+
+    it('guardar otro paso no pisa el porcentaje escrito y sin guardar', async () => {
+      expect(porcentaje()?.value).toBe(10);
+      porcentaje()?.setValue(20);
+      porcentaje()?.markAsDirty();
+      await recargar({ id: 100, plazo_ejecucion: 8 });
+      expect(porcentaje()?.value).toBe(20);
+    });
+
+    it('una fila agregada sin guardar sigue después de recargar', async () => {
+      component.agregarFila();
+      await recargar({ id: 100, plazo_ejecucion: 8 });
+      expect(component.filasFormArray.length).toBe(2);
+    });
+
+    it('sin cambios, la recarga trae lo guardado', async () => {
+      mockPolizasService.getAmparos.mockReturnValue(guardado(30));
+      await recargar({ id: 100, plazo_ejecucion: 8 });
+      expect(porcentaje()?.value).toBe(30);
+      expect(component.form.dirty).toBe(false);
+    });
+
+    it('otro contrato se carga aunque haya cambios sin guardar', async () => {
+      porcentaje()?.setValue(20);
+      porcentaje()?.markAsDirty();
+      mockPolizasService.getAmparos.mockReturnValue(guardado(40));
+      await recargar({ id: 101 });
+      expect(porcentaje()?.value).toBe(40);
+    });
+
+    it('sin amparos guardados, recargar no agrega otra fila vacía', async () => {
+      mockPolizasService.getAmparos.mockReturnValue(of({ Success: true, Status: '200', Data: [] }));
+      await recargar({ id: 102 });
+      await recargar({ id: 102, plazo_ejecucion: 8 });
+      expect(component.filasFormArray.length).toBe(1);
+    });
+  });
+
+  describe('porcentaje del amparo (#450)', () => {
+    const campo = (valor: string, inicio: number, fin = inicio) => {
+      const input = document.createElement('input');
+      input.value = valor;
+      input.setSelectionRange(inicio, fin);
+      return input;
+    };
+    const tecla = (key: string, target: HTMLInputElement, extra: Partial<KeyboardEvent> = {}) =>
+      ({ key, target, ctrlKey: false, metaKey: false, preventDefault: jest.fn(), ...extra }) as unknown as KeyboardEvent;
+    const pegado = (texto: string, target: HTMLInputElement) =>
+      ({
+        target,
+        clipboardData: { getData: () => texto },
+        preventDefault: jest.fn(),
+      }) as unknown as ClipboardEvent;
+
+    it('permite reemplazar el valor seleccionado (10 seleccionado + 2 = 2)', () => {
+      const ev = tecla('2', campo('10', 0, 2));
+      component.onlyNumbersFrom1To100(ev, '10');
+      expect(ev.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it('reemplaza solo la parte seleccionada y mantiene el rango de 1 a 100', () => {
+      const a = tecla('5', campo('10', 0, 1)); // 50
+      component.onlyNumbersFrom1To100(a, '10');
+      expect(a.preventDefault).not.toHaveBeenCalled();
+
+      const b = tecla('0', campo('10', 0, 2)); // 0
+      component.onlyNumbersFrom1To100(b, '10');
+      expect(b.preventDefault).toHaveBeenCalled();
+
+      const c = tecla('0', campo('10', 2)); // 100
+      component.onlyNumbersFrom1To100(c, '10');
+      expect(c.preventDefault).not.toHaveBeenCalled();
+
+      const d = tecla('1', campo('100', 3)); // 1001
+      component.onlyNumbersFrom1To100(d, '100');
+      expect(d.preventDefault).toHaveBeenCalled();
+
+      const e = tecla('a', campo('', 0));
+      component.onlyNumbersFrom1To100(e, '');
+      expect(e.preventDefault).toHaveBeenCalled();
+    });
+
+    it('deja pasar Ctrl+V para que se pueda pegar', () => {
+      const ev = tecla('v', campo('10', 0, 2), { ctrlKey: true });
+      component.onlyNumbersFrom1To100(ev, '10');
+      expect(ev.preventDefault).not.toHaveBeenCalled();
+    });
+
+    it('al pegar acepta solo un resultado entero entre 1 y 100', () => {
+      const casos: Array<[string, HTMLInputElement, string, boolean]> = [
+        ['45', campo('10', 0, 2), '10', true], // 45
+        [' 30 ', campo('', 0), '', true], // 30
+        ['150', campo('10', 0, 2), '10', false],
+        ['abc', campo('', 0), '', false],
+        ['2.5', campo('', 0), '', false],
+        ['5', campo('10', 2), '10', false], // 105
+        ['0', campo('', 0), '', false],
+      ];
+      for (const [texto, input, actual, permitido] of casos) {
+        const ev = pegado(texto, input);
+        component.pegarPorcentaje(ev, actual);
+        expect([texto, (ev.preventDefault as jest.Mock).mock.calls.length === 0]).toEqual([texto, permitido]);
+      }
+    });
+
+    it('el formulario exige un entero de 1 a 100', () => {
+      component.agregarFila();
+      const control = component.filasFormArray.at(0).get('suficienciaPorcentaje')!;
+      for (const [valor, valido] of [['150', false], ['0', false], ['2.5', false], ['20', true], [100, true]] as const) {
+        control.setValue(valor as any);
+        expect([valor, control.valid]).toEqual([valor, valido]);
+      }
+    });
+
+    it('en SMLV no cambia: sigue sin aceptar Ctrl+V ni el cero inicial', () => {
+      const pegar = tecla('v', campo('', 0), { ctrlKey: true });
+      component.onlyPositiveIntegers(pegar, '');
+      expect(pegar.preventDefault).toHaveBeenCalled();
+
+      const cero = tecla('0', campo('', 0));
+      component.onlyPositiveIntegers(cero, '');
+      expect(cero.preventDefault).toHaveBeenCalled();
+
+      const mil = tecla('0', campo('100', 3));
+      component.onlyPositiveIntegers(mil, '100');
+      expect(mil.preventDefault).not.toHaveBeenCalled();
+    });
+  });
+
   describe('guardarYContinuar y manejo de respuestas del MID', () => {
     function poblarFila(amparoId: number, suficiencia = '10', descripcion = 'Garantía de prueba') {
       component.agregarFila();

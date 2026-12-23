@@ -231,6 +231,42 @@ describe('PasoInfoGeneralComponent: guardado', () => {
     expect(crud['post']).toHaveBeenCalledWith(expect.objectContaining({ vigencia_id: 9001 }));
   });
 
+  describe('lo escrito sin guardar al recargar el contrato (#450, D15)', () => {
+    const plazo = () => component.formInfoGeneral.get('plazoEjecucion');
+    const escribirPlazo = (valor: number) => {
+      plazo()?.setValue(valor);
+      plazo()?.markAsDirty();
+    };
+    const recargar = (contrato: any) => {
+      fixture.componentRef.setInput('contratoGeneral', contrato);
+      fixture.detectChanges();
+    };
+
+    it('guardar otro paso no pisa el plazo escrito y sin guardar', async () => {
+      await montar({ ...existente, plazo_ejecucion: 5 });
+      expect(plazo()?.value).toBe(5);
+      escribirPlazo(8);
+      recargar({ ...existente, plazo_ejecucion: 5, objeto: 'Guardado en el paso 3' });
+      expect(plazo()?.value).toBe(8);
+    });
+
+    it('después de guardar el paso, la recarga muestra lo guardado', async () => {
+      await montar({ ...existente, plazo_ejecucion: 5 });
+      escribirPlazo(8);
+      await guardar();
+      expect(component.formInfoGeneral.dirty).toBe(false);
+      recargar({ ...existente, plazo_ejecucion: 9 });
+      expect(plazo()?.value).toBe(9);
+    });
+
+    it('otro contrato se carga aunque haya cambios sin guardar', async () => {
+      await montar({ ...existente, plazo_ejecucion: 5 });
+      escribirPlazo(8);
+      recargar({ id: 43, unidad_ejecutora_id: 1, plazo_ejecucion: 3 });
+      expect(plazo()?.value).toBe(3);
+    });
+  });
+
   describe('selectores deshabilitados por tener una sola opción', () => {
     // app-searchable-select deshabilita el control cuando la lista trae una sola opción
     // (la unidad ejecutora de un abogado con una sola unidad permitida).

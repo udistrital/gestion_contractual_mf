@@ -5,6 +5,7 @@ import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-cr
 import { AlertService } from 'src/app/services/alert.service';
 import { Subscription } from "rxjs";
 import { ContratoGeneral } from 'src/app/types/types';
+import { conservarCambiosSinGuardar } from '../cambios-sin-guardar';
 
 interface CDP {
   vigencia: string;
@@ -73,12 +74,20 @@ export class PasoObligacionesComponent implements OnInit, OnDestroy {
 
     effect(() => {
       const c = this.contratoGeneral();
-      if (c) {
+      // No se pisa lo que el usuario cambió y no ha guardado (#450, D15).
+      if (c && !conservarCambiosSinGuardar(this.form, this.contratoMostradoId, c.id)) {
         this.updateFormWithCDPData();
+        this.form.markAsPristine();
+      }
+      if (c) {
+        this.contratoMostradoId = c.id ?? null;
       }
       this.aplicarModoVisualizacion();
     });
   }
+
+  /** Contrato cuyos datos muestra el formulario. */
+  private contratoMostradoId: number | null = null;
 
   ngOnInit() {
     this.cdpSubscription = this.cdpService.cdp$.subscribe(data => {
@@ -387,6 +396,8 @@ export class PasoObligacionesComponent implements OnInit, OnDestroy {
           this.contratoService.put(this.contratoGeneral()?.id as number, obligacionesData).subscribe({
             next: (response) => {
               if (response.Success) {
+                // Lo guardado deja de ser un cambio pendiente: la recarga del contrato lo trae.
+                this.form.markAsPristine();
                 this.alertService.showSuccessAlert('Obligaciones guardadas exitosamente.');
                 this.contratoGuardado.emit();
                 this.stepCompleted.emit(true);

@@ -24,6 +24,7 @@ import { finalize, takeUntil } from 'rxjs/operators';
 import { environment } from 'src/environments/environment';
 import { ApiResponse, ContratistaResponse, ContratoGeneral, DatosContratista, ParametroResponse, ProveedorObject } from 'src/app/types/types';
 import { AlertService } from 'src/app/services/alert.service';
+import { conservarCambiosSinGuardar } from '../cambios-sin-guardar';
 
 
 @Component({
@@ -344,7 +345,10 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
     const contratoId = this.contratoGeneral()?.id;
     if (!contratoId || this.contratoCargadoId === contratoId || this.cargandoContratista) return;
 
+    const contratoAnterior = this.contratoCargadoId;
     this.contratoCargadoId = contratoId;
+    // Recién creado el contrato, no se pisan la clase ni el documento que el usuario ya eligió (#450, D15).
+    if (conservarCambiosSinGuardar(this.form, contratoAnterior, contratoId)) return;
     this.cargandoContratista = true;
 
     const docFallback =
