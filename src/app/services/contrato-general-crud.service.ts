@@ -181,12 +181,6 @@ export class ContratoGeneralCrudService {
     return this.requestManager.put(`${RECURSOS_CRUD.supervisorContrato}/${id}`, data as any);
   }
 
-  /** Borrado lógico en el CRUD: DELETE /v1/supervisores/{id} deja activo = false. */
-  deleteSupervisor(id: number): Observable<any> {
-    this.requestManager.setPath('GESTION_CONTRACTUAL_CRUD_SERVICE');
-    return this.requestManager.delete(RECURSOS_CRUD.supervisorContrato, id);
-  }
-
   /** Ids de los contratos activos de la vigencia. `fields` solo acepta PascalCase. */
   getContratosPorVigencia(year: string | null): Observable<any> {
     return this.vigenciaService.vigenciaId(year ?? '').pipe(

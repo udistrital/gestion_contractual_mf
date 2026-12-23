@@ -305,7 +305,6 @@ describe('Guardado de los pasos con el CRUD', () => {
         put: jest.fn().mockReturnValue(of(ok({ id: 42 }))),
         putSupervisor: jest.fn().mockReturnValue(of(ok({ id: 1 }))),
         postSupervisor: jest.fn().mockReturnValue(of(ok({ id: 9 }))),
-        deleteSupervisor: jest.fn().mockReturnValue(of(ok({ Id: 1 }))),
       };
       TestBed.configureTestingModule({
         declarations: [PasoSupervisoresComponent],
@@ -490,77 +489,6 @@ describe('Guardado de los pasos con el CRUD', () => {
         await component.guardarSupervisores();
         expect(crud['postSupervisor']).toHaveBeenCalledTimes(1);
         expect(crud['putSupervisor']).toHaveBeenCalledWith(9, expect.any(Object));
-      });
-    });
-
-    describe('quitar un supervisor ya guardado (#450)', () => {
-      const segundo = { ...supervisorGuardado, id: 2, documento: 1000000006, dependencia_id: 21, digito_verificacion: 4 };
-
-      async function montarDos() {
-        await montar([supervisorGuardado, segundo]);
-        component.supervisorLegacy[0] = { documento: '1000000004' };
-        component.supervisorLegacy[1] = { documento: '1000000006' };
-        // El CRUD responde el PUT con el registro y su mismo id.
-        crud['putSupervisor'].mockImplementation((id: number) => of(ok({ id })));
-        jest.spyOn(component.form.get('supervisores')!, 'invalid', 'get').mockReturnValue(false);
-      }
-
-      it('lo desactiva con DELETE y el que queda conserva su id: PUT, sin POST', async () => {
-        await montarDos();
-        expect(component.supervisoresIds).toEqual([1, 2]);
-
-        component.eliminarSupervisor(0);
-        await component.guardarSupervisores();
-
-        expect(crud['deleteSupervisor']).toHaveBeenCalledTimes(1);
-        expect(crud['deleteSupervisor']).toHaveBeenCalledWith(1);
-        expect(crud['putSupervisor']).toHaveBeenCalledTimes(1);
-        expect(crud['putSupervisor']).toHaveBeenCalledWith(
-          2,
-          expect.objectContaining({ documento: 1000000006, dependencia_id: 21 })
-        );
-        expect(crud['postSupervisor']).not.toHaveBeenCalled();
-        expect(component.supervisoresIds).toEqual([2]);
-        expect(component.supervisoresQuitados).toEqual([]);
-      });
-
-      it('quitar el segundo deja el primero con su id', async () => {
-        await montarDos();
-        component.eliminarSupervisor(1);
-        await component.guardarSupervisores();
-        expect(crud['deleteSupervisor']).toHaveBeenCalledWith(2);
-        expect(crud['putSupervisor']).toHaveBeenCalledWith(1, expect.objectContaining({ dependencia_id: 20 }));
-        expect(crud['postSupervisor']).not.toHaveBeenCalled();
-      });
-
-      it('si el DELETE falla avisa, no toca el resto y lo reintenta en el siguiente guardado', async () => {
-        await montarDos();
-        crud['deleteSupervisor'].mockReturnValueOnce(throwError(() => ({ status: 500 })));
-        component.eliminarSupervisor(0);
-
-        await component.guardarSupervisores();
-        const alertas = TestBed.inject(AlertService) as unknown as ReturnType<typeof alertServiceMock>;
-        expect(alertas.showErrorAlert).toHaveBeenCalled();
-        expect(crud['putSupervisor']).not.toHaveBeenCalled();
-        expect(component.supervisoresQuitados).toEqual([1]);
-
-        await component.guardarSupervisores();
-        expect(crud['deleteSupervisor']).toHaveBeenCalledTimes(2);
-        expect(crud['deleteSupervisor']).toHaveBeenLastCalledWith(1);
-        expect(crud['putSupervisor']).toHaveBeenCalledWith(2, expect.anything());
-        expect(crud['postSupervisor']).not.toHaveBeenCalled();
-        expect(component.supervisoresQuitados).toEqual([]);
-      });
-
-      it('quitar una fila que no se había guardado no llama al DELETE', async () => {
-        await montar([supervisorGuardado]);
-        component.agregarSupervisor();
-        component.eliminarSupervisor(1);
-        component.supervisorLegacy[0] = { documento: '1000000004' };
-        jest.spyOn(component.form.get('supervisores')!, 'invalid', 'get').mockReturnValue(false);
-        await component.guardarSupervisores();
-        expect(crud['deleteSupervisor']).not.toHaveBeenCalled();
-        expect(crud['putSupervisor']).toHaveBeenCalledWith(1, expect.anything());
       });
     });
 
