@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import * as CryptoJS from 'crypto-js';
 import { secretKey } from '../../src/app/core/constants/secret-key';
+import { environment as environmentLocal } from '../../src/environments/environment.local';
 import { CORE_MF_STUB, responderServicioExterno } from '../support/servicios-simulados';
 import {
   BORRADOR,
@@ -662,8 +663,13 @@ test('IDEXUD conserva el comportamiento de hoy, enviando los campos nuevos', asy
   await page.getByRole('button', { name: /Registrar$/ }).click();
   await expect(page.locator('.swal2-popup')).toContainText('se generará el acta');
   await confirmarSwal();
-  await expect(page.getByText('Póliza registrada y acta de aprobación guardada')).toBeVisible();
-  expect(gestor.subidas).toBe(subidas + 1);
-  expect(minuta.actas.at(-1)).toMatch(new RegExp(`^${CONTRATO_IDEXUD}\\?poliza_id=\\d+$`));
+  if (environmentLocal.TIPO_DOCUMENTO_ID_PARAMETROS.ACTA_APROBACION_POLIZA) {
+    await expect(page.getByText('Póliza registrada y acta de aprobación guardada')).toBeVisible();
+    expect(gestor.subidas).toBe(subidas + 1);
+    expect(minuta.actas.at(-1)).toMatch(new RegExp(`^${CONTRATO_IDEXUD}\\?poliza_id=\\d+$`));
+  } else {
+    await expect(page.getByText('no se guardó el acta de aprobación: El tipo de documento del acta')).toBeVisible();
+    expect(gestor.subidas).toBe(subidas);
+  }
   await capturar('idexud-como-hoy');
 });

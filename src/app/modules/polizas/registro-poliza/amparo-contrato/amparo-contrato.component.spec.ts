@@ -3,7 +3,10 @@ import { of, throwError } from 'rxjs';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { AmparoContratoComponent } from './amparo-contrato.component';
-import { PolizasService } from 'src/app/services/polizas.service';
+import {
+  PolizasService,
+  TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR,
+} from 'src/app/services/polizas.service';
 import { ParametrosService } from 'src/app/services/parametros.service';
 import { AlertService } from 'src/app/services/alert.service';
 import * as visorPdf from 'src/app/utils/visor-pdf';
@@ -46,6 +49,7 @@ describe('AmparoContratoComponent', () => {
           of({ Status: '200', res: { Id: 10, Enlace: 'enlace-nuxeo' } })
         ),
       registrarDocumentoActa: jest.fn().mockReturnValue(of({ Success: true })),
+      tipoDocumentoActa: jest.fn().mockReturnValue(4321),
     };
     parametrosService = {
       get: jest.fn().mockReturnValue(of({ Data: [] })),
@@ -472,6 +476,32 @@ describe('AmparoContratoComponent', () => {
       expect(polizasService.registrarDocumentoActa).not.toHaveBeenCalled();
       expect(snackBar.open).toHaveBeenCalledWith(
         'Amparos registrados, pero no se pudo guardar el acta en el gestor documental',
+        'Cerrar',
+        expect.anything()
+      );
+    });
+
+    it('sin tipo de documento del acta registra los amparos y no genera, sube ni registra el acta', async () => {
+      (polizasService.getAmparosContratoMid as jest.Mock).mockReturnValue(
+        of({ Data: [{ ...amparoBase, id: 1, poliza_id: 1 }] })
+      );
+      (polizasService.tipoDocumentoActa as jest.Mock).mockReturnValue(null);
+      component.polizaId = 1;
+      component.contratoId = '5';
+      component.amparosFormArray.at(0).patchValue({
+        valor: '100',
+        fecha_inicio: new Date(),
+        fecha_fin: new Date(),
+      });
+
+      await component.registrarAmparos();
+
+      expect(polizasService.putAmparo).toHaveBeenCalled();
+      expect(polizasService.getActaAprobacionPoliza).not.toHaveBeenCalled();
+      expect(polizasService.subirActa).not.toHaveBeenCalled();
+      expect(polizasService.registrarDocumentoActa).not.toHaveBeenCalled();
+      expect(snackBar.open).toHaveBeenCalledWith(
+        `Amparos registrados, pero no se guardó el acta de aprobación: ${TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR}`,
         'Cerrar',
         expect.anything()
       );
