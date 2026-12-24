@@ -10,6 +10,7 @@ import { RolService } from 'src/app/services/rol.service';
 import { AlertService } from 'src/app/services/alert.service';
 import { PasoInfoGeneralComponent } from './paso-info-general/paso-info-general.component';
 import { RegistroContratoComponent } from './registro-contrato.component';
+import { AmparosRequeridosService, MENSAJE_FALTAN_AMPAROS } from 'src/app/services/amparos-requeridos.service';
 
 describe('RegistroContratoComponent', () => {
   let component: RegistroContratoComponent;
@@ -31,6 +32,30 @@ describe('RegistroContratoComponent', () => {
     fixture = TestBed.createComponent(RegistroContratoComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  describe('finalizar con póliza', () => {
+    const conContrato = (motivo: string | null) => {
+      const amparos = TestBed.inject(AmparosRequeridosService);
+      jest.spyOn(amparos, 'motivoBloqueo').mockReturnValue(of(motivo));
+      (component as any).contratoGeneral = { id: 9 };
+      return amparos;
+    };
+
+    it('sin amparos cuando aplica póliza no finaliza y muestra el motivo', async () => {
+      const amparos = conContrato(MENSAJE_FALTAN_AMPAROS);
+      const alerta = jest.spyOn(TestBed.inject(AlertService), 'showErrorAlert').mockImplementation(() => Promise.resolve() as any);
+      await component.finalizarRegistroContrato();
+      expect(amparos.motivoBloqueo).toHaveBeenCalledWith(9);
+      expect(alerta).toHaveBeenCalledWith(MENSAJE_FALTAN_AMPAROS, 'No se puede finalizar');
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
+
+    it('con amparos, o sin póliza, finaliza y vuelve a la consulta', async () => {
+      conContrato(null);
+      await component.finalizarRegistroContrato();
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/gestion-contractual/contratos/consultar']);
+    });
   });
 
   it('should create', () => {
