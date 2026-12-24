@@ -5,8 +5,9 @@ import { environment } from 'src/environments/environment';
  *
  * Cada fila reproduce una fila de las matrices validadas de la documentación
  * (Rectoría, IDEXUD). En Rectoría la máquina termina en MINUTA_APROBADA, que el MID registra
- * sin actor cuando firman las dos partes (C17); en IDEXUD, en FIRMAS_COMPLETAS, cuando el
- * abogado (a) revisa el contrato firmado por las partes y no requiere modificación.
+ * sin actor cuando firman las dos partes (C17); en IDEXUD también, cuando firma el jefe de la
+ * Oficina de Extensión (E18).
+ * Los pasos sin actor (C17, E9, E18) los registra el MID en la misma solicitud de la firma.
  * El tramo posterior (registro de la póliza y acta de aprobación) no se incluye.
  * Una transición que no figura en la tabla no está permitida.
  */
@@ -18,6 +19,7 @@ export const ROLES = {
   JEFE_RECTORIA: 'JEFE_CONTRATACION_RECTOR',
   ABOGADO_IDEXUD: 'ABOGADO_CONTRATACION_IDEXUD',
   JEFE_IDEXUD: 'JEFE_CONTRATACION_IDEXUD',
+  SUPERVISOR: 'SUPERVISOR',
   ORDENADOR: 'ORDENADOR_DEL_GASTO',
   PROVEEDOR: 'PROVEEDOR',
 } as const;
@@ -36,6 +38,10 @@ export const EVENTOS = {
   CONTINUAR_SIN_APROBACION: 'continuar-sin-aprobacion',
   /** Rectoría: la parte que toma el contrato para firmarlo lo bloquea para la otra (C9, C10, C15, C16). */
   TOMAR_PARA_FIRMA: 'tomar-para-firma',
+  // IDEXUD (matriz v5): envíos a revisión del supervisor, del abogado y del jefe.
+  ENVIAR_A_SUPERVISOR: 'enviar-a-supervisor',
+  ENVIAR_A_ABOGADO: 'enviar-a-abogado',
+  ENVIAR_A_FIRMA_JEFE: 'enviar-a-firma-jefe',
   /** Paso sin actividad ni actor en el diagrama. */
   AUTOMATICO: 'automatico',
 } as const;
@@ -221,81 +227,68 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
   {
     origen: [null],
     evento: EVENTOS.REGISTRAR,
-    actividad: 'Registrar Contrato por Abogado (a)',
+    actividad: 'Actualizar minuta en el sistema',
     roles: [ROLES.ABOGADO_IDEXUD],
     destino: EI.BORRADOR,
     estadoGeneral: EG.POR_SUSCRIBIR,
   },
   {
+    // E2 desde BORRADOR y E19 desde RECHAZADO (el abogado ajusta la minuta).
     origen: BORRADOR_O_RECHAZADO,
-    evento: EVENTOS.ENVIAR_A_JEFE,
-    actividad: 'Contrato Registrado, Enviar Aprobación Jefe Oficina',
+    evento: EVENTOS.ENVIAR_A_SUPERVISOR,
+    actividad: 'Enviar a revisión',
     roles: [ROLES.ABOGADO_IDEXUD],
-    destino: EI.EN_REVISION_JEFE,
+    destino: EI.EN_REVISION_SUPERVISOR,
     estadoGeneral: EG.POR_SUSCRIBIR,
   },
   {
+    // E3 desde BORRADOR y E20 desde RECHAZADO.
     origen: BORRADOR_O_RECHAZADO,
     evento: EVENTOS.DECLINAR,
-    actividad: 'Declinar Contrato',
+    actividad: 'Declinar trámite',
     roles: [ROLES.ABOGADO_IDEXUD],
     destino: EI.DECLINADO,
     estadoGeneral: EG.DECLINADO,
   },
   {
-    origen: [EI.EN_REVISION_JEFE],
+    // E20: el contratista también puede declinar el trámite rechazado.
+    origen: [EI.RECHAZADO],
+    evento: EVENTOS.DECLINAR,
+    actividad: '¿Se Ajusta Minuta?',
+    roles: [ROLES.PROVEEDOR],
+    destino: EI.DECLINADO,
+    estadoGeneral: EG.DECLINADO,
+  },
+  {
+    origen: [EI.EN_REVISION_SUPERVISOR],
     evento: EVENTOS.APROBAR,
-    actividad: 'Revisar y Aprobar Contrato y documentos',
-    roles: [ROLES.JEFE_IDEXUD],
-    destino: EI.APROBADO_JEFE,
+    actividad: '¿Aprueba Minuta?',
+    roles: [ROLES.SUPERVISOR],
+    destino: EI.APROBADO_SUPERVISOR,
     estadoGeneral: EG.POR_SUSCRIBIR,
   },
   {
-    origen: [EI.EN_REVISION_JEFE],
+    origen: [EI.EN_REVISION_SUPERVISOR],
     evento: EVENTOS.RECHAZAR,
-    actividad: 'Revisar y Aprobar Contrato y documentos',
-    roles: [ROLES.JEFE_IDEXUD],
+    actividad: '¿Aprueba Minuta?',
+    roles: [ROLES.SUPERVISOR],
     destino: EI.RECHAZADO,
     estadoGeneral: EG.POR_SUSCRIBIR,
   },
   {
-    origen: [EI.APROBADO_JEFE],
-    evento: EVENTOS.ENVIAR_A_ORDENADOR,
-    actividad: 'Enviar Contrato a Ordenador del Gasto',
-    roles: [ROLES.JEFE_IDEXUD],
-    destino: EI.EN_REVISION_ORDENADOR,
-    estadoGeneral: EG.SUSCRITO,
-    pendiente: ['P9'],
-  },
-  {
-    // REVISADO_ORDENADOR (6822) es APROBADO_ORDENADOR en la matriz y los diagramas.
-    origen: [EI.EN_REVISION_ORDENADOR],
-    evento: EVENTOS.REVISAR,
-    actividad: 'Revisar Contrato',
-    roles: [ROLES.ORDENADOR],
-    destino: EI.REVISADO_ORDENADOR,
-    estadoGeneral: EG.SUSCRITO,
-  },
-  {
-    origen: [EI.EN_REVISION_ORDENADOR],
-    evento: EVENTOS.RECHAZAR,
-    actividad: 'Revisar Contrato',
-    roles: [ROLES.ORDENADOR],
-    destino: EI.RECHAZADO,
-    estadoGeneral: EG.POR_SUSCRIBIR,
-  },
-  {
-    origen: [EI.REVISADO_ORDENADOR],
+    // E6: se encadena a E4 en el mismo clic («Aprobar y enviar para firmar»).
+    origen: [EI.APROBADO_SUPERVISOR],
     evento: EVENTOS.ENVIAR_A_CONTRATISTA,
-    actividad: 'Enviar a Contratista',
-    roles: [ROLES.ORDENADOR],
+    actividad: 'Aprobar y enviar para firmar',
+    roles: [ROLES.SUPERVISOR],
     destino: EI.EN_FIRMA_CONTRATISTA,
-    estadoGeneral: EG.SUSCRITO,
+    estadoGeneral: EG.POR_SUSCRIBIR,
   },
   {
+    // E7: con la firma del contratista pasa a SUSCRITO: el MID asigna el número.
     origen: [EI.EN_FIRMA_CONTRATISTA],
     evento: EVENTOS.FIRMAR,
-    actividad: 'Revisar Contrato · Firmar Contrato y adjuntar póliza',
+    actividad: '¿Aprueba y Firma Minuta?',
     roles: [ROLES.PROVEEDOR],
     destino: EI.FIRMADO_CONTRATISTA,
     estadoGeneral: EG.SUSCRITO,
@@ -303,34 +296,97 @@ const TRANSICIONES_IDEXUD: TransicionEstado[] = [
   {
     origen: [EI.EN_FIRMA_CONTRATISTA],
     evento: EVENTOS.RECHAZAR,
-    actividad: 'Revisar Contrato',
+    actividad: '¿Aprueba y Firma Minuta?',
     roles: [ROLES.PROVEEDOR],
     destino: EI.RECHAZADO,
     estadoGeneral: EG.POR_SUSCRIBIR,
   },
   {
+    // E9: lo registra el MID en la misma solicitud de la firma del contratista (E7).
     origen: [EI.FIRMADO_CONTRATISTA],
     evento: EVENTOS.AUTOMATICO,
-    actividad: 'Sin actividad intermedia en el diagrama',
+    actividad: 'Sin etiqueta en el diagrama',
     roles: [],
-    destino: EI.EN_FIRMA_ORDENADOR,
+    destino: EI.EN_VALIDACION_FIRMA_SUPERVISOR,
     estadoGeneral: EG.SUSCRITO,
   },
   {
-    // Sin compuerta en el diagrama: no hay transición de rechazo desde EN_FIRMA_ORDENADOR.
-    origen: [EI.EN_FIRMA_ORDENADOR],
-    evento: EVENTOS.FIRMAR,
-    actividad: 'Firmar y Enviar a Abogado (a)',
-    roles: [ROLES.ORDENADOR],
-    destino: EI.FIRMADO_ORDENADOR,
-    estadoGeneral: EG.SUSCRITO,
-  },
-  {
-    origen: [EI.FIRMADO_ORDENADOR],
+    origen: [EI.EN_VALIDACION_FIRMA_SUPERVISOR],
     evento: EVENTOS.APROBAR,
-    actividad: 'Revisar Contrato Firmado por las partes y póliza',
+    actividad: '¿Firma válida y completa?',
+    roles: [ROLES.SUPERVISOR],
+    destino: EI.VALIDADA_SUPERVISOR,
+    estadoGeneral: EG.SUSCRITO,
+  },
+  {
+    // E11: vuelve a POR SUSCRIBIR y conserva el número de contrato.
+    origen: [EI.EN_VALIDACION_FIRMA_SUPERVISOR],
+    evento: EVENTOS.RECHAZAR,
+    actividad: '¿Firma válida y completa?',
+    roles: [ROLES.SUPERVISOR],
+    destino: EI.EN_FIRMA_CONTRATISTA,
+    estadoGeneral: EG.POR_SUSCRIBIR,
+  },
+  {
+    // E12: se encadena a E10 en el mismo clic (visto bueno y envío a revisión del abogado).
+    origen: [EI.VALIDADA_SUPERVISOR],
+    evento: EVENTOS.ENVIAR_A_ABOGADO,
+    actividad: 'Sin etiqueta en el diagrama (visto bueno y envío a revisión del abogado)',
+    roles: [ROLES.SUPERVISOR],
+    destino: EI.EN_REVISION_ABOGADO,
+    estadoGeneral: EG.SUSCRITO,
+  },
+  {
+    origen: [EI.EN_REVISION_ABOGADO],
+    evento: EVENTOS.APROBAR,
+    actividad: '¿Requiere Modificaciones?',
     roles: [ROLES.ABOGADO_IDEXUD],
-    destino: EI.FIRMAS_COMPLETAS,
+    destino: EI.APROBADO_ABOGADO,
+    estadoGeneral: EG.SUSCRITO,
+  },
+  {
+    // E14: «¿Requiere Modificaciones?» = SI: vuelve a la validación de firma del supervisor.
+    origen: [EI.EN_REVISION_ABOGADO],
+    evento: EVENTOS.RECHAZAR,
+    actividad: '¿Requiere Modificaciones?',
+    roles: [ROLES.ABOGADO_IDEXUD],
+    destino: EI.EN_VALIDACION_FIRMA_SUPERVISOR,
+    estadoGeneral: EG.SUSCRITO,
+  },
+  {
+    // E15: se encadena a E13 en el mismo clic (visto bueno y envío a revisión del jefe).
+    origen: [EI.APROBADO_ABOGADO],
+    evento: EVENTOS.ENVIAR_A_FIRMA_JEFE,
+    actividad: 'Sin etiqueta en el diagrama (visto bueno y envío a revisión del jefe)',
+    roles: [ROLES.ABOGADO_IDEXUD],
+    destino: EI.EN_REVISION_JEFE,
+    estadoGeneral: EG.SUSCRITO,
+  },
+  {
+    origen: [EI.EN_REVISION_JEFE],
+    evento: EVENTOS.FIRMAR,
+    actividad: '¿Aprueba y Firma Minuta?',
+    roles: [ROLES.JEFE_IDEXUD],
+    destino: EI.FIRMADO_JEFE,
+    estadoGeneral: EG.SUSCRITO,
+  },
+  {
+    // E17: el rechazo del jefe vuelve a POR SUSCRIBIR (nueva versión vN+1) y conserva el número.
+    origen: [EI.EN_REVISION_JEFE],
+    evento: EVENTOS.RECHAZAR,
+    actividad: '¿Aprueba y Firma Minuta?',
+    roles: [ROLES.JEFE_IDEXUD],
+    destino: EI.RECHAZADO,
+    estadoGeneral: EG.POR_SUSCRIBIR,
+  },
+  {
+    // E18: lo registra el MID en la misma solicitud de la firma del jefe (E16); el contratista
+    // ya firmó en E7. Fin de la máquina.
+    origen: [EI.FIRMADO_JEFE],
+    evento: EVENTOS.AUTOMATICO,
+    actividad: 'SÍ (Ambas firmas completas)',
+    roles: [],
+    destino: EI.MINUTA_APROBADA,
     estadoGeneral: EG.SUSCRITO,
   },
 ];
@@ -363,12 +419,13 @@ export function resolverTransicion(
 }
 
 /**
- * Fila que registra el MID y no el MF: el paso automático que depende de que la ronda tenga
- * las dos firmas (C17 de Rectoría, → MINUTA_APROBADA). El MID la registra en la misma
- * solicitud de la segunda firma y rechaza que un cliente la envíe.
+ * Fila que registra el MID y no el MF: el paso automático tras una firma. En Rectoría, C17
+ * (→ MINUTA_APROBADA, cuando la ronda tiene las dos firmas); en IDEXUD, E9 (→ validación de
+ * firma del supervisor) y E18 (→ MINUTA_APROBADA). El MID la registra en la misma solicitud
+ * de la firma y rechaza que un cliente la envíe.
  */
 export function registraElServidor(t: TransicionEstado): boolean {
-  return t.evento === EVENTOS.AUTOMATICO && t.firmas === 'completas';
+  return t.evento === EVENTOS.AUTOMATICO;
 }
 
 /** Id de un estado que no existe en Parámetros (p. ej. los estados anteriores de IDEXUD en 0). */
@@ -456,16 +513,18 @@ const EVENTOS_DE_APROBACION: Evento[] = [EVENTOS.APROBAR, EVENTOS.REVISAR, EVENT
 const EVENTOS_ENCADENADOS: Evento[] = [
   EVENTOS.ENVIAR_A_ORDENADOR,
   EVENTOS.ENVIAR_A_CONTRATISTA,
+  EVENTOS.ENVIAR_A_ABOGADO,
+  EVENTOS.ENVIAR_A_FIRMA_JEFE,
   EVENTOS.AUTOMATICO,
 ];
 
 /**
  * Transiciones que registra la aprobación del actor en turno, en orden: la de aprobar,
- * revisar o firmar y, si desde su destino sigue un envío o un paso automático del mismo
- * actor (o sin actor), también esa (un clic, dos estados). Si en ese estado el actor solo
- * puede enviar, ese envío es el paso.
- * La segunda firma de Rectoría es un solo paso: el cierre (C17, MINUTA_APROBADA) lo registra
- * el MID en la misma solicitud. Devuelve `[]` si no está permitida.
+ * revisar o firmar y, si desde su destino sigue un envío del mismo actor, también esa (un
+ * clic, dos estados). Si en ese estado el actor solo puede enviar, ese envío es el paso.
+ * Las firmas que siguen con un paso automático son un solo paso: ese paso (C17 de Rectoría,
+ * E9 y E18 de IDEXUD) lo registra el MID en la misma solicitud. Devuelve `[]` si no está
+ * permitida.
  */
 export function pasosDeAprobacion(
   unidadEjecutora: number,
@@ -502,6 +561,11 @@ export function transicionActiva(
   rol?: string,
   historial?: number[]
 ): TransicionEstado | null {
-  const t = resolverTransicion(unidadEjecutora, origen, evento, rol);
-  return t && filaActiva(t) && cumpleFirmas(t, historialOActual(historial, origen)) ? t : null;
+  return (
+    filasActivasDesde(unidadEjecutora, origen, historial).find(
+      (t) =>
+        t.evento === evento &&
+        (t.roles.length === 0 || (rol !== undefined && t.roles.includes(rol)))
+    ) ?? null
+  );
 }

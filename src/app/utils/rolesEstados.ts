@@ -13,19 +13,6 @@ const generarEstado = (
 });
 
 const textos = {
-  JEFE_CONTRATACION: generarEstado(
-    'Aprobar y Enviar a Ordenador',
-    '¿Está seguro(a) de aprobar y enviar el contrato al ordenador?',
-    'El contrato fue enviado al ordenador',
-    false
-  ),
-  // Aprobado por el jefe sin el envío al ordenador (falló el segundo paso).
-  JEFE_ENVIAR_A_ORDENADOR: generarEstado(
-    'Enviar a Ordenador',
-    '¿Está seguro(a) de enviar el contrato al ordenador?',
-    'El contrato fue enviado al ordenador',
-    false
-  ),
   // Prototipo (Rectoría, firmas en paralelo): el jefe envía a firma de las dos partes.
   JEFE_RECTORIA_APROBAR: generarEstado(
     'Aprobar y Enviar a Firma',
@@ -48,30 +35,60 @@ const textos = {
     'Su firma quedó registrada en el contrato',
     true
   ),
-  ORDENADOR_IDEXUD_EN_REVISION: generarEstado(
-    'Enviar a Contratista',
-    '¿Está seguro(a) de enviar el contrato al contratista?',
-    'El contrato fue enviado al contratista',
-    false
-  ),
-  ORDENADOR_IDEXUD_EN_FIRMA: generarEstado(
-    'Firmar y Enviar a Abogado(a)',
-    '¿Está seguro(a) de firmar y enviar el contrato al abogado(a)?',
-    'El contrato fue enviado al abogado(a)',
-    true
-  ),
   PROVEEDOR: generarEstado(
     'Firmar y Enviar',
     '¿Está seguro(a) de firmar y enviar contrato?',
     'El contrato fue enviado exitosamente',
     true
   ),
-  // «No» a «¿Requiere alguna modificación?» sobre el contrato firmado por las partes.
-  ABOGADO_REVISION_FIRMADO: generarEstado(
-    'Aprobar sin modificaciones',
-    '¿Confirma que el contrato firmado por las partes y la póliza no requieren modificación?',
-    'Se registraron las firmas completas del contrato',
+  // IDEXUD (matriz v5). E4+E6: el supervisor aprueba la minuta y la envía a firma del contratista.
+  SUPERVISOR_APROBAR: generarEstado(
+    'Aprobar y enviar para firmar',
+    '¿Está seguro(a) de aprobar la minuta y enviarla a firma del contratista?',
+    'El contrato fue enviado a firma del contratista',
     false
+  ),
+  // Aprobado por el supervisor sin el envío a firma (falló E6).
+  SUPERVISOR_ENVIAR_A_FIRMA: generarEstado(
+    'Enviar para firmar',
+    '¿Está seguro(a) de enviar la minuta a firma del contratista?',
+    'El contrato fue enviado a firma del contratista',
+    false
+  ),
+  // E10+E12: la minuta fue firmada correctamente y pasa a revisión del abogado(a).
+  SUPERVISOR_APROBAR_FIRMADA: generarEstado(
+    'Aprobar y enviar al abogado(a)',
+    '¿Confirma que la minuta fue firmada correctamente y desea enviarla a revisión del abogado(a)?',
+    'El contrato fue enviado a revisión del abogado(a)',
+    false
+  ),
+  // Minuta firmada aprobada sin el envío al abogado(a) (falló E12).
+  SUPERVISOR_ENVIAR_A_ABOGADO: generarEstado(
+    'Enviar al abogado(a)',
+    '¿Está seguro(a) de enviar la minuta firmada a revisión del abogado(a)?',
+    'El contrato fue enviado a revisión del abogado(a)',
+    false
+  ),
+  // E13+E15: la minuta no requiere modificaciones y pasa a revisión y firma del jefe.
+  ABOGADO_IDEXUD_APROBAR: generarEstado(
+    'Aprobar y enviar al jefe',
+    '¿Confirma que la minuta firmada no requiere modificaciones y desea enviarla a revisión y firma del jefe de la Oficina de Extensión?',
+    'El contrato fue enviado al jefe de la Oficina de Extensión',
+    false
+  ),
+  // Aprobado por el abogado(a) sin el envío al jefe (falló E15).
+  ABOGADO_IDEXUD_ENVIAR_A_JEFE: generarEstado(
+    'Enviar al jefe',
+    '¿Está seguro(a) de enviar la minuta a revisión y firma del jefe de la Oficina de Extensión?',
+    'El contrato fue enviado al jefe de la Oficina de Extensión',
+    false
+  ),
+  // E16+E18: el jefe aprueba y firma; con las dos firmas la minuta queda aprobada.
+  JEFE_IDEXUD_FIRMAR: generarEstado(
+    'Aprobar y Firmar',
+    '¿Está seguro(a) de aprobar y firmar la minuta?',
+    'La minuta fue aprobada',
+    true
   ),
 };
 
@@ -92,21 +109,22 @@ export const textosMensaje: any = {
     },
   },
   [environment.UNIDADES_EJECUTORAS.IDEXUD]: {
-    JEFE_CONTRATACION_IDEXUD: {
-      [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: textos.JEFE_CONTRATACION,
-      [environment.ESTADOS_INTERNOS.APROBADO_JEFE]: textos.JEFE_ENVIAR_A_ORDENADOR,
-    },
-    ORDENADOR_DEL_GASTO: {
-      [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]:
-        textos.ORDENADOR_IDEXUD_EN_REVISION,
-      [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]:
-        textos.ORDENADOR_IDEXUD_EN_FIRMA,
+    SUPERVISOR: {
+      [environment.ESTADOS_INTERNOS.EN_REVISION_SUPERVISOR]: textos.SUPERVISOR_APROBAR,
+      [environment.ESTADOS_INTERNOS.APROBADO_SUPERVISOR]: textos.SUPERVISOR_ENVIAR_A_FIRMA,
+      [environment.ESTADOS_INTERNOS.EN_VALIDACION_FIRMA_SUPERVISOR]:
+        textos.SUPERVISOR_APROBAR_FIRMADA,
+      [environment.ESTADOS_INTERNOS.VALIDADA_SUPERVISOR]: textos.SUPERVISOR_ENVIAR_A_ABOGADO,
     },
     PROVEEDOR: {
       [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: textos.PROVEEDOR,
     },
     ABOGADO_CONTRATACION_IDEXUD: {
-      [environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR]: textos.ABOGADO_REVISION_FIRMADO,
+      [environment.ESTADOS_INTERNOS.EN_REVISION_ABOGADO]: textos.ABOGADO_IDEXUD_APROBAR,
+      [environment.ESTADOS_INTERNOS.APROBADO_ABOGADO]: textos.ABOGADO_IDEXUD_ENVIAR_A_JEFE,
+    },
+    JEFE_CONTRATACION_IDEXUD: {
+      [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: textos.JEFE_IDEXUD_FIRMAR,
     },
   },
 };
@@ -128,22 +146,27 @@ export const flujoEstados: any = {
       environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS,
     ],
   },
+  // IDEXUD (matriz v5). El catálogo del tablero está en ETAPAS_TABLERO.
   [environment.UNIDADES_EJECUTORAS.IDEXUD]: {
-    [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
-      environment.ESTADOS_INTERNOS.APROBADO_JEFE, //Estado automático
-      environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR,
-    ],
-    [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: [
-      environment.ESTADOS_INTERNOS.REVISADO_ORDENADOR, //Estado automático
+    [environment.ESTADOS_INTERNOS.EN_REVISION_SUPERVISOR]: [
+      environment.ESTADOS_INTERNOS.APROBADO_SUPERVISOR, //Estado automático
       environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA,
     ],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: [
       environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA, //Estado automático
-      environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR,
+      environment.ESTADOS_INTERNOS.EN_VALIDACION_FIRMA_SUPERVISOR,
     ],
-    [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: [
-      environment.ESTADOS_INTERNOS.FIRMADO_ORDENADOR, //Estado automático
-      environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS,
+    [environment.ESTADOS_INTERNOS.EN_VALIDACION_FIRMA_SUPERVISOR]: [
+      environment.ESTADOS_INTERNOS.VALIDADA_SUPERVISOR, //Estado automático
+      environment.ESTADOS_INTERNOS.EN_REVISION_ABOGADO,
+    ],
+    [environment.ESTADOS_INTERNOS.EN_REVISION_ABOGADO]: [
+      environment.ESTADOS_INTERNOS.APROBADO_ABOGADO, //Estado automático
+      environment.ESTADOS_INTERNOS.EN_REVISION_JEFE,
+    ],
+    [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
+      environment.ESTADOS_INTERNOS.FIRMADO_JEFE, //Estado automático
+      environment.ESTADOS_INTERNOS.MINUTA_APROBADA,
     ],
   },
 };

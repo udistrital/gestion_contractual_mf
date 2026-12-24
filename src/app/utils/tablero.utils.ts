@@ -1,22 +1,25 @@
 import {
   AlertaContrato,
+  ClaveEstadoInterno,
   ContratoTablero,
   ConteoEstados,
   DIAS_ALERTA_MAXIMO,
   DIAS_ALERTA_POR_DEFECTO,
   DIAS_ALERTA_POR_ESTADO,
   ESTADOS_TABLERO,
+  ETAPAS_TABLERO,
+  ETAPA_QUE_OCUPA,
   EstadoClave,
   EstadoHistorial,
   EtapaInterna,
+  EstadoConEtapas,
   GrupoContratos,
+  idEstadoInterno,
   NOMBRES_ESTADOS_INTERNOS,
   ROLES_TABLERO,
   RolTablero,
   TipoAlerta,
 } from '../types/tablero.models';
-import { environment } from 'src/environments/environment';
-import { flujoEstados } from './rolesEstados';
 import { fechaDdMmAaaa } from './minuta-estado';
 
 const MS_DIA = 24 * 60 * 60 * 1000;
@@ -125,8 +128,12 @@ export function alertaDe(
     };
   }
 
-  // Con estado interno se mide el tiempo en esa etapa; sin él, en el estado general
-  const interno = c.estadoInternoId != null ? NOMBRES_ESTADOS_INTERNOS[c.estadoInternoId] : undefined;
+  // Con estado interno se mide el tiempo en esa etapa; sin él, en el estado general.
+  // Solo Por suscribir y Suscrito tienen etapas internas: Legalizado conserva Firmas
+  // completas en el registro, pero alerta por los días desde que se legalizó.
+  const conEtapas = c.estado === 'porSuscribir' || c.estado === 'suscrito';
+  const interno =
+    conEtapas && c.estadoInternoId != null ? NOMBRES_ESTADOS_INTERNOS[c.estadoInternoId] : undefined;
   const dias = interno ? c.diasEnEstadoInterno ?? 0 : c.diasEnEstado;
   if (dias <= umbral) return null;
   return {
@@ -144,47 +151,70 @@ function textoAlertaInterna(estado: EstadoClave, interno: string, dias: number):
   return `Lleva ${dias} ${dias === 1 ? 'día' : 'días'} en ${interno} · ${general}`;
 }
 
-const EI = environment.ESTADOS_INTERNOS;
-
-// Etapas internas de un estado general en el orden del flujo de aprobación de la unidad
-// (flujoEstados): Por suscribir va de Borrador a Aprobado por el jefe y Suscrito, de ahí
-// a Firmas completas. Los demás estados generales no tienen etapas internas.
+// Etapas internas de un estado general según el catálogo de la unidad (ETAPAS_TABLERO).
+// Solo Por suscribir y Suscrito tienen etapas internas.
 export function etapasDelEstado(unidadId: number | undefined, estado: EstadoClave | null): number[] {
-  const flujo = unidadId != null ? flujoEstados[unidadId] : undefined;
-  if (!flujo || (estado !== 'porSuscribir' && estado !== 'suscrito')) return [];
-  const cadena = [EI.BORRADOR, EI.EN_REVISION_JEFE];
-  for (let actual = EI.EN_REVISION_JEFE; flujo[actual] && cadena.length < 20; ) {
-    const [automatico, siguiente] = flujo[actual] as [number, number];
-    cadena.push(automatico, siguiente);
-    actual = siguiente;
-  }
-  const corte = cadena.indexOf(EI.APROBADO_JEFE) + 1;
-  return estado === 'porSuscribir' ? cadena.slice(0, corte) : cadena.slice(corte);
+  const catalogo = unidadId != null ? ETAPAS_TABLERO[unidadId] : undefined;
+  const claves = catalogo && estado ? catalogo[estado as EstadoConEtapas] : undefined;
+  return claves ? claves.map(idEstadoInterno) : [];
 }
+
+// Por id: estado interno fuera del catálogo → id de la etapa cuyo lugar ocupa
+const OCUPA_POR_ID: Record<number, number> = Object.fromEntries(
+  Object.entries(ETAPA_QUE_OCUPA).map(([estado, etapa]) => [
+    idEstadoInterno(estado as ClaveEstadoInterno),
+    idEstadoInterno(etapa!),
+  ])
+);
 
 // Etapas del estado general actual: las anteriores a la actual quedan completadas con la
 // fecha en que entró a cada una (último registro dentro del tramo del estado general
-// actual), la actual con su fecha y las siguientes pendientes. Rechazado ocupa el lugar
-// de Borrador, porque el abogado debe ajustar y volver a enviar.
+// actual), la actual con su fecha y las siguientes pendientes. Los estados que no
+// están en la cadena (Rechazado, ajustes, sin aprobación) ocupan el lugar de ETAPA_QUE_OCUPA.
+// Rectoría (#437): ordenador y contratista firman en cualquier orden. Si el contratista tomó
+// el contrato primero, sus dos etapas van antes que las del ordenador. Se decide por la
+// primera de las dos que aparece en el tramo del historial o, sin historial, por la actual.
+function ordenDeFirmas(etapas: number[], primero: Map<number, number>, actualId: number | null | undefined): number[] {
+  const [enFirmaOrd, firmadoOrd, enFirmaCon, firmadoCon] = (
+    ['EN_FIRMA_ORDENADOR', 'FIRMADO_ORDENADOR', 'EN_FIRMA_CONTRATISTA', 'FIRMADO_CONTRATISTA'] as const
+  ).map(idEstadoInterno);
+  const i = etapas.indexOf(enFirmaOrd);
+  if (!etapas.includes(idEstadoInterno('EN_REVISION_CONTRAPARTES')) || etapas[i + 2] !== enFirmaCon) return etapas;
+  const ord = Math.min(primero.get(enFirmaOrd) ?? Infinity, primero.get(firmadoOrd) ?? Infinity);
+  const con = Math.min(primero.get(enFirmaCon) ?? Infinity, primero.get(firmadoCon) ?? Infinity);
+  const contratistaPrimero =
+    con !== ord ? con < ord : actualId === enFirmaCon || actualId === firmadoCon;
+  if (!contratistaPrimero) return etapas;
+  const copia = [...etapas];
+  copia.splice(i, 4, enFirmaCon, firmadoCon, enFirmaOrd, firmadoOrd);
+  return copia;
+}
+
 export function etapasInternas(contrato: ContratoTablero, historial: EstadoHistorial[]): EtapaInterna[] {
-  const etapas = etapasDelEstado(contrato.unidadId, contrato.estado);
-  if (!etapas.length) return [];
+  const catalogo = etapasDelEstado(contrato.unidadId, contrato.estado);
+  if (!catalogo.length) return [];
 
   // El actual es el último marcado como actual o, si ninguno lo está, el más reciente (como en el CRUD)
   const marcado = historial.map((e) => e.actual).lastIndexOf(true);
   const actualIdx = marcado >= 0 ? marcado : historial.length - 1;
   const general = historial[actualIdx]?.estado_parametro_id;
   const fechas = new Map<number, string | null>();
+  // Posición del primer registro de cada estado interno dentro del tramo
+  const primero = new Map<number, number>();
   for (let i = actualIdx; i >= 0 && historial[i].estado_parametro_id === general; i--) {
     const id = historial[i].estado_interno_parametro_id;
     if (id != null && !fechas.has(id)) fechas.set(id, fechaDdMmAaaa(historial[i].fecha_creacion));
+    if (id != null) primero.set(id, i);
   }
 
-  const interno = contrato.estadoInternoId === EI.RECHAZADO ? EI.BORRADOR : contrato.estadoInternoId;
+  const actualId = contrato.estadoInternoId;
+  const etapas = ordenDeFirmas(catalogo, primero, actualId);
+  // Un estado fuera del catálogo de la unidad ocupa el lugar de la etapa que reemplaza
+  const fuera = actualId != null && !etapas.includes(actualId) ? OCUPA_POR_ID[actualId] : undefined;
+  const interno = fuera ?? actualId;
   const posicion = interno != null ? etapas.indexOf(interno) : -1;
   return etapas.map((id, i) => {
-    const rechazado = i === posicion && contrato.estadoInternoId === EI.RECHAZADO;
-    const idEtapa = rechazado ? EI.RECHAZADO : id;
+    const idEtapa = i === posicion && fuera != null ? actualId! : id;
     const situacion = i < posicion ? 'completada' : i === posicion ? 'actual' : 'pendiente';
     return {
       id: idEtapa,

@@ -24,6 +24,8 @@ describe('minutaEditable (regla del 18/11 y revisión del PR)', () => {
     ['En firma del contratista', E.EN_FIRMA_CONTRATISTA],
     ['Firmado por el contratista', E.FIRMADO_CONTRATISTA],
     ['Firmas completas', E.FIRMAS_COMPLETAS],
+    ['En validación de firma del supervisor (IDEXUD)', E.EN_VALIDACION_FIRMA_SUPERVISOR],
+    ['Validada por el supervisor (IDEXUD)', E.VALIDADA_SUPERVISOR],
   ])('%s → se muestra la minuta cargada', (_caso, estado) => {
     expect(minutaEditable(estado)).toBe(false);
   });
@@ -34,6 +36,8 @@ describe('minutaEditable (regla del 18/11 y revisión del PR)', () => {
       E.REVISADO_ORDENADOR, E.EN_FIRMA_ORDENADOR, E.FIRMADO_ORDENADOR, E.EN_FIRMA_CONTRATISTA,
       E.FIRMADO_CONTRATISTA, E.FIRMAS_COMPLETAS,
       E.ENVIADO_SIN_APROBACION, E.EN_REVISION_CONTRAPARTES, E.MINUTA_APROBADA,
+      E.EN_REVISION_SUPERVISOR, E.APROBADO_SUPERVISOR, E.EN_REVISION_ABOGADO, E.APROBADO_ABOGADO, E.FIRMADO_JEFE,
+      E.EN_VALIDACION_FIRMA_SUPERVISOR, E.VALIDADA_SUPERVISOR,
     ];
     expect(new Set(Object.values(E))).toEqual(new Set(cubiertos));
   });

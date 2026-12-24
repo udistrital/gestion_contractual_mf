@@ -523,8 +523,9 @@ export class RevisionContratoComponent {
       return;
     }
 
-    // La máquina de estados da el estado de la aprobación y, si sigue un envío o un paso
-    // automático del mismo actor, el siguiente (un clic, dos estados).
+    // La máquina de estados da el estado de la aprobación y, si sigue un envío del mismo
+    // actor, el siguiente (un clic, dos estados). Los pasos automáticos tras una firma los
+    // registra el MID en la misma solicitud; si fallan, el reintento repite la firma.
     const rol = this.getRolPorEstado();
     const pasos = rol
       ? pasosDeAprobacion(
