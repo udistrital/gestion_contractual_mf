@@ -1,5 +1,3 @@
-import { TIPO_DOCUMENTO_ACTA_APROBACION_POLIZA_PARAMETROS } from './tipo-documento-acta-poliza';
-
 export const environment = {
   production: false,
   MOSTRAR_SELECTOR_ROL: true,
@@ -100,7 +98,7 @@ export const environment = {
     MINUTA: 6805,
     // TODO(#360): reemplazar por el id del parámetro del acta de aprobación de
     // póliza cuando exista (el tipo 133 solo tiene Minuta y Documentos precontractuales)
-    ACTA_APROBACION_POLIZA: TIPO_DOCUMENTO_ACTA_APROBACION_POLIZA_PARAMETROS,
+    ACTA_APROBACION_POLIZA: null as number | null,
     DOCUMENTOS_PRECONTRACTUALES: 6716,
     // TODO(#359): reemplazar por el id del parámetro del acta de inicio cuando
     // exista (el tipo 133 solo tiene Minuta y Documentos precontractuales)

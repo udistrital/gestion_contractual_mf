@@ -1,12 +1,16 @@
 import { Injectable, Optional } from '@angular/core';
 import { RequestManager } from '../managers/requestManager';
-import { Observable, forkJoin, map } from 'rxjs';
+import { Observable, forkJoin, map, throwError } from 'rxjs';
 import { GestorDocumentalService } from './gestor-documental.service';
 import { environment } from '../../environments/environment';
 import { ApiResponse, AmparoPolizaDto, ConsultaCrud } from '../types/types';
 import { rutaConsulta } from './contrato-general-crud.service';
 import { RECURSOS_CRUD } from '../core/constants/recursos-crud';
 import { EstadosSinAlerta } from '../managers/errorManager';
+
+export const TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR =
+  'El tipo de documento del acta de aprobación de póliza no está configurado ' +
+  '(TIPO_DOCUMENTO_ID_PARAMETROS.ACTA_APROBACION_POLIZA en el environment).';
 
 /**
  * Consume pólizas y amparos a través de gestion_contractual_mid (endpoints
@@ -164,10 +168,19 @@ export class PolizasService {
 
   // --- acta guardada (documentos-contratos en CRUD + gestor documental) ---
 
+  /** Id en Parámetros del tipo de documento del acta; null si no es un entero positivo. */
+  tipoDocumentoActa(): number | null {
+    const id = Number(environment.TIPO_DOCUMENTO_ID_PARAMETROS.ACTA_APROBACION_POLIZA);
+    return Number.isInteger(id) && id > 0 ? id : null;
+  }
+
   /** Acta de aprobación más reciente registrada para la póliza. */
   getActaGuardada(polizaId: number): Observable<any> {
+    const tipoDocumento = this.tipoDocumentoActa();
+    if (tipoDocumento === null) {
+      return throwError(() => new Error(TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR));
+    }
     this.requestManager.setPath('GESTION_CONTRACTUAL_CRUD_SERVICE');
-    const tipoDocumento = environment.TIPO_DOCUMENTO_ID_PARAMETROS.ACTA_APROBACION_POLIZA;
     return this.requestManager.get(
       rutaConsulta(RECURSOS_CRUD.documentoContrato, {
         query: `entidad_tipo:poliza,entidad_id:${polizaId},tipo_documento_id:${tipoDocumento},activo:true`,
@@ -232,12 +245,15 @@ export class PolizasService {
     documentoId: number,
     documentoEnlace: string
   ): Observable<any> {
+    const tipoDocumento = this.tipoDocumentoActa();
+    if (tipoDocumento === null) {
+      return throwError(() => new Error(TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR));
+    }
     this.requestManager.setPath('GESTION_CONTRACTUAL_CRUD_SERVICE');
     return this.requestManager.post(`${RECURSOS_CRUD.documentoContrato}/`, {
       entidad_tipo: 'poliza',
       entidad_id: polizaId,
-      tipo_documento_id:
-        environment.TIPO_DOCUMENTO_ID_PARAMETROS.ACTA_APROBACION_POLIZA,
+      tipo_documento_id: tipoDocumento,
       documento_id: documentoId,
       documento_enlace: documentoEnlace,
     });

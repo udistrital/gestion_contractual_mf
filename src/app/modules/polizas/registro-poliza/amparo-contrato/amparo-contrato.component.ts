@@ -16,7 +16,10 @@ import {
   FormArray,
 } from '@angular/forms';
 import { MatTableDataSource } from '@angular/material/table';
-import { PolizasService } from '../../../../services/polizas.service';
+import {
+  PolizasService,
+  TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR,
+} from '../../../../services/polizas.service';
 import { ParametrosService } from '../../../../services/parametros.service';
 import { Subscription, firstValueFrom } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
@@ -487,6 +490,12 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
    * al gestor documental y la registra en el contrato.
    */
   private async guardarActaAprobacion() {
+    if (this.polizasService.tipoDocumentoActa() === null) {
+      this.showErrorMessage(
+        `Amparos registrados, pero no se guardó el acta de aprobación: ${TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR}`
+      );
+      return;
+    }
     const contratoId = Number(this.contratoId);
     try {
       const acta: any = await firstValueFrom(
