@@ -3,7 +3,9 @@ import { of, throwError } from 'rxjs';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { AsociarContratoComponent } from './asociar-contrato.component';
-import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
+import { PolizasService } from 'src/app/services/polizas.service';
+import { VigenciaService } from 'src/app/services/vigencia.service';
+import { environment } from 'src/environments/environment';
 import {
   commonPolizasTestImports,
   commonPolizasTestSchemas,
@@ -13,13 +15,23 @@ import {
 describe('AsociarContratoComponent', () => {
   let component: AsociarContratoComponent;
   let fixture: ComponentFixture<AsociarContratoComponent>;
-  let contratoGeneralCrudService: jest.Mocked<Partial<ContratoGeneralCrudService>>;
+  let polizasService: jest.Mocked<Partial<PolizasService>>;
+  let vigenciaService: jest.Mocked<Partial<VigenciaService>>;
   let snackBar: ReturnType<typeof mockMatSnackBar>;
+  const RECTORIA = environment.UNIDADES_EJECUTORAS.RECTORIA;
+  const IDEXUD = environment.UNIDADES_EJECUTORAS.IDEXUD;
 
   beforeEach(async () => {
-    contratoGeneralCrudService = {
-      getContratosPorVigencia: jest.fn().mockReturnValue(of({ Data: [1, 2, 3] })),
+    polizasService = {
+      getContratosParaPoliza: jest.fn().mockReturnValue(
+        of([
+          { id: 1, unidadEjecutoraId: RECTORIA },
+          { id: 2, unidadEjecutoraId: IDEXUD },
+          { id: 3, unidadEjecutoraId: RECTORIA },
+        ])
+      ),
     };
+    vigenciaService = { vigenciaId: jest.fn().mockReturnValue(of(2026)) };
     snackBar = mockMatSnackBar();
 
     await TestBed.configureTestingModule({
@@ -27,7 +39,8 @@ describe('AsociarContratoComponent', () => {
       imports: [...commonPolizasTestImports],
       schemas: [...commonPolizasTestSchemas],
       providers: [
-        { provide: ContratoGeneralCrudService, useValue: contratoGeneralCrudService },
+        { provide: PolizasService, useValue: polizasService },
+        { provide: VigenciaService, useValue: vigenciaService },
         { provide: MatSnackBar, useValue: snackBar },
       ],
     }).compileComponents();
@@ -45,9 +58,8 @@ describe('AsociarContratoComponent', () => {
     it('puebla consecutivo con los contratos de la vigencia elegida', () => {
       component.form.get('vigencia')?.setValue('2026');
 
-      expect(contratoGeneralCrudService.getContratosPorVigencia).toHaveBeenCalledWith(
-        '2026'
-      );
+      expect(vigenciaService.vigenciaId).toHaveBeenCalledWith('2026');
+      expect(polizasService.getContratosParaPoliza).toHaveBeenCalledWith(2026);
       expect(component.consecutivo).toEqual([
         { value: '1', viewValue: '1' },
         { value: '2', viewValue: '2' },
@@ -57,7 +69,7 @@ describe('AsociarContratoComponent', () => {
     });
 
     it('error al cargar contratos marca hasError y muestra snackbar', () => {
-      (contratoGeneralCrudService.getContratosPorVigencia as jest.Mock).mockReturnValue(
+      (polizasService.getContratosParaPoliza as jest.Mock).mockReturnValue(
         throwError(() => ({ message: 'no hay contratos' }))
       );
 
@@ -78,6 +90,90 @@ describe('AsociarContratoComponent', () => {
 
       expect(component.consecutivo).toEqual([]);
       expect(component.form.get('consecutivo')?.value).toBe('');
+    });
+  });
+
+  describe('flujo del acta por unidad (#447)', () => {
+    beforeEach(() => component.form.get('vigencia')?.setValue('2026'));
+
+    const consulta = (codigo: string | null, flujo = true) =>
+      ({
+        poliza_id: 9,
+        contrato_general_id: 1,
+        unidad_ejecutora_id: RECTORIA,
+        flujo,
+        estado: codigo ? { codigo } : null,
+        historial: [],
+        acta: null,
+        acciones: [],
+      }) as any;
+
+    it('avisa cuando no hay contratos para registrar póliza en la vigencia', () => {
+      (polizasService.getContratosParaPoliza as jest.Mock).mockReturnValue(of([]));
+      component.form.get('vigencia')?.setValue('2024');
+
+      expect(component.consecutivo).toEqual([]);
+      expect(snackBar.open).toHaveBeenCalledWith(
+        expect.stringContaining('Minuta aprobada'),
+        'Cerrar',
+        expect.anything()
+      );
+    });
+
+    it('Rectoría: con póliza, edita según el estado del acta', () => {
+      component.form.get('consecutivo')?.setValue('1');
+      expect(component.unidadEjecutoraId).toBe(RECTORIA);
+      expect(component.conFlujoActa).toBe(true);
+      expect(component.polizaEditable).toBe(true);
+
+      component.onPolizaGuardada(9);
+      expect(component.polizaEditable).toBe(false);
+
+      const casos: [string, boolean, boolean][] = [
+        ['POR_REGISTRAR_ACTA', true, true],
+        ['REGISTRADA', true, false],
+        ['RECHAZADA', true, true],
+        ['EN_REVISION_JEFE', false, false],
+        ['ACTA_APROBADA_JEFE', false, false],
+        ['EN_REVISION_SUPERVISOR', false, false],
+        ['ACTA_APROBADA_SUPERVISOR', false, false],
+      ];
+      for (const [codigo, poliza, amparos] of casos) {
+        component.onConsultaActa(consulta(codigo));
+        expect([codigo, component.polizaEditable, component.amparosEditables]).toEqual([
+          codigo,
+          poliza,
+          amparos,
+        ]);
+      }
+      expect(component.estadoPoliza).toBe('ACTA_APROBADA_SUPERVISOR');
+    });
+
+    it('Rectoría: póliza sin estado (contrato fuera de 6817) es de solo lectura', () => {
+      component.form.get('consecutivo')?.setValue('3');
+      component.onPolizaGuardada(9);
+      component.onConsultaActa(consulta(null));
+
+      expect(component.polizaEditable).toBe(false);
+      expect(component.amparosEditables).toBe(false);
+    });
+
+    it('IDEXUD conserva el comportamiento de hoy: siempre editable y sin acta', () => {
+      component.form.get('consecutivo')?.setValue('2');
+      component.onPolizaGuardada(9);
+
+      expect(component.conFlujoActa).toBe(false);
+      expect(component.polizaEditable).toBe(true);
+      expect(component.amparosEditables).toBe(true);
+      expect(component.estadoPoliza).toBeNull();
+    });
+
+    it('guardar póliza o amparos sube la versión para volver a consultar el estado', () => {
+      const antes = component.versionActa;
+      component.onPolizaGuardada(9);
+      component.onCambioPoliza();
+
+      expect(component.versionActa).toBe(antes + 2);
     });
   });
 

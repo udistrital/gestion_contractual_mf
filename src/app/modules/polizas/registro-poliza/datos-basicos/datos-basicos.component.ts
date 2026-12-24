@@ -1,9 +1,18 @@
 import { Component, EventEmitter, Input, OnDestroy, Output } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { PolizasService } from '../../../../services/polizas.service';
 import { Subscription } from 'rxjs';
 import Swal from 'sweetalert2';
 import { fechaLocal } from '../../../../utils/fechas';
+import { UserService } from '../../../../services/user.service';
+import { leerErrorHttp } from '../../../../services/estados-poliza.service';
+import { CodigoEstadoPoliza } from '../../../../types/estados-poliza.models';
+import {
+  ErrorSesionPoliza,
+  rolRegistroDeSesion,
+  usuarioDeSesion,
+} from '../../sesion-poliza';
 
 @Component({
   selector: 'app-datos-basicos',
@@ -25,8 +34,29 @@ export class DatosBasicosComponent implements OnDestroy {
   }
   private _contratoId: string | null = null;
 
+  @Input() unidadEjecutoraId: number | null = null;
+
+  @Input() estado: CodigoEstadoPoliza | null = null;
+
+  @Input() set editable(valor: boolean) {
+    this._editable = valor;
+    if (valor) {
+      this.polizaForm.enable({ emitEvent: false });
+    } else {
+      this.polizaForm.disable({ emitEvent: false });
+    }
+  }
+  get editable(): boolean {
+    return this._editable;
+  }
+  private _editable = true;
+
+  /** Bloquea el doble clic mientras se guarda. */
+  guardando = false;
+
   /** Emite el id de la póliza guardada, para que amparo-contrato la vincule. */
   @Output() polizaGuardada = new EventEmitter<number>();
+  @Output() numeroPolizaGuardado = new EventEmitter<string | null>();
 
   polizaForm: FormGroup = this.createForm();
   polizaId: number | null = null;
@@ -44,7 +74,8 @@ export class DatosBasicosComponent implements OnDestroy {
 
   constructor(
     private fb: FormBuilder,
-    private polizasService: PolizasService
+    private polizasService: PolizasService,
+    private userService: UserService
   ) {}
 
   private createForm(): FormGroup {
@@ -78,6 +109,7 @@ export class DatosBasicosComponent implements OnDestroy {
               entidad_aseguradora_id: poliza.entidad_aseguradora_id,
               descripcion: poliza.descripcion,
             });
+            this.numeroPolizaGuardado.emit(poliza.numero_poliza ?? null);
             this.polizaGuardada.emit(polizaId);
           }
         },
@@ -88,14 +120,49 @@ export class DatosBasicosComponent implements OnDestroy {
     );
   }
 
-  onSubmit() {
-    if (!this.polizaForm.valid || !this.contratoId) {
+  async onSubmit() {
+    if (this.guardando || !this.editable || !this.polizaForm.valid || !this.contratoId) {
       return;
+    }
+    this.guardando = true;
+    try {
+      await this.guardar();
+    } finally {
+      this.guardando = false;
+    }
+  }
+
+  private async guardar() {
+    let usuarioId: number;
+    let usuarioRol: string;
+    try {
+      usuarioId = await usuarioDeSesion(this.userService);
+      usuarioRol = await rolRegistroDeSesion(this.userService, this.unidadEjecutoraId);
+    } catch (error) {
+      const texto =
+        error instanceof ErrorSesionPoliza ? error.message : 'No fue posible leer la sesión';
+      Swal.fire({ icon: 'error', title: 'Error', text: texto });
+      return;
+    }
+
+    if (this.polizaId && this.estado === 'REGISTRADA') {
+      const confirmacion = await Swal.fire({
+        icon: 'warning',
+        title: '¿Actualizar la póliza?',
+        text:
+          'La póliza ya tiene el acta firmada cargada. Al actualizarla, el acta quedará ' +
+          'desactualizada: la póliza vuelve a "Por registrar acta" y deberá generar, firmar ' +
+          'y cargar el acta de nuevo.',
+        showCancelButton: true,
+        confirmButtonText: 'Actualizar',
+        cancelButtonText: 'Cancelar',
+      });
+      if (!confirmacion.isConfirmed) return;
     }
 
     const formValue = this.polizaForm.value;
     const body = {
-      contrato_general_id: +this.contratoId,
+      contrato_general_id: Number(this.contratoId),
       numero_poliza: formValue.numero_poliza,
       fecha_inicio: this.toIsoDate(formValue.fecha_inicio),
       fecha_fin: this.toIsoDate(formValue.fecha_fin),
@@ -103,34 +170,39 @@ export class DatosBasicosComponent implements OnDestroy {
       fecha_aprobacion: this.toIsoDate(formValue.fecha_aprobacion),
       entidad_aseguradora_id: formValue.entidad_aseguradora_id,
       descripcion: formValue.descripcion,
+      usuario_id: usuarioId,
+      usuario_rol: usuarioRol,
     };
 
     const request$ = this.polizaId
       ? this.polizasService.putPoliza(this.polizaId, body)
       : this.polizasService.postPoliza(body);
 
-    request$.subscribe({
-      next: (response: any) => {
-        this.polizaId = response?.Data?.id ?? this.polizaId;
-        Swal.fire({
-          icon: 'success',
-          title: 'Éxito',
-          text: 'Póliza guardada exitosamente',
-        });
-        if (this.polizaId) {
-          this.polizaGuardada.emit(this.polizaId);
-        }
-      },
-      error: (error: any) => {
-        Swal.fire({
-          icon: 'error',
-          title: 'Error',
-          text:
-            'Error al guardar la póliza: ' +
-            (error.message || 'Error del servidor'),
-        });
-      },
-    });
+    try {
+      const response: any = await firstValueFrom(request$);
+      this.polizaId = response?.Data?.id ?? this.polizaId;
+      const actaDesactualizada = response?.Data?.acta_desactualizada === true;
+      Swal.fire({
+        icon: actaDesactualizada ? 'warning' : 'success',
+        title: actaDesactualizada ? 'Póliza actualizada' : 'Éxito',
+        text: actaDesactualizada
+          ? 'Póliza actualizada. El acta quedó desactualizada: genere, firme y cargue el acta de nuevo.'
+          : 'Póliza guardada exitosamente',
+      });
+      if (this.polizaId) {
+        this.numeroPolizaGuardado.emit(response?.Data?.numero_poliza ?? body.numero_poliza ?? null);
+        this.polizaGuardada.emit(this.polizaId);
+      }
+    } catch (error: any) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Error',
+        text: 'Error al guardar la póliza: ' + leerErrorHttp(error).mensaje,
+      });
+      if (this.polizaId) {
+        this.polizaGuardada.emit(this.polizaId);
+      }
+    }
   }
 
   private toIsoDate(value: Date | string | null): string | null {

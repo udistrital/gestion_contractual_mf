@@ -45,6 +45,9 @@ Las pólizas y los amparos se consumen únicamente de `gestion_contractual_mid` 
 | MID | `GET polizas?query={"contrato_general_id":id,"activo":true}&limit=1` | Consultar la póliza de un contrato |
 | MID | `POST polizas` / `PUT polizas/:id` | Crear o actualizar la póliza |
 | MID | `GET amparos-contratos/:id` | Amparos de un contrato con el nombre del parámetro |
+| MID | `GET polizas/estados?poliza_id=id` / `POST polizas/estados` | Estado, historial, acta vigente y acciones del acta de aprobación (Rectoría, #447) |
+
+**Acta de aprobación (Rectoría, #447):** el MF y `gestion_contractual_mid` se despliegan juntos, con las variables `POLIZA_*` del MID configuradas y `/polizas/estados` en WSO2. El tipo de documento del acta tiene dos ids que no se mezclan: en el gestor documental es `TIPO_DOCUMENTO_ID_GESTOR_DOCUMENTAL.POLIZAS` (176, «Pólizas»), para subir el PDF; en Parámetros (tipo 133, el que guarda `documento_contrato.tipo_documento_id`) es `TIPO_DOCUMENTO_ID_PARAMETROS.ACTA_APROBACION_POLIZA`, con un valor por ambiente: `src/environments/environment.ts` (producción, `build:prod`), `environment.development.ts` (pruebas, `build:test`) y `environment.local.ts` (local). En cada ambiente debe coincidir con `POLIZA_TIPO_DOCUMENTO_ACTA_ID` del MID. Hoy es `null` en los tres: el id está por confirmar y sale del script `migrations/parametrics/tipo-documento-acta-poliza/` de `argo_documentacion` (no usar 176, que en Parámetros es «HECTOGRAMO»). Mientras sea `null`, IDEXUD registra los amparos pero no genera, sube ni registra el acta, y «Ver acta de aprobación» muestra que falta la configuración. La póliza rechazada se mantiene en «Rechazada» hasta que el abogado carga el acta corregida y la envía al jefe; sin `POLIZA_ROL_SUPERVISOR` en el MID, «En revisión del supervisor» se muestra como pendiente, sin botones.
 
 Documentación detallada de la migración y de las pruebas: [`docs/integracion-polizas-352.md`](docs/integracion-polizas-352.md).
 

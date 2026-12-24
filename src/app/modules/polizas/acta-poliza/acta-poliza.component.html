@@ -1,0 +1,191 @@
+<section class="acta-poliza" aria-label="Acta de aprobación de la póliza">
+  <h3 class="my-3">Acta de aprobación de la póliza</h3>
+
+  @if (cargando && !consulta) {
+    <mat-spinner diameter="40"></mat-spinner>
+  } @else if (errorConsulta) {
+    <p class="mensaje-error" role="alert">{{ errorConsulta }}</p>
+    <button mat-stroked-button color="primary" type="button" (click)="cargar()">
+      <mat-icon>refresh</mat-icon> Reintentar consulta
+    </button>
+  } @else if (consulta) {
+    <div class="estado-actual">
+      <span class="etiqueta">Estado:</span>
+      <span class="chip-estado" [attr.data-estado]="consulta.estado?.codigo ?? 'SIN_ESTADO'">
+        {{ nombreEstado(consulta.estado?.codigo) }}
+      </span>
+      @if (consulta.estado?.inferido) {
+        <span class="nota">(póliza registrada antes del flujo del acta)</span>
+      }
+      @if (consulta.estado?.codigo === 'RECHAZADA' && consulta.estado?.motivo) {
+        <p class="motivo-rechazo"><b>Motivo del rechazo:</b> {{ consulta.estado?.motivo }}</p>
+      }
+    </div>
+
+    @if (consulta.estado?.codigo === 'RECHAZADA' && puedeReenviar) {
+      <p class="nota" data-nota="rechazada">
+        Corrija la póliza o sus amparos si hace falta, descargue el acta, fírmela y cárguela
+        con "Cargar acta corregida y enviar al jefe". La póliza sigue rechazada hasta ese envío.
+      </p>
+    }
+
+    @if (consulta.estado?.codigo === 'EN_REVISION_SUPERVISOR' && consulta.acciones.length === 0) {
+      <p class="nota" data-nota="pendiente-supervisor" role="status">
+        Pendiente la revisión del supervisor.
+      </p>
+    }
+
+    @if (!consulta.estado) {
+      <p class="nota">
+        Esta póliza no tiene estado: su contrato no está en Minuta aprobada. Solo se puede consultar.
+      </p>
+    }
+
+    @if (consulta.aviso) {
+      <p class="mensaje-aviso" role="status">{{ consulta.aviso }}</p>
+    }
+
+    <div class="acta-vigente">
+      <span class="etiqueta">Acta vigente:</span>
+      @if (consulta.acta) {
+        <span>
+          cargada el {{ consulta.acta.fecha_creacion | date: 'dd/MM/yyyy HH:mm' : 'UTC' }}
+          @if (consulta.acta.usuario_rol) { por {{ nombreRol(consulta.acta.usuario_rol) }} }
+        </span>
+        <button
+          mat-stroked-button
+          color="primary"
+          type="button"
+          [disabled]="consultandoActa"
+          (click)="verActaVigente()"
+        >
+          <mat-icon>visibility</mat-icon> Ver acta
+        </button>
+      } @else {
+        <span>sin acta cargada</span>
+      }
+    </div>
+
+    @if (consulta.acciones.length > 0) {
+      <div class="acciones" role="group" aria-label="Acciones del acta">
+        @for (accion of consulta.acciones; track accion.evento + accion.actor) {
+          <button
+            mat-raised-button
+            [color]="accion.evento === 'rechazar' ? 'warn' : 'primary'"
+            type="button"
+            [disabled]="ejecutando"
+            [attr.data-evento]="accion.evento"
+            (click)="elegir(accion)"
+          >
+            {{ etiqueta(accion) }}
+          </button>
+        }
+      </div>
+    }
+
+    @if (accionAbierta; as accion) {
+      <div class="formulario-accion" [attr.data-evento]="accion.evento">
+        <h4>{{ etiqueta(accion) }}</h4>
+
+        @if (accion.requiere_documento) {
+          <ol class="pasos">
+            <li>
+              {{ accion.actor === 'jefe'
+                ? 'Descargue el acta firmada por el abogado.'
+                : accion.evento === 'registrar-acta'
+                  ? 'Descargue el acta con los datos registrados.'
+                  : 'Descargue el acta con los datos corregidos.' }}
+              <button
+                mat-stroked-button
+                color="primary"
+                type="button"
+                [disabled]="consultandoActa"
+                (click)="descargarParaFirmar(accion)"
+              >
+                <mat-icon>download</mat-icon>
+                {{ consultandoActa ? 'Generando...' : 'Descargar acta' }}
+              </button>
+              <span class="poliza-acta">de la póliza {{ nombrePoliza }}</span>
+            </li>
+            <li>
+              {{ accion.actor === 'jefe'
+                ? 'Agregue su firma por fuera del sistema (el PDF debe tener las dos firmas).'
+                : 'Fírmela por fuera del sistema.' }}
+            </li>
+            <li>
+              Cargue el PDF firmado de la póliza {{ nombrePoliza }}:
+              <input
+                #entradaArchivo
+                type="file"
+                accept="application/pdf,.pdf"
+                class="entrada-archivo"
+                (change)="seleccionarArchivo($event)"
+              />
+              <button mat-stroked-button type="button" (click)="entradaArchivo.click()">
+                <mat-icon>upload_file</mat-icon> Seleccionar PDF
+              </button>
+              @if (archivo) { <span class="archivo">{{ archivo.name }}</span> }
+            </li>
+          </ol>
+          @if (errorArchivo) {
+            <p class="mensaje-error" role="alert">{{ errorArchivo }}</p>
+          }
+        }
+
+        @if (accion.requiere_motivo) {
+          <mat-form-field appearance="outline" class="w-100">
+            <mat-label>Motivo del rechazo</mat-label>
+            <textarea
+              matInput
+              rows="3"
+              [formControl]="motivo"
+              [maxlength]="maximoMotivo"
+              required
+            ></textarea>
+            <mat-hint align="end">{{ motivo.value?.length ?? 0 }} / {{ maximoMotivo }}</mat-hint>
+            @if (motivo.touched && motivo.hasError('required')) {
+              <mat-error>El motivo es obligatorio</mat-error>
+            }
+            @if (motivo.hasError('maxlength')) {
+              <mat-error>Máximo {{ maximoMotivo }} caracteres</mat-error>
+            }
+          </mat-form-field>
+        }
+
+        <div class="botones-formulario">
+          <button mat-stroked-button type="button" [disabled]="ejecutando" (click)="cerrarFormulario()">
+            Cancelar
+          </button>
+          <button
+            mat-raised-button
+            [color]="accion.evento === 'rechazar' ? 'warn' : 'primary'"
+            type="button"
+            [disabled]="ejecutando || (accion.requiere_documento && !archivo)"
+            (click)="enviarFormulario()"
+          >
+            {{ ejecutando ? 'Enviando...' : etiqueta(accion) }}
+          </button>
+        </div>
+      </div>
+    }
+
+    @if (consulta.historial.length > 0) {
+      <h4 class="mt-3">Historial</h4>
+      <table class="historial" aria-label="Historial del acta">
+        <thead>
+          <tr><th>Fecha</th><th>Estado</th><th>Rol</th><th>Motivo</th></tr>
+        </thead>
+        <tbody>
+          @for (estado of historialReciente; track estado.id) {
+            <tr>
+              <td>{{ estado.fecha_creacion | date: 'dd/MM/yyyy HH:mm' : 'UTC' }}</td>
+              <td>{{ nombreEstado(estado.codigo) }}</td>
+              <td>{{ nombreRol(estado.usuario_rol) }}</td>
+              <td>{{ estado.motivo || '—' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  }
+</section>

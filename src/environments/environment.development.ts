@@ -98,7 +98,7 @@ export const environment = {
     MINUTA: 6805,
     // TODO(#360): reemplazar por el id del parámetro del acta de aprobación de
     // póliza cuando exista (el tipo 133 solo tiene Minuta y Documentos precontractuales)
-    ACTA_APROBACION_POLIZA: 176,
+    ACTA_APROBACION_POLIZA: null as number | null,
     DOCUMENTOS_PRECONTRACTUALES: 6716,
     // TODO(#359): reemplazar por el id del parámetro del acta de inicio cuando
     // exista (el tipo 133 solo tiene Minuta y Documentos precontractuales)

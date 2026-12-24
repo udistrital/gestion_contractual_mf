@@ -7,7 +7,7 @@ import { of } from 'rxjs';
 import Swal from 'sweetalert2';
 import { VigenciaService } from './vigencia.service';
 import { GestionContractualCrudService } from './gestion-contractual-crud.service';
-import { PolizasService } from './polizas.service';
+import { PolizasService, TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR } from './polizas.service';
 import { GestorDocumentalService } from './gestor-documental.service';
 
 jest.mock('sweetalert2', () => ({
@@ -60,7 +60,13 @@ describe('Services del MF con el CRUD', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  const tiposParametros = environment.TIPO_DOCUMENTO_ID_PARAMETROS;
+  const tipoActaOriginal = tiposParametros.ACTA_APROBACION_POLIZA;
+
+  afterEach(() => {
+    tiposParametros.ACTA_APROBACION_POLIZA = tipoActaOriginal;
+    http.verify();
+  });
 
   it('1. GET /v1/contratos-generales/{id} y entrega la respuesta tal cual', () => {
     const contrato = { id: 42, objeto: 'Compra', tipo_control_id: null, fecha_suscripcion: null, dependencia_solicitante_id: 20 };
@@ -307,6 +313,7 @@ describe('Services del MF con el CRUD', () => {
   });
 
   it('36. acta de la póliza: consulta por entidad y tipo de documento', () => {
+    tiposParametros.ACTA_APROBACION_POLIZA = 4321;
     const tipo = environment.TIPO_DOCUMENTO_ID_PARAMETROS.ACTA_APROBACION_POLIZA;
     polizas.getActaGuardada(7).subscribe();
     http
@@ -317,6 +324,7 @@ describe('Services del MF con el CRUD', () => {
   });
 
   it('37. acta de la póliza: se registra con entidad_tipo poliza', () => {
+    tiposParametros.ACTA_APROBACION_POLIZA = 4321;
     polizas.registrarDocumentoActa(7, 10, 'uid-10').subscribe();
     const req = http.expectOne(`${CRUD}/documentos-contratos/`);
     expect(req.request.method).toBe('POST');
@@ -329,4 +337,23 @@ describe('Services del MF con el CRUD', () => {
     });
     req.flush(ok({ id: 1 }));
   });
+
+  it.each([null, 0, -3, 1.5])(
+    '38. acta de la póliza con tipo de documento %p: error sin consultar ni registrar en el CRUD',
+    (valor) => {
+      tiposParametros.ACTA_APROBACION_POLIZA = valor;
+      const errores: string[] = [];
+      const registrarError = { error: (e: Error) => errores.push(e.message) };
+
+      polizas.getActaGuardada(7).subscribe(registrarError);
+      polizas.registrarDocumentoActa(7, 10, 'uid-10').subscribe(registrarError);
+
+      expect(polizas.tipoDocumentoActa()).toBeNull();
+      expect(errores).toEqual([
+        TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR,
+        TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR,
+      ]);
+      http.expectNone(() => true);
+    }
+  );
 });

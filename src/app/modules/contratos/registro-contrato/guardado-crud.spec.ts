@@ -391,7 +391,7 @@ describe('Guardado de los pasos con el CRUD', () => {
 
       it('supervisor sin dependencia_legado: toma el nombre del MID', async () => {
         await montar([{ ...supervisorGuardado, dependencia_legado: '' }], of(DEPENDENCIA_20));
-        expect(component.dependenciasGuardadasSupervisor[0]).toEqual({ id: 20, nombre: 'Facultad de Ingeniería' });
+        expect(component.getDependenciasSupervisor(0)).toContainEqual({ id: 20, nombre: 'Facultad de Ingeniería' });
       });
     });
 
@@ -421,8 +421,7 @@ describe('Guardado de los pasos con el CRUD', () => {
     it('actualiza el supervisor existente con PUT y enteros, y guarda tipo_control_id en el contrato', async () => {
       await montar([supervisorGuardado]);
       // Datos del supervisor que en la pantalla llegan del MID de ordenadores y supervisores.
-      component.supervisorLegacy[0] = { documento: '1000000004' };
-      component.getSupervisoresFormArray().at(0).patchValue({ codigoVerificacion: '3' });
+      component.getSupervisoresFormArray().at(0).patchValue({ documento: '1000000004', codigoVerificacion: '3' });
       jest.spyOn(component.form.get('supervisores')!, 'invalid', 'get').mockReturnValue(false);
       await component.guardarSupervisores();
       expect(crud['putSupervisor']).toHaveBeenCalledWith(
@@ -447,7 +446,7 @@ describe('Guardado de los pasos con el CRUD', () => {
 
     it('no envía en el PUT cargo_id ni el documento sin valor, para no borrar lo guardado', async () => {
       await montar([supervisorGuardado]);
-      component.supervisorLegacy[0] = { documento: '' };
+      component.getSupervisoresFormArray().at(0).patchValue({ documento: '' });
       jest.spyOn(component.form.get('supervisores')!, 'invalid', 'get').mockReturnValue(false);
       await component.guardarSupervisores();
       const cuerpo = crud['putSupervisor'].mock.calls[0][1];
@@ -459,8 +458,7 @@ describe('Guardado de los pasos con el CRUD', () => {
     describe('doble guardado de supervisores (#450)', () => {
       it('un segundo disparo mientras guarda no manda otro POST', async () => {
         await montar([]);
-        component.getSupervisoresFormArray().at(0).patchValue({ dependencia: 21, tipoControl: 6611 });
-        component.supervisorLegacy[0] = { documento: '1000000004' };
+        component.getSupervisoresFormArray().at(0).patchValue({ dependencia: 21, tipoControl: 6611, documento: '1000000004' });
         jest.spyOn(component.form.get('supervisores')!, 'invalid', 'get').mockReturnValue(false);
         const pendiente = new Subject<any>();
         crud['postSupervisor'].mockReturnValue(pendiente.asObservable());
@@ -479,8 +477,7 @@ describe('Guardado de los pasos con el CRUD', () => {
 
       it('si falla, desbloquea y el reintento actualiza el creado (PUT), sin crear otro', async () => {
         await montar([]);
-        component.getSupervisoresFormArray().at(0).patchValue({ dependencia: 21, tipoControl: 6611 });
-        component.supervisorLegacy[0] = { documento: '1000000004' };
+        component.getSupervisoresFormArray().at(0).patchValue({ dependencia: 21, tipoControl: 6611, documento: '1000000004' });
         jest.spyOn(component.form.get('supervisores')!, 'invalid', 'get').mockReturnValue(false);
         crud['put'].mockReturnValueOnce(throwError(() => new Error('500')));
 
@@ -490,11 +487,67 @@ describe('Guardado de los pasos con el CRUD', () => {
         expect(crud['postSupervisor']).toHaveBeenCalledTimes(1);
         expect(crud['putSupervisor']).toHaveBeenCalledWith(9, expect.any(Object));
       });
+
+      const botonGuardar = (): HTMLButtonElement => {
+        fixture.detectChanges();
+        return Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>).find((b) =>
+          b.textContent?.includes('Guardar Supervisores')
+        )!;
+      };
+
+      it('si falla el POST del supervisor 2, desbloquea el botón y el reintento no vuelve a crear el 1', async () => {
+        await montar([]);
+        component.agregarSupervisor();
+        const filas = component.getSupervisoresFormArray();
+        filas.at(0).patchValue({ dependencia: 21, tipoControl: 6611, documento: '1000000004' });
+        filas.at(1).patchValue({ dependencia: 22, documento: '1000000005' });
+        jest.spyOn(filas, 'invalid', 'get').mockReturnValue(false);
+        crud['postSupervisor']
+          .mockReturnValueOnce(of(ok({ id: 9 })))
+          .mockReturnValueOnce(throwError(() => new Error('500')))
+          .mockReturnValueOnce(of(ok({ id: 10 })));
+
+        const guardado = component.guardarSupervisores();
+        expect(botonGuardar().disabled).toBe(true);
+        await guardado;
+        expect(component.guardando()).toBe(false);
+        expect(botonGuardar().disabled).toBe(false);
+        expect(filas.at(0).get('id')?.value).toBe(9);
+
+        await component.guardarSupervisores();
+        const documentosCreados = crud['postSupervisor'].mock.calls.map(([cuerpo]) => cuerpo.documento);
+        expect(documentosCreados).toEqual([1000000004, 1000000005, 1000000005]);
+        expect(crud['putSupervisor']).toHaveBeenCalledTimes(1);
+        expect(crud['putSupervisor']).toHaveBeenCalledWith(9, expect.objectContaining({ documento: 1000000004 }));
+        expect(component.supervisoresIds).toEqual([9, 10]);
+        expect(component.guardando()).toBe(false);
+      });
+
+      it('si falla la desactivación del eliminado, desbloquea y el reintento solo repite la desactivación', async () => {
+        await montar([supervisorGuardado, { ...supervisorGuardado, id: 2, documento: 1000000005, dependencia_id: 21 }]);
+        component.eliminarSupervisor(0);
+        jest.spyOn(component.getSupervisoresFormArray(), 'invalid', 'get').mockReturnValue(false);
+        crud['deleteSupervisor'] = jest
+          .fn()
+          .mockReturnValueOnce(throwError(() => new Error('500')))
+          .mockReturnValueOnce(of(ok({ id: 1 })));
+
+        await component.guardarSupervisores();
+        expect(component.guardando()).toBe(false);
+        expect(botonGuardar().disabled).toBe(false);
+
+        await component.guardarSupervisores();
+        expect(crud['deleteSupervisor']).toHaveBeenCalledTimes(2);
+        expect(crud['deleteSupervisor']).toHaveBeenNthCalledWith(2, 1);
+        expect(crud['postSupervisor']).not.toHaveBeenCalled();
+        expect(crud['putSupervisor'].mock.calls.every(([id]) => id === 2)).toBe(true);
+        expect(component.guardando()).toBe(false);
+      });
     });
 
     it('crea el supervisor nuevo con POST y toma su id de Data', async () => {
       await montar([]);
-      component.supervisorLegacy[0] = { documento: '1000000004' };
+      component.getSupervisoresFormArray().at(0).patchValue({ documento: '1000000004' });
       jest.spyOn(component.form.get('supervisores')!, 'invalid', 'get').mockReturnValue(false);
       await component.guardarSupervisores();
       expect(crud['postSupervisor']).toHaveBeenCalledWith(
