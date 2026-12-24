@@ -393,8 +393,6 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       return;
     }
 
-    // Un CDP elegido en la tabla solo queda en el CRUD con «Asociar CDP»: sin asociar no se
-    // guarda ni se avanza, para no decir que quedó guardado (#450, D17).
     const sinAsociar = this.cdpsSinAsociar();
     if (sinAsociar.length > 0) {
       const numeros = sinAsociar.map((cdp) => cdp.numero_disponibilidad).join(', ');
