@@ -6,6 +6,8 @@ import { authGuard } from './auth.guard';
 import { AlertService } from 'src/app/services/alert.service';
 import { RolService } from 'src/app/services/rol.service';
 import { CONTRATOS_ROUTES } from 'src/app/modules/contratos/contratos-routing.module';
+import { PermisoEdicionService } from 'src/app/services/permiso-edicion.service';
+import { environment } from 'src/environments/environment';
 
 @Component({
   selector: 'test-parent',
@@ -285,6 +287,15 @@ describe('authGuard', () => {
           provideRouter(rutasApp),
           { provide: AlertService, useValue: mockAlertService },
           { provide: RolService, useValue: { getRol: () => rolesActuales, cargarRol: jest.fn().mockResolvedValue(undefined) } },
+          // editar/:contratoId también pasa por edicionContratoGuard, que tiene sus propias pruebas.
+          {
+            provide: PermisoEdicionService,
+            useValue: {
+              contratoConCreador: async () => ({ unidadId: environment.UNIDADES_EJECUTORAS.RECTORIA, creadorId: null }),
+              roles: async () => ['JEFE_CONTRATACION_RECTOR'],
+              personaId: async () => 1,
+            },
+          },
         ],
       });
       localStorage.clear();

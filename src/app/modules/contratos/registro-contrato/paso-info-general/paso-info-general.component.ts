@@ -211,6 +211,7 @@ export class PasoInfoGeneralComponent implements OnInit {
 
   // Estado inicial del contrato (C1/E1 de la máquina de estados): se resuelve antes de crearlo.
   private transicionRegistro: TransicionEstado | null = null;
+  private usuarioRegistro: number | null = null;
   private rolRegistro = '';
 
   // #450: el tipo de contrato y la tipología dependen del campo anterior. Se limpian solo
@@ -746,8 +747,24 @@ export class PasoInfoGeneralComponent implements OnInit {
     return true;
   }
 
-  private pedirConsecutivo(unidad_ejecutora_id: number, vigenciaId: number, reintento = false) {
+  private async identificarUsuario(): Promise<boolean> {
+    const id = await this.userService.getPersonaId().catch(() => null);
+    if (Number.isInteger(id) && (id as number) > 0) {
+      this.usuarioRegistro = id;
+      return true;
+    }
+    this.usuarioRegistro = null;
+    this.guardando.set(false);
+    this.alertService.showErrorAlert(
+      'No se pudo identificar su usuario, por eso el contrato no se guardó. Cierre la sesión, vuelva a ingresar e intente de nuevo.',
+      'Usuario no identificado'
+    );
+    return false;
+  }
+
+  private async pedirConsecutivo(unidad_ejecutora_id: number, vigenciaId: number, reintento = false) {
     if (!reintento && !this.prepararRegistro(unidad_ejecutora_id)) return;
+    if (!reintento && !(await this.identificarUsuario())) return;
     // Obtener el consecutivo del contrato
     this.contratoGeneralMidService
       .postConsecutivo({ unidad_ejecutora_id, vigencia_id: vigenciaId })
@@ -837,6 +854,8 @@ export class PasoInfoGeneralComponent implements OnInit {
           ...formParsed,
           consecutivo_elaboracion: consecutivo,
           vigencia_id: vigenciaParaCrear,
+          usuario_id: this.usuarioRegistro,
+          usuario_rol: this.rolRegistro,
         });
 
     saveOperation.subscribe({
@@ -956,7 +975,8 @@ export class PasoInfoGeneralComponent implements OnInit {
     const transicion = this.transicionRegistro;
     if (!transicion) return 'no se resolvió la transición de registro';
 
-    const usuarioId = await this.userService.getPersonaId().catch(() => 1);
+    const usuarioId = this.usuarioRegistro;
+    if (!usuarioId) return 'no se identificó el usuario';
     try {
       await firstValueFrom(
         this.contratoGeneralMidService.postEstadoContrato(contratoId, {

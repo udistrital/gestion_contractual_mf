@@ -15,6 +15,7 @@ import { UserService } from 'src/app/services/user.service';
 import { MinutaDocumentoService } from 'src/app/services/minuta-documento.service';
 import { ErrorMinuta } from 'src/app/types/types';
 import { ConsultaContratoComponent } from './consulta-contrato.component';
+import { PermisoEdicionService } from 'src/app/services/permiso-edicion.service';
 import { ModalSeleccionarUeComponent } from './modal-seleccionar-ue/modal-seleccionar-ue.component';
 import { ModalValidarContratistaComponent } from './modal-validar-contratista/modal-validar-contratista.component';
 
@@ -57,6 +58,12 @@ describe('ConsultaContratoComponent', () => {
   let mockRolService: { getRol: jest.Mock };
   let mockRouter: { navigate: jest.Mock };
   let mockUserService: { getPersonaId: jest.Mock };
+  let mockPermisoEdicion: { contratoConCreador: jest.Mock };
+  /** El contrato `id` lo creó la persona `creador`, y la sesión es de `persona`. */
+  const conCreador = (id: number, creador: number | null, persona = 1) => {
+    (component as any).personaSesion = persona;
+    (component as any).creadores.set(id, creador);
+  };
   let mockMinutaDocumento: { registrarMinutaVigente: jest.Mock };
 
   beforeEach(() => {
@@ -138,6 +145,10 @@ describe('ConsultaContratoComponent', () => {
       registrarMinutaVigente: jest.fn().mockReturnValue(of(501)),
     };
 
+    mockPermisoEdicion = {
+      contratoConCreador: jest.fn().mockResolvedValue({ unidadId: 0, creadorId: null }),
+    };
+
     TestBed.configureTestingModule({
       imports: [CommonModule],
       declarations: [ConsultaContratoComponent, StubPlantillaTarjetaComponent],
@@ -150,6 +161,7 @@ describe('ConsultaContratoComponent', () => {
         { provide: MinutaDocumentoService, useValue: mockMinutaDocumento },
         { provide: UserService, useValue: mockUserService },
         { provide: RolService, useValue: mockRolService },
+        { provide: PermisoEdicionService, useValue: mockPermisoEdicion },
         { provide: Router, useValue: mockRouter },
         { provide: ActivatedRoute, useValue: { snapshot: {}, paramMap: of({ get: () => null }), parent: {} } },
       ],
@@ -1287,6 +1299,7 @@ describe('ConsultaContratoComponent', () => {
     it('el abogado ve "Ver Detalle" también en Borrador, junto a "Editar Contrato"', () => {
       component.rolActivo = 'ABOGADO' as any;
       component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
+      conCreador(55, 1);
       const acciones = component.getAccionesPorRolYEstado(
         contratoEn(environment.ESTADOS_INTERNOS.BORRADOR)
       );
@@ -1338,6 +1351,7 @@ describe('ConsultaContratoComponent', () => {
     it('las acciones que cambian el estado siguen la máquina de estados de la unidad del contrato', () => {
       component.rolActivo = 'ABOGADO';
       const borrador = environment.ESTADOS_INTERNOS.BORRADOR;
+      conCreador(55, 1);
 
       component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
       expect(component.getAccionesPorRolYEstado(contratoEn(borrador))).toEqual(
@@ -1355,6 +1369,54 @@ describe('ConsultaContratoComponent', () => {
       const sinFlujo = component.getAccionesPorRolYEstado(contratoEn(borrador, 9999));
       expect(sinFlujo).not.toContain('Enviar Aprobación Jefe OC');
       expect(sinFlujo).not.toContain('Declinar');
+    });
+
+    describe('«Editar Contrato»: el abogado(a) que lo creó y el jefe de contratación de la unidad', () => {
+      const BORRADOR = environment.ESTADOS_INTERNOS.BORRADOR;
+      const RECHAZADO = environment.ESTADOS_INTERNOS.RECHAZADO;
+      const editar = (contrato: any) => component.getAccionesPorRolYEstado(contrato).includes('Editar Contrato');
+
+      it.each([
+        ['el abogado(a) que lo creó', 'ABOGADO', ['ABOGADO_CONTRATACION_RECTOR'], 6635, 6635, true],
+        ['otro abogado(a) de la misma unidad', 'ABOGADO', ['ABOGADO_CONTRATACION_RECTOR'], 6635, 6397, false],
+        ['un abogado(a) de la otra unidad', 'ABOGADO', ['ABOGADO_CONTRATACION_IDEXUD'], 6635, 6635, false],
+        ['el jefe de la unidad', 'JEFE', ['JEFE_CONTRATACION_RECTOR'], 6635, 93543, true],
+        ['el jefe de la otra unidad', 'JEFE', ['JEFE_CONTRATACION_IDEXUD'], 6635, 93543, false],
+        ['sin creador, el abogado(a)', 'ABOGADO', ['ABOGADO_CONTRATACION_RECTOR'], null, 6635, false],
+        ['sin creador, el jefe de la unidad', 'JEFE', ['JEFE_CONTRATACION_RECTOR'], null, 93543, true],
+      ])('%s', (_caso, rolActivo, roles, creador, persona, esperado) => {
+        component.rolActivo = rolActivo as any;
+        component.roles = roles;
+        conCreador(55, creador, persona);
+        expect(editar(contratoEn(BORRADOR))).toBe(esperado);
+        expect(editar(contratoEn(RECHAZADO))).toBe(esperado);
+        expect(component.getAccionesPorRolYEstado(contratoEn(BORRADOR))).toContain('Ver Detalle');
+      });
+
+      it('no cambia los estados en que se edita: nadie edita un contrato en revisión', () => {
+        conCreador(55, 6635, 6635);
+        component.rolActivo = 'ABOGADO';
+        component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
+        expect(editar(contratoEn(environment.ESTADOS_INTERNOS.EN_REVISION_JEFE))).toBe(false);
+        component.rolActivo = 'JEFE';
+        component.roles = ['JEFE_CONTRATACION_RECTOR'];
+        expect(editar(contratoEn(environment.ESTADOS_INTERNOS.EN_REVISION_JEFE))).toBe(false);
+      });
+
+      it('mientras no se conoce el creador, el abogado(a) no ve «Editar»; al cargarlo, sí', async () => {
+        component.rolActivo = 'ABOGADO';
+        component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
+        (component as any).personaSesion = 6635;
+        mockPermisoEdicion.contratoConCreador.mockResolvedValue({ unidadId: RECTORIA, creadorId: 6635 });
+        expect(editar(contratoEn(BORRADOR))).toBe(false);
+
+        (component as any).cargarCreadores([contratoEn(BORRADOR), contratoEn(environment.ESTADOS_INTERNOS.EN_REVISION_JEFE)]);
+        await new Promise((r) => setTimeout(r));
+
+        expect(mockPermisoEdicion.contratoConCreador).toHaveBeenCalledTimes(1);
+        expect(mockPermisoEdicion.contratoConCreador).toHaveBeenCalledWith(55);
+        expect(editar(contratoEn(BORRADOR))).toBe(true);
+      });
     });
 
     it('el abogado(a) revisa el contrato firmado solo en IDEXUD; en Rectoría las partes cierran (C17)', () => {

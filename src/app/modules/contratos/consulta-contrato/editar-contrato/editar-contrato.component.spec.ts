@@ -10,6 +10,8 @@ import { RegistroContratoComponent } from '../../registro-contrato/registro-cont
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
 import { AlertService } from 'src/app/services/alert.service';
 import { RolService } from 'src/app/services/rol.service';
+import { PermisoEdicionService } from 'src/app/services/permiso-edicion.service';
+import { environment } from 'src/environments/environment';
 
 // El guard depende del menú de permisos del core; aquí solo interesa la ruta.
 jest.mock('src/_guards/auth.guard', () => ({ authGuard: () => true }));
@@ -31,6 +33,14 @@ describe('EditarContratoComponent', () => {
         { provide: ContratoGeneralCrudService, useValue: contratoGeneralCrudService },
         { provide: AlertService, useValue: { showErrorAlert: jest.fn() } },
         { provide: RolService, useValue: { getRol: () => ['ABOGADO_CONTRATACION_RECTOR'] } },
+        {
+          provide: PermisoEdicionService,
+          useValue: {
+            contratoConCreador: async () => ({ unidadId: environment.UNIDADES_EJECUTORAS.RECTORIA, creadorId: 6635 }),
+            roles: async () => ['ABOGADO_CONTRATACION_RECTOR'],
+            personaId: async () => 6635,
+          },
+        },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     });
