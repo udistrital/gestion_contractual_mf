@@ -137,13 +137,9 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   documentoIdentidadOrdenador: string | null = null;
   cargoIdOrdenador: number | null = null;
   idSicapitalOrdenador: number | null = null;
-  /** Cargo (rol) del ordenador: es el valor del select «Cargo Ordenador del Gasto». */
   ordenadorGastoId: number | null = null;
-  /** Id del ordenador asignado (ordenadores/{id}): es lo que se guarda en ordenador_argo_id. */
   ordenadorArgoId: number | null = null;
-  /** Nombre del ordenador que se muestra al cargar el contrato. */
   private nombreOrdenadorGuardado: string | null = null;
-  /** El cargo tiene hoy otro ordenador: se muestra el vigente y se guarda al guardar el paso. */
   ordenadorCambio = false;
   private rolesListos: Promise<boolean> = Promise.resolve(false);
   loadedData = signal<boolean>(false);
@@ -186,7 +182,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     });
 
     this.form.get('ordenadorGasto')?.valueChanges.subscribe((rol) => {
-      // Solo cuando el usuario elige un cargo: el ordenador guardado se pone sin emitir.
+      // La carga del contrato fija el cargo con emitEvent: false.
       this.ordenadorArgoId = null;
       this.nombreOrdenadorGuardado = null;
       this.ordenadorCambio = false;
@@ -394,15 +390,6 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     }
   }
 
-  /**
-   * Ordenador del contrato al cargarlo. ordenador_argo_id es el id del ordenador asignado; su
-   * cargo es el del ordenador si este estaba vigente el día del registro y, si no, el cargo con
-   * ese id.
-   * - En consulta se muestra el ordenador guardado.
-   * - Mientras el contrato se puede editar se usa el ordenador vigente del cargo: si cambió, se
-   *   muestra con un aviso y se guarda al guardar el paso. Si la consulta falla, queda el guardado.
-   * Abrir el contrato no guarda nada.
-   */
   private async cargarOrdenadorGuardado(fila: { ordenador_argo_id?: number | null; fecha_creacion?: string }): Promise<void> {
     const valor = Number(fila.ordenador_argo_id);
     const [ordenador] = await Promise.all([
@@ -436,7 +423,6 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     this.cdRef.detectChanges();
   }
 
-  /** Ordenador vigente del cargo; si la consulta falla o no hay uno, queda el que se tenía. */
   private async usarOrdenadorVigente(cargo: number): Promise<void> {
     const respuesta: any = await firstValueFrom(this.ordenadoresSupervisoresMidService.getOrdenadorActuales(cargo)).catch(
       () => null
@@ -451,7 +437,6 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** Id del ordenador vigente del cargo, si al guardar aún no se tiene. */
   private async llaveOrdenador(rol: number | null): Promise<number | null> {
     if (this.ordenadorArgoId) return this.ordenadorArgoId;
     if (!rol) return null;

@@ -248,7 +248,6 @@ describe('Guardado de los pasos con el CRUD', () => {
       await component.guardarYContinuar();
       expect(crud['putOrdenadorContrato']).toHaveBeenCalledWith(
         7,
-        // Se guarda la llave del ordenador vigente (203), no el rol (3) (#450).
         expect.objectContaining({ ordenador_argo_id: 203, contrato_general_id: { id: 42 } })
       );
       expect(crud['postOrdenadorContrato']).not.toHaveBeenCalled();
@@ -274,7 +273,6 @@ describe('Guardado de los pasos con el CRUD', () => {
       await montar([]);
       await component.guardarYContinuar();
       expect(crud['postOrdenadorContrato']).toHaveBeenCalledWith(
-        // Se guarda la llave del ordenador vigente (203), no el rol (3) (#450).
         expect.objectContaining({ ordenador_argo_id: 203, contrato_general_id: { id: 42 } })
       );
       expect(crud['putOrdenadorContrato']).not.toHaveBeenCalled();

@@ -88,7 +88,6 @@ export const DEPENDENCIAS = [
   { id: 21, nombre: 'Oficina Asesora de Tecnologías e Información' },
 ];
 
-/** Ordenador vigente del cargo RECTOR (rol 1); su id es la llave que se guarda en ordenador_argo_id. */
 export const ORDENADOR_MID = {
   id: '101',
   rol_id: '1',
@@ -178,7 +177,6 @@ export function responderServicioExterno(route: Route, ruta: string, query: URLS
     return json(ok([{ id: 1, rol: 'RECTOR' }, { id: 2, rol: 'VICERRECTOR ADMINISTRATIVO Y FINANCIERO' }]));
   if (ruta === 'ordenador_supervisor_mid/v1/rol-ordenador/actual')
     return json(ok([ORDENADOR_MID]));
-  // Llave del ordenador: es lo que el MF guarda en ordenador_argo_id (#450).
   const ordenador = ruta.match(/^ordenador_supervisor_mid\/v1\/ordenadores\/(\d+)$/);
   if (ordenador) {
     return Number(ordenador[1]) === Number(ORDENADOR_MID.id)

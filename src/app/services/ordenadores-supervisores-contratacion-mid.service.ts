@@ -35,7 +35,6 @@ export class OrdenadoresSupervisoresContratacionMidService {
     return this.requestManager.get(`rol-ordenador/actual?rol=${rol}`);
   }
 
-  /** Ordenador por su llave (la que se guarda en ordenador_argo_id), aunque ya no esté vigente. */
   getOrdenadorPorId(id: number): Observable<any> {
     this.requestManager.setPath('ORDENADORES_SUPERVISORES_CONTRATACION_MID_SERVICE');
     return this.requestManager.get(`ordenadores/${id}`);

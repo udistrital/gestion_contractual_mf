@@ -218,7 +218,6 @@ describe('Modo visualización de los pasos del registro de contrato', () => {
               getOrdenadorActuales: jest
                 .fn()
                 .mockReturnValue(of({ Status: 200, Data: [{ nombre_ordenador: 'Ordenador' }] })),
-              // ordenador_argo_id guarda la llave del ordenador (#450).
               getOrdenadorPorId: jest.fn().mockReturnValue(
                 of({
                   Status: 200,

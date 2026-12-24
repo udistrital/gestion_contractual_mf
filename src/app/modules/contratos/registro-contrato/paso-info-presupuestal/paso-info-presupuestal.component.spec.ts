@@ -632,7 +632,7 @@ describe('PasoInfoPresupuestalComponent', () => {
       { id: '3', rol: 'VICERRECTOR ADMINISTRATIVO Y FINANCIERO' },
       { id: '5', rol: 'DIRECTOR CENTRO DE INVESTIGACIONES' },
     ];
-    // Ordenadores ficticios de ordenador_supervisor_mid, por llave.
+    // Ordenadores ficticios de ordenador_supervisor_mid.
     const ordenadoresMid: Record<number, any> = {
       3: { id: '3', rol_id: '5', nombre_ordenador: 'Ordenador 2017', fecha_inicio: '2017-01-01+00:00', fecha_fin: '2017-06-26+00:00' },
       5: { id: '5', rol_id: '1', nombre_ordenador: 'Ordenador Llave Baja', fecha_inicio: '2025-01-01+00:00', fecha_fin: '2025-12-31+00:00' },
@@ -710,7 +710,7 @@ describe('PasoInfoPresupuestalComponent', () => {
       await localFixture.whenStable();
       for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r));
       localFixture.detectChanges();
-      // La carga del ordenador guardado es asíncrona (ordenadores/{id}, roles y vigente del cargo).
+      // La carga del ordenador es asíncrona.
       for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r));
       return {
         localComponent,
@@ -805,7 +805,6 @@ describe('PasoInfoPresupuestalComponent', () => {
     });
 
     it('un id que no era de un ordenador vigente al registrar y coincide con un cargo se toma como el cargo', async () => {
-      // 3 es el cargo VICERRECTOR ADMINISTRATIVO; ordenadores/3 es de 2017 (cargo 5).
       const { localComponent, crud } = await montar({ id: 6, ordenador_argo_id: 3, fecha_creacion: '2026-12-22T17:00:00Z' });
 
       expect(localComponent.form.getRawValue().ordenadorGasto).toBe(3);
