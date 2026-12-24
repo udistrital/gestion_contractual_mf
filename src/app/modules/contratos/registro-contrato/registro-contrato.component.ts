@@ -17,6 +17,7 @@ import { PasoObligacionesComponent } from './paso-obligaciones/paso-obligaciones
 import { PasoInfoPresupuestalComponent } from './paso-info-presupuestal/paso-info-presupuestal.component';
 import { MatStep, MatStepper } from '@angular/material/stepper';
 import { STEPPER_GLOBAL_OPTIONS, StepperSelectionEvent } from '@angular/cdk/stepper';
+import { Location } from '@angular/common';
 import { Router } from '@angular/router';
 import { BehaviorSubject, Observable } from 'rxjs';
 import { finalize, map } from 'rxjs/operators';
@@ -89,6 +90,7 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
   private readonly alertService = inject(AlertService);
   private readonly cdRef = inject(ChangeDetectorRef);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private breakpointObserver = inject(BreakpointObserver);
 
   contratoGeneralId = model<number>(0);
@@ -449,8 +451,23 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
 
   onContratoGuardado(contratoId: number) {
     this.contratoGeneralId.set(contratoId);
+    this.pasarUrlAEdicion(contratoId);
     this.marcarPasoGuardado('general');
     this.cargarContratoGeneral({ forzar: true });
+  }
+
+  /**
+   * Tras crear el contrato en `/registrar`, la dirección pasa a `/editar/{id}` sin navegar:
+   * el componente sigue vivo (no se pierde lo escrito en los otros pasos) y la entrada de
+   * `/registrar` se reemplaza en el historial. Así, al recargar se abre el mismo contrato
+   * en lugar de un formulario vacío que, al guardarse, crearía otro.
+   * Con single-spa, `replaceState` no dispara la navegación del router: single-spa-angular
+   * ignora el popstate que single-spa emite por este cambio.
+   */
+  private pasarUrlAEdicion(contratoId: number): void {
+    const ruta = this.location.path().split(/[?#]/)[0];
+    if (!contratoId || !/\/registrar$/.test(ruta)) return;
+    this.location.replaceState(ruta.replace(/\/registrar$/, `/editar/${contratoId}`), '', history.state);
   }
 
   onPasoInfoGeneralCompleted(isCompleted: boolean) {

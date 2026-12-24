@@ -114,6 +114,7 @@
                       [formControl]="filaFormGroup.get('suficienciaPorcentaje')"
                       placeholder="Ej: 10"
                       (keydown)="onlyNumbersFrom1To100($event, filaFormGroup.get('suficienciaPorcentaje').value)"
+                      (paste)="pegarPorcentaje($event, filaFormGroup.get('suficienciaPorcentaje').value)"
                     />
                     <span matTextSuffix class="field-suffix">%</span>
                     @if (filaFormGroup.get('suficienciaPorcentaje').invalid && filaFormGroup.get('suficienciaPorcentaje').touched) {
@@ -207,7 +208,7 @@
         mat-raised-button
         color="primary"
         class="dock-btn-continue"
-        [disabled]="!form.valid || totalAmparos === 0"
+        [disabled]="!form.valid || totalAmparos === 0 || guardando()"
         (click)="guardarYContinuar()"
       >
         <span>Guardar y Continuar</span>

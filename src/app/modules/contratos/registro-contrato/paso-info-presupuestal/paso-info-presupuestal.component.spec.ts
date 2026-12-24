@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { PasoInfoPresupuestalComponent } from './paso-info-presupuestal.component';
 import { ParametrosService } from 'src/app/services/parametros.service';
@@ -115,6 +115,37 @@ describe('PasoInfoPresupuestalComponent', () => {
     beforeEach(() => {
       fixture.componentRef.setInput('contratoGeneral', { id: 31 } as ContratoGeneral);
       cdps().updateLocalCDP([]);
+    });
+
+    describe('doble guardado de «Asociar CDP» (#450)', () => {
+      it('un segundo disparo mientras guarda no manda otro POST', async () => {
+        component.selectedCDP = [cdpFinanciera('28', '2500000')];
+        const pendiente = new Subject<any>();
+        const postCdp = jest.spyOn(crud(), 'postCdp').mockReturnValue(pendiente.asObservable());
+
+        const primero = component.guardarListaCDP();
+        expect(component.guardando()).toBe(true);
+        await component.guardarListaCDP();
+        expect(postCdp).toHaveBeenCalledTimes(1);
+
+        pendiente.next({ Data: { ...guardadoCrud(10, 28, 2500000) } });
+        pendiente.complete();
+        await primero;
+        expect(component.guardando()).toBe(false);
+      });
+
+      it('si el POST falla, desbloquea y se puede reintentar', async () => {
+        component.selectedCDP = [cdpFinanciera('28', '2500000')];
+        const postCdp = jest
+          .spyOn(crud(), 'postCdp')
+          .mockReturnValueOnce(throwError(() => new Error('500')))
+          .mockReturnValueOnce(of({ Data: guardadoCrud(10, 28, 2500000) }));
+
+        await component.guardarListaCDP();
+        expect(component.guardando()).toBe(false);
+        await component.guardarListaCDP();
+        expect(postCdp).toHaveBeenCalledTimes(2);
+      });
     });
 
     it('el POST envía el valor a tomar de cada CDP (el diligenciado o, si no hay, el total)', async () => {
@@ -427,6 +458,100 @@ describe('PasoInfoPresupuestalComponent', () => {
       expect(raw.origenRecurso).toBeNull();
       expect(raw.origenPresupuesto).toBe(104); // 4 - Propio de Rectoría
       expect(localComponent.form.valid).toBe(false);
+    });
+
+    describe('valor y tasa en moneda extranjera (#450)', () => {
+      const base = {
+        valorContrato: '1000000',
+        ordenadorGasto: 3,
+        nombreOrdenador: 'Ordenador Prueba',
+        tipoGasto: 1,
+        origenRecurso: 11,
+        formaPago: '<p>Un solo pago</p>',
+      };
+
+      const guardar = async (localComponent: PasoInfoPresupuestalComponent) => {
+        const crud = TestBed.inject(ContratoGeneralCrudService);
+        const putSpy = jest.spyOn(crud, 'put').mockReturnValue(of({ Data: { id: 99 } }));
+        await localComponent.guardarYContinuar();
+        expect(putSpy).toHaveBeenCalledTimes(1);
+        return putSpy.mock.calls[0][1] as Record<string, unknown>;
+      };
+
+      it('en dólares envía el valor y la tasa al CRUD', async () => {
+        const { localComponent } = await montarConCatalogo(6818, { id: 99, unidad_ejecutora_id: 6818 });
+        localComponent.form.patchValue({ ...base, tipoMoneda: 6635 });
+        localComponent.form.patchValue({ monedaExtranjera: 12500, tasaCambio: 3950 });
+        expect(localComponent.showCambioMonedaFields).toBe(true);
+        expect(localComponent.form.valid).toBe(true);
+
+        const payload = await guardar(localComponent);
+
+        expect(payload).toEqual(
+          expect.objectContaining({ tipo_moneda_id: 6635, valor_contrato_me: 12500, valor_tasa_cambio: 3950 })
+        );
+      });
+
+      it('en dólares son obligatorios y mayores que cero', async () => {
+        const { localComponent } = await montarConCatalogo(6818, { id: 99, unidad_ejecutora_id: 6818 });
+        localComponent.form.patchValue({ ...base, tipoMoneda: 6635 });
+        expect(localComponent.form.valid).toBe(false);
+
+        localComponent.form.patchValue({ monedaExtranjera: 0, tasaCambio: 3950 });
+        expect(localComponent.form.get('monedaExtranjera')?.hasError('mayorQueCero')).toBe(true);
+        expect(localComponent.form.valid).toBe(false);
+
+        localComponent.form.patchValue({ monedaExtranjera: 12500 });
+        expect(localComponent.form.valid).toBe(true);
+      });
+
+      it('al volver a pesos no son obligatorios y se envían en null para vaciarlos en el CRUD', async () => {
+        const { localComponent } = await montarConCatalogo(6818, {
+          id: 99,
+          unidad_ejecutora_id: 6818,
+          tipo_moneda_id: 6635,
+          valor_contrato_me: 12500,
+          valor_tasa_cambio: 3950,
+        });
+        localComponent.form.patchValue({ ...base, tipoMoneda: 6634 });
+        expect(localComponent.showCambioMonedaFields).toBe(false);
+        expect(localComponent.form.valid).toBe(true);
+
+        const payload = await guardar(localComponent);
+
+        expect(payload).toHaveProperty('valor_contrato_me', null);
+        expect(payload).toHaveProperty('valor_tasa_cambio', null);
+      });
+
+      it('al editar carga el valor y la tasa guardados', async () => {
+        const { localComponent } = await montarConCatalogo(6818, {
+          id: 99,
+          unidad_ejecutora_id: 6818,
+          tipo_moneda_id: 6635,
+          valor_pesos: 49375000,
+          valor_contrato_me: 12500,
+          valor_tasa_cambio: 3950.25,
+        });
+
+        const raw = localComponent.form.getRawValue();
+        expect(raw.tipoMoneda).toBe(6635);
+        expect(localComponent.showCambioMonedaFields).toBe(true);
+        expect(raw.monedaExtranjera).toBe(12500);
+        expect(raw.tasaCambio).toBe(3950.25);
+      });
+
+      it('al editar un contrato en pesos no muestra ni exige los campos', async () => {
+        const { localComponent } = await montarConCatalogo(6818, {
+          id: 99,
+          unidad_ejecutora_id: 6818,
+          tipo_moneda_id: 6634,
+          valor_pesos: 1000000,
+        });
+
+        expect(localComponent.showCambioMonedaFields).toBe(false);
+        expect(localComponent.form.get('monedaExtranjera')?.disabled).toBe(true);
+        expect(localComponent.form.get('tasaCambio')?.disabled).toBe(true);
+      });
     });
 
     it('en modo visualización conserva los valores históricos aunque ya no estén en el catálogo filtrado', async () => {

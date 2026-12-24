@@ -10,6 +10,9 @@ import { RolService } from 'src/app/services/rol.service';
 import { UserService } from 'src/app/services/user.service';
 import { PolizasService } from 'src/app/services/polizas.service';
 import { of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { NgZone } from '@angular/core';
+import { HttpErrorManager } from 'src/app/managers/errorManager';
 import { environment } from 'src/environments/environment';
 
 describe('PasoInfoGeneralComponent', () => {
@@ -228,6 +231,42 @@ describe('PasoInfoGeneralComponent: guardado', () => {
     expect(crud['post']).toHaveBeenCalledWith(expect.objectContaining({ vigencia_id: 9001 }));
   });
 
+  describe('lo escrito sin guardar al recargar el contrato (#450, D15)', () => {
+    const plazo = () => component.formInfoGeneral.get('plazoEjecucion');
+    const escribirPlazo = (valor: number) => {
+      plazo()?.setValue(valor);
+      plazo()?.markAsDirty();
+    };
+    const recargar = (contrato: any) => {
+      fixture.componentRef.setInput('contratoGeneral', contrato);
+      fixture.detectChanges();
+    };
+
+    it('guardar otro paso no pisa el plazo escrito y sin guardar', async () => {
+      await montar({ ...existente, plazo_ejecucion: 5 });
+      expect(plazo()?.value).toBe(5);
+      escribirPlazo(8);
+      recargar({ ...existente, plazo_ejecucion: 5, objeto: 'Guardado en el paso 3' });
+      expect(plazo()?.value).toBe(8);
+    });
+
+    it('después de guardar el paso, la recarga muestra lo guardado', async () => {
+      await montar({ ...existente, plazo_ejecucion: 5 });
+      escribirPlazo(8);
+      await guardar();
+      expect(component.formInfoGeneral.dirty).toBe(false);
+      recargar({ ...existente, plazo_ejecucion: 9 });
+      expect(plazo()?.value).toBe(9);
+    });
+
+    it('otro contrato se carga aunque haya cambios sin guardar', async () => {
+      await montar({ ...existente, plazo_ejecucion: 5 });
+      escribirPlazo(8);
+      recargar({ id: 43, unidad_ejecutora_id: 1, plazo_ejecucion: 3 });
+      expect(plazo()?.value).toBe(3);
+    });
+  });
+
   describe('selectores deshabilitados por tener una sola opción', () => {
     // app-searchable-select deshabilita el control cuando la lista trae una sola opción
     // (la unidad ejecutora de un abogado con una sola unidad permitida).
@@ -421,6 +460,70 @@ describe('PasoInfoGeneralComponent: guardado', () => {
     expect(polizas['deleteAmparo']).toHaveBeenCalledWith(102);
   });
 
+  describe('póliza de Sí a No cuando falla la desactivación de amparos (#450)', () => {
+    async function pasarANo() {
+      await montar(existente);
+      component.formInfoGeneral.get('aplicaPoliza')?.enable();
+      component.formInfoGeneral.get('aplicaPoliza')?.setValue('0');
+    }
+    const alertas = () => TestBed.inject(AlertService) as unknown as Record<string, jest.Mock>;
+
+    it('si un DELETE falla avisa el error, no muestra "Datos guardados" y no avanza', async () => {
+      await pasarANo();
+      polizas['getAmparos'].mockReturnValue(of({ Success: true, Data: [{ id: 101 }, { id: 102 }] }));
+      polizas['deleteAmparo'].mockImplementation((id: number) =>
+        id === 102 ? throwError(() => ({ status: 500 })) : of({ Success: true })
+      );
+      const avanza = jest.fn();
+      component.nextStep.subscribe(avanza);
+
+      await guardar();
+
+      expect(polizas['deleteAmparo']).toHaveBeenCalledTimes(2);
+      expect(alertas()['showSuccessAlert']).not.toHaveBeenCalled();
+      expect(alertas()['showErrorAlert']).toHaveBeenCalledWith(
+        expect.stringContaining('no se pudieron desactivar los amparos'),
+        'Amparos sin desactivar'
+      );
+      expect(avanza).not.toHaveBeenCalled();
+      expect(component.guardando()).toBe(false);
+    });
+
+    it('si falla la consulta de amparos también avisa el error', async () => {
+      await pasarANo();
+      polizas['getAmparos'].mockReturnValue(throwError(() => ({ status: 502 })));
+
+      await guardar();
+
+      expect(polizas['deleteAmparo']).not.toHaveBeenCalled();
+      expect(alertas()['showSuccessAlert']).not.toHaveBeenCalled();
+      expect(alertas()['showErrorAlert']).toHaveBeenCalledWith(expect.any(String), 'Amparos sin desactivar');
+    });
+
+    it('al reintentar solo desactiva los que siguen activos y entonces sí confirma', async () => {
+      await pasarANo();
+      polizas['getAmparos'].mockReturnValueOnce(of({ Success: true, Data: [{ id: 101 }, { id: 102 }] }));
+      polizas['deleteAmparo'].mockImplementation((id: number) =>
+        id === 102 ? throwError(() => ({ status: 500 })) : of({ Success: true })
+      );
+      await guardar();
+
+      // El 101 ya quedó inactivo: la consulta del reintento solo trae el 102.
+      polizas['getAmparos'].mockReturnValueOnce(of({ Success: true, Data: [{ id: 102 }] }));
+      polizas['deleteAmparo'].mockReset().mockReturnValue(of({ Success: true }));
+      const avanza = jest.fn();
+      component.nextStep.subscribe(avanza);
+      await guardar();
+
+      expect(polizas['deleteAmparo']).toHaveBeenCalledTimes(1);
+      expect(polizas['deleteAmparo']).toHaveBeenCalledWith(102);
+      expect(crud['put']).toHaveBeenCalledTimes(2);
+      expect(crud['post']).not.toHaveBeenCalled();
+      expect(alertas()['showSuccessAlert']).toHaveBeenCalledWith(expect.any(String), 'Datos guardados');
+      expect(avanza).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('al editar con aplica_poliza en Sí (1) no desactiva amparos existentes', async () => {
     await montar(existente);
     polizas['getAmparos'].mockReturnValue(
@@ -435,6 +538,19 @@ describe('PasoInfoGeneralComponent: guardado', () => {
     expect(polizas['deleteAmparo']).not.toHaveBeenCalled();
   });
 });
+
+/** Cuerpo del 403 de AutorizacionUnidadService en el MID. */
+const respuestaMid403 = (Message: string) => ({ Success: false, Status: 403, Message, Data: null });
+
+/**
+ * Error tal como lo propaga RequestManager: HttpErrorManager.handleError arma
+ * `{ status, message, details }` con el cuerpo de la respuesta en `details`.
+ * 'todos' evita la alerta global (Swal) en la prueba.
+ */
+function errorDelServidor(status: number, cuerpo: unknown) {
+  const zona = { run: (fn: () => unknown) => fn() } as unknown as NgZone;
+  return new HttpErrorManager(zona).handleError(new HttpErrorResponse({ status, error: cuerpo }), 'todos');
+}
 
 describe('PasoInfoGeneralComponent: unidades ejecutoras permitidas', () => {
   const RECTORIA = 6818;
@@ -598,19 +714,60 @@ describe('PasoInfoGeneralComponent: unidades ejecutoras permitidas', () => {
     alertas['showErrorAlert'].mockClear();
     component.formInfoGeneral.patchValue({ unidadEjecutoraId: RECTORIA });
     crud['post'].mockReturnValue(
-      throwError(() => ({
-        status: 403,
-        details: 'No tiene permisos para operar contratos en la unidad ejecutora indicada',
-      }))
+      errorDelServidor(403, respuestaMid403('No tiene permisos para operar contratos en la unidad ejecutora indicada'))
     );
 
     component.guardarYContinuar();
     await new Promise((resuelto) => setTimeout(resuelto));
 
     expect(alertas['showErrorAlert']).toHaveBeenCalledWith(
-      expect.stringContaining('No tiene permisos'),
+      'No tiene permisos para operar contratos en la unidad ejecutora indicada',
       'Unidad ejecutora no autorizada'
     );
+  });
+
+  describe('mensaje del 403 del MID al guardar (#439)', () => {
+    it('al crear muestra el Message del MID y no el objeto de la respuesta', async () => {
+      await montar(['ABOGADO_CONTRATACION_RECTOR']);
+      jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
+      const mensaje = 'Su usuario no tiene una unidad ejecutora autorizada para registrar contratos';
+      crud['post'].mockReturnValue(errorDelServidor(403, respuestaMid403(mensaje)));
+
+      component.guardarYContinuar();
+      await new Promise((resuelto) => setTimeout(resuelto));
+
+      expect(alertas['showErrorAlert']).toHaveBeenCalledTimes(1);
+      expect(alertas['showErrorAlert']).toHaveBeenCalledWith(mensaje, 'Unidad ejecutora no autorizada');
+      expect(alertas['showErrorAlert'].mock.calls[0][0]).not.toContain('[object Object]');
+      expect(component.guardando()).toBe(false);
+    });
+
+    it('al editar muestra el Message del MID del PUT', async () => {
+      await montar(['ABOGADO_CONTRATACION_RECTOR'], { contrato: { id: 42, unidad_ejecutora_id: RECTORIA } });
+      jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
+      const mensaje = 'No tiene permisos para modificar un contrato perteneciente a otra unidad ejecutora';
+      crud['put'].mockReturnValue(errorDelServidor(403, respuestaMid403(mensaje)));
+
+      component.guardarYContinuar();
+      await new Promise((resuelto) => setTimeout(resuelto));
+
+      expect(crud['put']).toHaveBeenCalledWith(42, expect.anything());
+      expect(alertas['showErrorAlert']).toHaveBeenCalledWith(mensaje, 'Unidad ejecutora no autorizada');
+    });
+
+    it('si la respuesta no trae Message muestra el texto por defecto', async () => {
+      await montar(['ABOGADO_CONTRATACION_RECTOR']);
+      jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
+      crud['post'].mockReturnValue(errorDelServidor(403, { code: '900908', message: 'Resource forbidden' }));
+
+      component.guardarYContinuar();
+      await new Promise((resuelto) => setTimeout(resuelto));
+
+      expect(alertas['showErrorAlert']).toHaveBeenCalledWith(
+        'No tiene permisos para operar contratos en la unidad ejecutora indicada.',
+        'Unidad ejecutora no autorizada'
+      );
+    });
   });
 });
 
