@@ -225,6 +225,9 @@
                     readonly
                   />
                   <mat-icon matIconSuffix title="Validado en planta activa">lock</mat-icon>
+                  @if (ordenadorCambio && !viewMode()) {
+                    <mat-hint>El ordenador del cargo cambió: se guarda el vigente al guardar este paso.</mat-hint>
+                  }
                 </mat-form-field>
               </div>
 

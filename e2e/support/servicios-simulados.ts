@@ -88,6 +88,16 @@ export const DEPENDENCIAS = [
   { id: 21, nombre: 'Oficina Asesora de Tecnologías e Información' },
 ];
 
+export const ORDENADOR_MID = {
+  id: '101',
+  rol_id: '1',
+  rol_nombre: 'RECTOR',
+  nombre_ordenador: 'ORDENADOR DE PRUEBA',
+  documento: '1000000003',
+  fecha_inicio: '2024-01-01+00:00',
+  fecha_fin: '2030-12-31+00:00',
+};
+
 export const SUPERVISOR_MID = {
   nombre: 'SUPERVISOR DE PRUEBA',
   cargo: 'Decano',
@@ -166,7 +176,13 @@ export function responderServicioExterno(route: Route, ruta: string, query: URLS
   if (ruta === 'ordenador_supervisor_mid/v1/rol-ordenador')
     return json(ok([{ id: 1, rol: 'RECTOR' }, { id: 2, rol: 'VICERRECTOR ADMINISTRATIVO Y FINANCIERO' }]));
   if (ruta === 'ordenador_supervisor_mid/v1/rol-ordenador/actual')
-    return json(ok([{ nombre_ordenador: 'ORDENADOR DE PRUEBA', documento: '1000000003' }]));
+    return json(ok([ORDENADOR_MID]));
+  const ordenador = ruta.match(/^ordenador_supervisor_mid\/v1\/ordenadores\/(\d+)$/);
+  if (ordenador) {
+    return Number(ordenador[1]) === Number(ORDENADOR_MID.id)
+      ? json(ok(ORDENADOR_MID))
+      : json({ Success: false, Status: 404, Message: 'No se encontró el ordenador', Data: null }, 404);
+  }
   if (ruta === 'ordenador_supervisor_mid/v1/supervisores/dependencia') return json(ok([SUPERVISOR_MID]));
 
   // presupuesto_contractual_mid, proveedores_mid

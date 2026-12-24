@@ -35,6 +35,11 @@ export class OrdenadoresSupervisoresContratacionMidService {
     return this.requestManager.get(`rol-ordenador/actual?rol=${rol}`);
   }
 
+  getOrdenadorPorId(id: number): Observable<any> {
+    this.requestManager.setPath('ORDENADORES_SUPERVISORES_CONTRATACION_MID_SERVICE');
+    return this.requestManager.get(`ordenadores/${id}`);
+  }
+
   getSupervisoresDependencia(dependenciaId: string): Observable<SupervisorResponse> {
     this.requestManager.setPath('ORDENADORES_SUPERVISORES_CONTRATACION_MID_SERVICE');
     const fecha = env.production ? fechaHoy() : '2023-10-01'; // Fecha fija para desarrollo, fecha de hoy para producción

@@ -197,6 +197,7 @@ describe('PasoInfoPresupuestalComponent', () => {
       component.cdpsContrato = [guardadoCrud(10, 28, 2500000), guardadoCrud(11, 29, 1000000)];
       component.selectedCDP = [cdpFinanciera('28', '2500000', 2500000), cdpFinanciera('29', '1000000', 800000)];
       Object.defineProperty(component.form, 'valid', { get: () => true });
+      component.ordenadorArgoId = 203;
       jest.spyOn(crud(), 'getOrdenadores').mockReturnValue(of({ Data: [{ id: 5 }] }));
       jest.spyOn(crud(), 'putOrdenadorContrato').mockReturnValue(of({ Data: { id: 5 } }));
       jest.spyOn(crud(), 'put').mockReturnValue(of({ Data: { id: 31 } }));
@@ -318,7 +319,7 @@ describe('PasoInfoPresupuestalComponent', () => {
               getRolOrdenadores: jest.fn().mockReturnValue(of({ Status: 200, Data: [] })),
               getOrdenadorActuales: jest
                 .fn()
-                .mockReturnValue(of({ Status: 200, Data: [{ nombre_ordenador: 'Ordenador Prueba' }] })),
+                .mockReturnValue(of({ Status: 200, Data: [{ id: '203', nombre_ordenador: 'Ordenador Prueba' }] })),
             },
           },
           {
@@ -622,6 +623,225 @@ describe('PasoInfoPresupuestalComponent', () => {
       expect(raw.tipoGasto).toBe(3);
       expect(raw.origenRecurso).toBe(10);
       expect(raw.origenPresupuesto).toBe(106);
+    });
+  });
+
+  describe('ordenador del gasto: id del ordenador asignado y ordenador vigente del cargo', () => {
+    const roles = [
+      { id: '1', rol: 'RECTOR' },
+      { id: '3', rol: 'VICERRECTOR ADMINISTRATIVO Y FINANCIERO' },
+      { id: '5', rol: 'DIRECTOR CENTRO DE INVESTIGACIONES' },
+    ];
+    // Ordenadores ficticios de ordenador_supervisor_mid.
+    const ordenadoresMid: Record<number, any> = {
+      3: { id: '3', rol_id: '5', nombre_ordenador: 'Ordenador 2017', fecha_inicio: '2017-01-01+00:00', fecha_fin: '2017-06-26+00:00' },
+      5: { id: '5', rol_id: '1', nombre_ordenador: 'Ordenador Llave Baja', fecha_inicio: '2025-01-01+00:00', fecha_fin: '2025-12-31+00:00' },
+      203: { id: '203', rol_id: '3', nombre_ordenador: 'Ordenador Histórico', fecha_inicio: '2024-10-26+00:00', fecha_fin: '2026-12-31+00:00' },
+    };
+    let vigenteDelCargo: any;
+
+    const montar = async (
+      filaOrdenador: Record<string, unknown> | null,
+      opciones: { vigente?: any; viewMode?: boolean } = {}
+    ) => {
+      vigenteDelCargo =
+        'vigente' in opciones ? opciones.vigente : { id: '203', rol_id: '3', nombre_ordenador: 'Ordenador Vigente' };
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        declarations: [PasoInfoPresupuestalComponent],
+        providers: [
+          {
+            provide: ParametrosService,
+            useValue: {
+              getParametrosPorTipo: jest.fn().mockResolvedValue({}),
+              getParametroPorPadreIdyTipoId: jest.fn().mockReturnValue([]),
+            },
+          },
+          {
+            provide: AlertService,
+            useValue: {
+              showErrorAlert: jest.fn().mockResolvedValue(true),
+              showSuccessAlert: jest.fn().mockResolvedValue(true),
+            },
+          },
+          {
+            provide: OrdenadoresSupervisoresContratacionMidService,
+            useValue: {
+              getRolOrdenadores: jest.fn().mockReturnValue(of({ Status: 200, Data: roles })),
+              getOrdenadorActuales: jest.fn().mockImplementation(() =>
+                vigenteDelCargo === 'error'
+                  ? throwError(() => ({ status: 502 }))
+                  : vigenteDelCargo
+                    ? of({ Status: 200, Data: [vigenteDelCargo] })
+                    : of({ Status: 404, Data: [] })
+              ),
+              getOrdenadorPorId: jest.fn().mockImplementation((id: number) =>
+                ordenadoresMid[id] ? of({ Status: 200, Data: ordenadoresMid[id] }) : throwError(() => ({ status: 404 }))
+              ),
+            },
+          },
+          {
+            provide: CdpsService,
+            useValue: {
+              getLocalCDP: jest.fn().mockReturnValue([]),
+              updateLocalCDP: jest.fn(),
+              get: jest.fn().mockReturnValue(of({ Status: 200, Data: [] })),
+            },
+          },
+          {
+            provide: ContratoGeneralCrudService,
+            useValue: {
+              getOrdenadores: jest.fn().mockReturnValue(of({ Data: filaOrdenador ? [filaOrdenador] : [] })),
+              getCdps: jest.fn().mockReturnValue(of({ Data: [] })),
+              postOrdenadorContrato: jest.fn().mockReturnValue(of({ Data: { id: 8 } })),
+              putOrdenadorContrato: jest.fn().mockReturnValue(of({ Data: { id: 6 } })),
+              put: jest.fn().mockReturnValue(of({ Data: { id: 9 } })),
+              putCdp: jest.fn(),
+            },
+          },
+        ],
+        schemas: [NO_ERRORS_SCHEMA],
+      });
+      const localFixture = TestBed.createComponent(PasoInfoPresupuestalComponent);
+      const localComponent = localFixture.componentInstance;
+      localFixture.componentRef.setInput('contratoGeneral', { id: 9, unidad_ejecutora_id: 6818 } as ContratoGeneral);
+      if (opciones.viewMode) localFixture.componentRef.setInput('viewMode', true);
+      localFixture.detectChanges();
+      await localFixture.whenStable();
+      for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r));
+      localFixture.detectChanges();
+      // La carga del ordenador es asíncrona.
+      for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r));
+      return {
+        localComponent,
+        mid: TestBed.inject(OrdenadoresSupervisoresContratacionMidService) as unknown as Record<string, jest.Mock>,
+        crud: TestBed.inject(ContratoGeneralCrudService) as unknown as Record<string, jest.Mock>,
+        alertas: TestBed.inject(AlertService) as unknown as Record<string, jest.Mock>,
+      };
+    };
+
+    const completar = (c: PasoInfoPresupuestalComponent) =>
+      c.form.patchValue(
+        { tipoMoneda: 6634, valorContrato: '1000000', tipoGasto: 1, origenRecurso: 11, formaPago: '<p>Pago</p>' },
+        { emitEvent: false }
+      );
+    const forzarValido = (c: PasoInfoPresupuestalComponent) => Object.defineProperty(c.form, 'valid', { get: () => true });
+
+    it('al elegir el cargo guarda en ordenador_argo_id la llave del ordenador vigente, no el id del rol', async () => {
+      const { localComponent, crud } = await montar(null);
+      localComponent.form.get('ordenadorGasto')?.setValue(3);
+      expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Vigente');
+      completar(localComponent);
+      forzarValido(localComponent);
+
+      await localComponent.guardarYContinuar();
+
+      expect(crud['postOrdenadorContrato']).toHaveBeenCalledTimes(1);
+      expect(crud['postOrdenadorContrato'].mock.calls[0][0]).toEqual(
+        expect.objectContaining({ ordenador_argo_id: 203, contrato_general_id: { id: 9 } })
+      );
+    });
+
+    const fila203 = { id: 6, ordenador_argo_id: 203, fecha_creacion: '2025-03-10T09:00:00Z' };
+    const nuevo = { id: '250', rol_id: '3', nombre_ordenador: 'Ordenador Nuevo' };
+
+    it('en edición, si el cargo sigue con el mismo ordenador, muestra el guardado sin aviso', async () => {
+      const { localComponent, mid, crud } = await montar(fila203, { vigente: ordenadoresMid[203] });
+
+      expect(mid['getOrdenadorPorId']).toHaveBeenCalledWith(203);
+      expect(mid['getOrdenadorActuales']).toHaveBeenCalledWith(3);
+      expect(localComponent.form.getRawValue().ordenadorGasto).toBe(3);
+      expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Histórico');
+      expect(localComponent.ordenadorCambio).toBe(false);
+      expect(crud['putOrdenadorContrato']).not.toHaveBeenCalled();
+    });
+
+    it('en edición, si el cargo tiene otro ordenador, muestra el vigente con aviso y lo guarda solo al guardar', async () => {
+      const { localComponent, crud } = await montar(fila203, { vigente: nuevo });
+
+      expect(localComponent.form.getRawValue().ordenadorGasto).toBe(3);
+      expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Nuevo');
+      expect(localComponent.ordenadorCambio).toBe(true);
+      expect(crud['putOrdenadorContrato']).not.toHaveBeenCalled();
+      expect(crud['postOrdenadorContrato']).not.toHaveBeenCalled();
+
+      completar(localComponent);
+      forzarValido(localComponent);
+      await localComponent.guardarYContinuar();
+      expect(crud['putOrdenadorContrato']).toHaveBeenCalledWith(6, expect.objectContaining({ ordenador_argo_id: 250 }));
+      expect(localComponent.ordenadorCambio).toBe(false);
+    });
+
+    it('en consulta muestra el ordenador guardado aunque el cargo tenga otro', async () => {
+      const { localComponent, mid } = await montar(fila203, { vigente: nuevo, viewMode: true });
+
+      expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Histórico');
+      expect(mid['getOrdenadorActuales']).not.toHaveBeenCalled();
+      expect(localComponent.ordenadorCambio).toBe(false);
+    });
+
+    it('si falla la consulta del vigente, conserva el ordenador guardado', async () => {
+      const { localComponent, crud } = await montar(fila203, { vigente: 'error' });
+
+      expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Histórico');
+      expect(localComponent.ordenadorCambio).toBe(false);
+
+      completar(localComponent);
+      forzarValido(localComponent);
+      await localComponent.guardarYContinuar();
+      expect(crud['putOrdenadorContrato']).toHaveBeenCalledWith(6, expect.objectContaining({ ordenador_argo_id: 203 }));
+    });
+
+    it('si el usuario cambia el cargo, guarda el id del ordenador vigente del nuevo cargo', async () => {
+      const { localComponent, crud } = await montar(fila203, { vigente: ordenadoresMid[203] });
+      vigenteDelCargo = { id: '17', rol_id: '1', nombre_ordenador: 'Ordenador Rector' };
+      localComponent.form.get('ordenadorGasto')?.setValue(1);
+      expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Rector');
+      completar(localComponent);
+      forzarValido(localComponent);
+
+      await localComponent.guardarYContinuar();
+      expect(crud['putOrdenadorContrato']).toHaveBeenCalledWith(6, expect.objectContaining({ ordenador_argo_id: 17 }));
+    });
+
+    it('un id que no era de un ordenador vigente al registrar y coincide con un cargo se toma como el cargo', async () => {
+      const { localComponent, crud } = await montar({ id: 6, ordenador_argo_id: 3, fecha_creacion: '2026-12-22T17:00:00Z' });
+
+      expect(localComponent.form.getRawValue().ordenadorGasto).toBe(3);
+      expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Vigente');
+      expect(localComponent.form.getRawValue().nombreOrdenador).not.toBe('Ordenador 2017');
+      expect(localComponent.ordenadorCambio).toBe(true);
+      expect(crud['putOrdenadorContrato']).not.toHaveBeenCalled();
+
+      completar(localComponent);
+      forzarValido(localComponent);
+      await localComponent.guardarYContinuar();
+      expect(crud['putOrdenadorContrato']).toHaveBeenCalledWith(6, expect.objectContaining({ ordenador_argo_id: 203 }));
+    });
+
+    it('un id que coincide con un cargo es del ordenador si este estaba vigente al registrar', async () => {
+      const { localComponent } = await montar(
+        { id: 6, ordenador_argo_id: 5, fecha_creacion: '2025-06-01T08:00:00Z' },
+        { vigente: ordenadoresMid[5] }
+      );
+      expect(localComponent.form.getRawValue().ordenadorGasto).toBe(1);
+      expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Llave Baja');
+      expect(localComponent.ordenadorCambio).toBe(false);
+    });
+
+    it('si no se puede obtener la llave del ordenador, no guarda nada y avisa', async () => {
+      const { localComponent, crud, alertas } = await montar(null);
+      localComponent.form.get('ordenadorGasto')?.setValue(3, { emitEvent: false });
+      vigenteDelCargo = null;
+      completar(localComponent);
+      forzarValido(localComponent);
+
+      await localComponent.guardarYContinuar();
+
+      expect(crud['postOrdenadorContrato']).not.toHaveBeenCalled();
+      expect(crud['put']).not.toHaveBeenCalled();
+      expect(alertas['showErrorAlert']).toHaveBeenCalledWith(expect.stringContaining('ordenador del gasto'), 'Ordenador del gasto');
+      expect(alertas['showSuccessAlert']).not.toHaveBeenCalled();
     });
   });
 });

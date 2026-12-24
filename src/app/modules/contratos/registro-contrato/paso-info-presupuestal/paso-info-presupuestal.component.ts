@@ -138,6 +138,10 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   cargoIdOrdenador: number | null = null;
   idSicapitalOrdenador: number | null = null;
   ordenadorGastoId: number | null = null;
+  ordenadorArgoId: number | null = null;
+  private nombreOrdenadorGuardado: string | null = null;
+  ordenadorCambio = false;
+  private rolesListos: Promise<boolean> = Promise.resolve(false);
   loadedData = signal<boolean>(false);
   private contratoCargadoId: number = 0;
   private cargandoPresupuestal: boolean = false;
@@ -168,7 +172,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     this.cargarCDPs();
     this.setupVigenciaListener();
     this.setupCdpListener();
-    this.CargarRolOrdenadores();
+    this.rolesListos = this.CargarRolOrdenadores().catch(() => false);
     this.loadInitialData();
 
     this.form.get('tipoMoneda')?.valueChanges.subscribe((id_moneda) => {
@@ -178,8 +182,11 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     });
 
     this.form.get('ordenadorGasto')?.valueChanges.subscribe((rol) => {
+      // La carga del contrato fija el cargo con emitEvent: false.
+      this.ordenadorArgoId = null;
+      this.nombreOrdenadorGuardado = null;
+      this.ordenadorCambio = false;
       if (rol) {
-        console.log('Si se llama a la función con el rol' + Number(rol));
         this.CargarOrdenadorActuales(Number(rol));
       }
     });
@@ -350,8 +357,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
             next: (response: any) => {
               const data = response?.Data?.[0];
               if (data && data.ordenador_argo_id) {
-                this.ordenadorGastoId = Number(data.ordenador_argo_id);
-                this.setOrdenadorGuardado();
+                this.cargarOrdenadorGuardado(data);
               }
             },
             error: () => {
@@ -377,7 +383,68 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   }
 
   private setOrdenadorGuardado() {
-    this.form.get('ordenadorGasto')?.setValue(this.ordenadorGastoId)
+    if (this.ordenadorGastoId == null) return;
+    this.form.get('ordenadorGasto')?.setValue(this.ordenadorGastoId, { emitEvent: false });
+    if (this.nombreOrdenadorGuardado) {
+      this.form.get('nombreOrdenador')?.setValue(this.nombreOrdenadorGuardado);
+    }
+  }
+
+  private async cargarOrdenadorGuardado(fila: { ordenador_argo_id?: number | null; fecha_creacion?: string }): Promise<void> {
+    const valor = Number(fila.ordenador_argo_id);
+    const [ordenador] = await Promise.all([
+      Promise.resolve()
+        .then(() => firstValueFrom(this.ordenadoresSupervisoresMidService.getOrdenadorPorId(valor)))
+        .then((r: any) => (r?.Data && !Array.isArray(r.Data) ? r.Data : r?.Data?.[0]) ?? null)
+        .catch(() => null),
+      this.rolesListos,
+    ]);
+    const dia = (fecha: unknown) => String(fecha ?? '').slice(0, 10);
+    const registradoEl = dia(fila.fecha_creacion);
+    const vigenteAlRegistrar =
+      ordenador?.rol_id != null &&
+      !!registradoEl &&
+      dia(ordenador.fecha_inicio) <= registradoEl &&
+      registradoEl <= (dia(ordenador.fecha_fin) || '9999-12-31');
+    const esCargo = this.ordenadores.some((o) => Number(o.Id) === valor);
+    const esOrdenador = ordenador?.rol_id != null && (vigenteAlRegistrar || !esCargo);
+    if (!esOrdenador && !esCargo) return;
+    const cargo = esOrdenador ? Number(ordenador.rol_id) : valor;
+
+    this.ordenadorGastoId = cargo;
+    this.ordenadorArgoId = esOrdenador ? valor : null;
+    this.nombreOrdenadorGuardado = esOrdenador ? (ordenador?.nombre_ordenador ?? null) : null;
+    this.ordenadorCambio = false;
+    this.setOrdenadorGuardado();
+
+    if (!this.viewMode() || !esOrdenador) {
+      await this.usarOrdenadorVigente(cargo);
+    }
+    this.cdRef.detectChanges();
+  }
+
+  private async usarOrdenadorVigente(cargo: number): Promise<void> {
+    const respuesta: any = await firstValueFrom(this.ordenadoresSupervisoresMidService.getOrdenadorActuales(cargo)).catch(
+      () => null
+    );
+    const vigente = respuesta?.Status === 200 ? respuesta?.Data?.[0] : null;
+    const id = Number(vigente?.id);
+    if (!Number.isFinite(id) || id <= 0) return;
+    if (id !== this.ordenadorArgoId) {
+      this.ordenadorCambio = !this.viewMode();
+      this.ordenadorArgoId = id;
+      this.form.get('nombreOrdenador')?.setValue(vigente.nombre_ordenador ?? '');
+    }
+  }
+
+  private async llaveOrdenador(rol: number | null): Promise<number | null> {
+    if (this.ordenadorArgoId) return this.ordenadorArgoId;
+    if (!rol) return null;
+    const respuesta: any = await firstValueFrom(this.ordenadoresSupervisoresMidService.getOrdenadorActuales(rol)).catch(
+      () => null
+    );
+    const id = Number(respuesta?.Status === 200 ? respuesta?.Data?.[0]?.id : NaN);
+    return Number.isFinite(id) && id > 0 ? id : null;
   }
 
   /** En modo visualización el formulario queda en solo lectura. */
@@ -414,10 +481,18 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       const contratoId = this.contratoGeneral()?.id as number;
 
       this.ordenadorGastoId = raw.ordenadorGasto as number;
+      const llaveOrdenador = await this.llaveOrdenador(this.ordenadorGastoId ? Number(this.ordenadorGastoId) : null);
+      if (!llaveOrdenador) {
+        this.alertService.showErrorAlert(
+          'No se pudo identificar el ordenador del gasto del cargo seleccionado. Vuelva a elegir el cargo.',
+          'Ordenador del gasto'
+        );
+        return;
+      }
 
       // Preparar datos para el POST de OrdenadorContrato
       const ordenadorContratoData: OrdenadorContratoData = {
-        ordenador_argo_id: this.ordenadorGastoId ? Number(this.ordenadorGastoId) : null,
+        ordenador_argo_id: llaveOrdenador,
         // No vienen del formulario: sin valor no se envían, un null en el PUT borra lo guardado.
         ...(this.idSicapitalOrdenador ? { ordenador_sicapital_id: Number(this.idSicapitalOrdenador) } : {}),
         ...(this.documentoIdentidadOrdenador ? { documento_identidad: this.documentoIdentidadOrdenador } : {}),
@@ -447,6 +522,8 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       await firstValueFrom(
         this.contratoGeneralCrudService.put(contratoId, formData)
       );
+      this.ordenadorArgoId = llaveOrdenador;
+      this.ordenadorCambio = false;
 
       await this.actualizarValoresATomar();
 
@@ -841,12 +918,14 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     this.ordenadoresSupervisoresMidService
       .getOrdenadorActuales(rol)
       .subscribe(async (response: any) => {
-        console.log('Respuesta de ordenadores', response);
-        if (response.Status === 200) {
+        if (response.Status === 200 && response.Data?.[0]) {
+          const id = Number(response.Data[0].id);
+          this.ordenadorArgoId = Number.isFinite(id) && id > 0 ? id : null;
           this.form
             .get('nombreOrdenador')
             ?.setValue(response.Data[0].nombre_ordenador);
         } else {
+          this.ordenadorArgoId = null;
           this.form.get('ordenadorGasto')?.reset();
           this.form.get('nombreOrdenador')?.reset();
           this.alertService.showErrorAlert(
