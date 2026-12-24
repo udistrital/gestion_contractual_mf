@@ -2,6 +2,7 @@ import {
   ChangeDetectorRef,
   Component,
   effect,
+  inject,
   input,
   OnDestroy,
   OnInit,
@@ -9,10 +10,11 @@ import {
   signal,
 } from '@angular/core';
 import { AbstractControl, FormBuilder, ValidationErrors, Validators } from '@angular/forms';
-import { finalize, firstValueFrom, Subject } from 'rxjs';
+import { defer, finalize, firstValueFrom, Subject } from 'rxjs';
 import { takeUntil, distinctUntilChanged } from 'rxjs/operators';
 import { CdpsService } from 'src/app/services/cdps.service';
 import { ParametrosService } from 'src/app/services/parametros.service';
+import { VigenciaService } from 'src/app/services/vigencia.service';
 import { environment } from 'src/environments/environment';
 import { aFechaCrud } from 'src/app/utils/fechas-crud';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
@@ -117,7 +119,10 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
 
   showCambioMonedaFields = false;
 
-  vigencias: any[] = [{ value: '2024', viewValue: '2024' }];
+  vigencias: { value: string; viewValue: string }[] = [];
+  cdpsSinResultados = false;
+  errorCdps = false;
+  private readonly vigenciaService = inject(VigenciaService);
 
   cdps: CDPItem[] = [];
 
@@ -165,6 +170,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    this.cargarVigencias();
     this.cargarCDPs();
     this.setupVigenciaListener();
     this.setupCdpListener();
@@ -559,10 +565,39 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       .get('vigencia')
       ?.valueChanges.pipe(takeUntil(this.destroy$), distinctUntilChanged())
       .subscribe((vigencia) => {
+        this.descartarCdpsSinAsociar();
         if (vigencia) {
           this.obtenerNumeroDisponibilidad(vigencia);
         }
       });
+  }
+
+  private cargarVigencias() {
+    defer(() => this.vigenciaService.vigencias())
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (anios) => {
+          this.vigencias = anios.map((anio) => ({ value: anio, viewValue: anio }));
+          this.cdRef.detectChanges();
+        },
+        error: (error) => console.error('Error loading vigencias:', error),
+      });
+  }
+
+  private estaAsociado(cdp: CDP): boolean {
+    return this.cdpsContrato.some(
+      (guardado) =>
+        Number(guardado.numero_cdp_id) === parseInt(cdp.numero_disponibilidad, 10) &&
+        (guardado.vigencia_cdp_id == null || Number(guardado.vigencia_cdp_id) === Number(cdp.vigencia))
+    );
+  }
+
+  private descartarCdpsSinAsociar() {
+    const asociados = this.selectedCDP.filter((cdp) => this.estaAsociado(cdp));
+    if (asociados.length === this.selectedCDP.length) return;
+    this.selectedCDP = asociados;
+    this.cdpsService.updateLocalCDP(this.selectedCDP);
+    this.updateValorAcumulado();
   }
 
   setupCdpListener() {
@@ -580,6 +615,8 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   obtenerNumeroDisponibilidad(vigencia: string) {
     this.isLoading = true;
     this.cdps = [];
+    this.cdpsSinResultados = false;
+    this.errorCdps = false;
     this.form.get('cdp')?.reset();
 
     this.cdpsService
@@ -598,7 +635,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
           if (response.Status === 200) {
             const uniqueCDPs = new Map<string, CDPData>();
 
-            response.Data.forEach((cdp: CDPData) => {
+            (response.Data || []).forEach((cdp: CDPData) => {
               if (
                 cdp.estadocdp !== 'AGOTADO' &&
                 !uniqueCDPs.has(cdp.numero_disponibilidad)
@@ -613,13 +650,19 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
             }));
 
             this.sortCDPs();
-
+            this.cdpsSinResultados = uniqueCDPs.size === 0;
           } else {
+            this.errorCdps = true;
             console.error('Error loading CDPs:', response.Message);
           }
         },
         error: (error) => {
-          console.error('Error loading CDPs:', error);
+          if (error?.status === 404) {
+            this.cdpsSinResultados = true;
+          } else {
+            this.errorCdps = true;
+            console.error('Error loading CDPs:', error);
+          }
         },
       });
   }

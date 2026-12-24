@@ -15,6 +15,7 @@ import { UserService } from 'src/app/services/user.service';
 import { MinutaDocumentoService } from 'src/app/services/minuta-documento.service';
 import { ErrorMinuta } from 'src/app/types/types';
 import { ConsultaContratoComponent } from './consulta-contrato.component';
+import { AmparosRequeridosService, MENSAJE_FALTAN_AMPAROS } from 'src/app/services/amparos-requeridos.service';
 import { ModalSeleccionarUeComponent } from './modal-seleccionar-ue/modal-seleccionar-ue.component';
 import { ModalValidarContratistaComponent } from './modal-validar-contratista/modal-validar-contratista.component';
 
@@ -57,6 +58,7 @@ describe('ConsultaContratoComponent', () => {
   let mockRolService: { getRol: jest.Mock };
   let mockRouter: { navigate: jest.Mock };
   let mockUserService: { getPersonaId: jest.Mock };
+  let mockAmparosRequeridos: { motivoBloqueo: jest.Mock };
   let mockMinutaDocumento: { registrarMinutaVigente: jest.Mock };
 
   beforeEach(() => {
@@ -138,6 +140,8 @@ describe('ConsultaContratoComponent', () => {
       registrarMinutaVigente: jest.fn().mockReturnValue(of(501)),
     };
 
+    mockAmparosRequeridos = { motivoBloqueo: jest.fn().mockReturnValue(of(null)) };
+
     TestBed.configureTestingModule({
       imports: [CommonModule],
       declarations: [ConsultaContratoComponent, StubPlantillaTarjetaComponent],
@@ -150,6 +154,7 @@ describe('ConsultaContratoComponent', () => {
         { provide: MinutaDocumentoService, useValue: mockMinutaDocumento },
         { provide: UserService, useValue: mockUserService },
         { provide: RolService, useValue: mockRolService },
+        { provide: AmparosRequeridosService, useValue: mockAmparosRequeridos },
         { provide: Router, useValue: mockRouter },
         { provide: ActivatedRoute, useValue: { snapshot: {}, paramMap: of({ get: () => null }), parent: {} } },
       ],
@@ -555,6 +560,17 @@ describe('ConsultaContratoComponent', () => {
       });
 
       beforeEach(() => (component.roles = ['ABOGADO_CONTRATACION_RECTOR']));
+
+      it('sin amparos cuando aplica póliza no genera minuta ni cambia el estado, y el modal muestra el motivo', async () => {
+        mockAmparosRequeridos.motivoBloqueo.mockReturnValue(of(MENSAJE_FALTAN_AMPAROS));
+        const error = await new Promise<any>((listo) =>
+          component.enviarAprobacionJefe(borrador(), 'nota').subscribe({ error: listo, complete: () => listo(null) })
+        );
+        expect(mockAmparosRequeridos.motivoBloqueo).toHaveBeenCalledWith(77);
+        expect(error).toEqual({ mensaje: MENSAJE_FALTAN_AMPAROS });
+        expect(mockMinutaDocumento.registrarMinutaVigente).not.toHaveBeenCalled();
+        expect(mockContratoMidService.postEstadoContrato).not.toHaveBeenCalled();
+      });
 
       it('registra la minuta vigente antes del estado, con el usuario y el rol del abogado', async () => {
         component.usuarioId = 33;

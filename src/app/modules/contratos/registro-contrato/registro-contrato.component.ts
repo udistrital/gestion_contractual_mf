@@ -19,13 +19,14 @@ import { MatStep, MatStepper } from '@angular/material/stepper';
 import { STEPPER_GLOBAL_OPTIONS, StepperSelectionEvent } from '@angular/cdk/stepper';
 import { Location } from '@angular/common';
 import { Router } from '@angular/router';
-import { BehaviorSubject, Observable } from 'rxjs';
+import { BehaviorSubject, Observable, firstValueFrom } from 'rxjs';
 import { finalize, map } from 'rxjs/operators';
 import { environment } from 'src/environments/environment';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { ApiResponse, ContratoGeneral } from 'src/app/types/types';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
 import { AlertService } from 'src/app/services/alert.service';
+import { AmparosRequeridosService } from 'src/app/services/amparos-requeridos.service';
 
 export type TipoEstadoPaso = 'actual' | 'verde' | 'amarillo' | 'gris';
 
@@ -88,6 +89,7 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
 
   private readonly contratoGeneralCrudService = inject(ContratoGeneralCrudService);
   private readonly alertService = inject(AlertService);
+  private readonly amparosRequeridos = inject(AmparosRequeridosService);
   private readonly cdRef = inject(ChangeDetectorRef);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -294,7 +296,15 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
     }
   }
 
-  finalizarRegistroContrato() {
+  async finalizarRegistroContrato() {
+    const contratoId = Number(this.contratoGeneral?.id);
+    if (!this.viewMode() && contratoId > 0) {
+      const motivo = await firstValueFrom(this.amparosRequeridos.motivoBloqueo(contratoId));
+      if (motivo) {
+        this.alertService.showErrorAlert(motivo, 'No se puede finalizar');
+        return;
+      }
+    }
     this.marcarPasoGuardado('clausulas');
     this.router.navigate(['/gestion-contractual/contratos/consultar']);
   }
