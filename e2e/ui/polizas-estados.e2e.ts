@@ -13,18 +13,6 @@ import {
   ROL_SUPERVISOR,
 } from '../support/mid-polizas-simulado';
 
-/**
- * Acta de aprobación de póliza (#447) a través del root, con gestion_contractual_mid
- * simulado (MidPolizasSimulado) y datos ficticios: recorrido completo, rechazo y reenvío,
- * reintento de la aprobación, permisos, archivo inválido, fallos del gestor documental y
- * del MID, IDEXUD y solo lectura. No escribe en ningún ambiente.
- *
- * Con MID_URL y CRUD_URL (servidores locales), las rutas del MID y del CRUD se reenvían a
- * ellos en vez de simularse (prueba local de la parte A); las pruebas de fallos simulados
- * se omiten. Con EVIDENCIAS_447 guarda un pantallazo de cada estado y acción.
- *
- * Ejecutar: pnpm run test:e2e -- polizas-estados
- */
 test.describe.configure({ mode: 'serial' });
 
 const MID_URL = process.env.MID_URL?.replace(/\/$/, '');
@@ -39,7 +27,6 @@ const CONTRATO_IDEXUD = 503;
 const ENLACE = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const PDF = Buffer.from('%PDF-1.4\n% acta de prueba\n');
 
-/** Usuarios ficticios: token → roles, persona_id y documento. */
 const USUARIOS = {
   abogado: { roles: ['ABOGADO_CONTRATACION_RECTOR'], persona: 7 },
   jefe: { roles: ['JEFE_CONTRATACION_RECTOR'], persona: 8 },
@@ -68,9 +55,8 @@ for (const [token, u] of Object.entries(USUARIOS)) {
   mid.conUsuario(token, { roles: [...u.roles], documento: 'documento' in u ? u.documento : undefined });
 }
 
-/** Gestor documental simulado: subidas y fallos. */
 const gestor = { subidas: 0, fallar: 0, archivos: new Map<string, string>() };
-/** Acta de minuta_contractual_mid: consultas recibidas y error a devolver en la siguiente (#447). */
+/** Consultas recibidas y error a devolver en la siguiente. */
 const minuta = { actas: [] as string[], error: null as null | { Status: number; Message: string } };
 const noSimuladas: string[] = [];
 
@@ -126,7 +112,7 @@ async function responder(route: Route): Promise<void> {
   return route.fulfill({ status: 404, json: { Success: false, Status: 404, Message: 'Ruta no simulada', Data: null } });
 }
 
-/** Sesión del usuario: token, roles y persona_id cifrado como lo guarda el core-mf. */
+/** persona_id cifrado como lo guarda el core-mf. */
 async function entrarComo(usuario: Usuario, { sinPersona = false } = {}) {
   usuarioActual = usuario;
   const u = USUARIOS[usuario];
@@ -301,7 +287,6 @@ test('falla a mitad de varios amparos: dice cuál falló y cuántos quedaron; re
 test('409 del MID en amparos: si la póliza pasó a revisión mientras tanto, lo dice y queda de solo lectura', async () => {
   test.skip(REAL, 'Requiere cambiar el estado por fuera de la pantalla');
   const poliza = mid.polizaDeContrato(CONTRATO).id;
-  // Otra pestaña la envió al jefe: esta pantalla sigue mostrando los amparos editables.
   mid.forzarEstado(poliza, 'EN_REVISION_JEFE');
   await page.getByRole('button', { name: /Registrar$/ }).click();
   await confirmarSwal();
@@ -471,16 +456,78 @@ test('el jefe rechaza con motivo (obligatorio, máximo 250): RECHAZADA con histo
   await capturar('rechazada');
 });
 
-test('reenvío: el abogado edita en RECHAZADA, carga el acta y la envía de nuevo', async () => {
+test('reenvío: el abogado edita en RECHAZADA sin cambiar el estado, descarga el acta y envía la corregida', async () => {
   await entrarComo('abogado');
   await abrirRegistro(CONTRATO);
   await expect(chipEstado()).toHaveText('Rechazada');
+  await expect(acta().getByText('Motivo del rechazo:')).toBeVisible();
+  await expect(acta().locator('[data-nota="rechazada"]')).toBeVisible();
+  await expect(botonesAcciones()).toHaveText(['Cargar acta corregida y enviar al jefe']);
   await expect(page.getByRole('button', { name: /Agregar Amparo/ })).toBeEnabled();
   await expect(page.locator('input[formcontrolname="numero_poliza"]')).toBeEnabled();
-  await cargarActa(/Cargar acta firmada/);
+
+  await page.locator('textarea[formcontrolname="descripcion"]').fill('Póliza ficticia de prueba (corregida tras el rechazo)');
+  await page.getByRole('button', { name: /Actualizar póliza/ }).click();
+  await expect(page.locator('.swal2-popup')).not.toContainText('deberá generar, firmar y cargar el acta de nuevo');
   await cerrarSwal();
-  await botonesAcciones().filter({ hasText: 'Enviar al jefe' }).click();
+  await expect(chipEstado()).toHaveText('Rechazada');
+  await expect(botonesAcciones()).toHaveText(['Cargar acta corregida y enviar al jefe']);
+
+  await botonesAcciones().first().click();
+  await expect(acta().locator('.formulario-accion')).toContainText('Descargue el acta con los datos corregidos.');
+  const actas = minuta.actas.length;
+  const descarga = page.waitForEvent('download');
+  await acta().getByRole('button', { name: /Descargar acta/ }).click();
+  await descarga;
+  expect(minuta.actas.length).toBe(actas + 1);
+  expect(minuta.actas.at(-1)).toContain('poliza_id=');
+  await acta().locator('input[type=file]').setInputFiles({ name: 'acta-corregida.pdf', mimeType: 'application/pdf', buffer: PDF });
+  await capturar('reenvio-acta-corregida');
+
+  if (!REAL) {
+    mid.fallas.push({ operacion: 'POST polizas/estados', status: 502, veces: 1 });
+    const subidas = gestor.subidas;
+    await acta().locator('.botones-formulario button').last().click();
+    await expect(page.locator('.swal2-popup')).toContainText('acta corregida y firmada');
+    await confirmarSwal();
+    await expect(page.locator('.swal2-popup')).toContainText('no se vuelve a subir');
+    await cerrarSwal();
+    await expect(chipEstado()).toHaveText('Rechazada');
+    expect(gestor.subidas).toBe(subidas + 1);
+    await acta().locator('.botones-formulario button').last().click();
+    await confirmarSwal();
+    await cerrarSwal();
+    expect(gestor.subidas).toBe(subidas + 1);
+    const envio = mid.llamadas.filter((l) => l.metodo === 'POST' && l.ruta.startsWith('polizas/estados')).pop();
+    expect(envio?.body).toMatchObject({ evento: 'enviar-a-jefe', documento: { documento_id: expect.any(Number) } });
+  } else {
+    await acta().locator('.botones-formulario button').last().click();
+    await confirmarSwal();
+    await cerrarSwal();
+  }
+  await expect(chipEstado()).toHaveText('En revisión del jefe');
+  await expect(botonesAcciones()).toHaveCount(0);
+  const filas = acta().locator('.historial tbody tr');
+  await expect(filas.nth(0)).toContainText('En revisión del jefe');
+  await expect(filas.nth(1)).toContainText('Rechazada');
+  await expect(filas.nth(1)).toContainText('Falta la firma del tomador');
+  await capturar('reenviada-al-jefe');
+});
+
+test('jefe rechaza otra vez y el abogado vuelve a enviar la corregida', async () => {
+  await entrarComo('jefe');
+  await abrirDetalle(CONTRATO);
+  await botonesAcciones().filter({ hasText: 'Rechazar' }).click();
+  await acta().locator('textarea').fill('El valor asegurado no coincide');
+  await acta().locator('.botones-formulario button').last().click();
   await confirmarSwal();
+  await cerrarSwal();
+  await expect(chipEstado()).toHaveText('Rechazada');
+
+  await entrarComo('abogado');
+  await abrirDetalle(CONTRATO);
+  await expect(acta().getByText('El valor asegurado no coincide').first()).toBeVisible();
+  await cargarActa(/Cargar acta corregida y enviar al jefe/, { name: 'acta-corregida-2.pdf', mimeType: 'application/pdf', buffer: PDF });
   await cerrarSwal();
   await expect(chipEstado()).toHaveText('En revisión del jefe');
 });
@@ -518,7 +565,6 @@ test('409: si la póliza cambió mientras tanto, avisa y vuelve a consultar', as
   await entrarComo('supervisor');
   await abrirDetalle(CONTRATO);
   await expect(botonesAcciones()).toHaveText(['Aprobar acta', 'Rechazar']);
-  // Otra persona lo rechaza y lo vuelve a dejar en revisión: la acción de esta pantalla queda vieja.
   mid.forzarEstado(mid.polizaDeContrato(CONTRATO).id, 'EN_REVISION_JEFE');
   await botonesAcciones().filter({ hasText: 'Aprobar acta' }).click();
   await confirmarSwal();
@@ -527,6 +573,23 @@ test('409: si la póliza cambió mientras tanto, avisa y vuelve a consultar', as
   await expect(chipEstado()).toHaveText('En revisión del jefe');
   await expect(botonesAcciones()).toHaveCount(0);
   mid.forzarEstado(mid.polizaDeContrato(CONTRATO).id, 'EN_REVISION_SUPERVISOR');
+});
+
+test('supervisor deshabilitado: muestra que está pendiente su revisión, sin botones', async () => {
+  test.skip(REAL, 'Requiere el MID sin POLIZA_ROL_SUPERVISOR');
+  mid.supervisorHabilitado = false;
+  try {
+    for (const usuario of ['supervisor', 'abogado', 'jefe'] as const) {
+      await entrarComo(usuario);
+      await abrirDetalle(CONTRATO);
+      await expect(chipEstado()).toHaveText('En revisión del supervisor');
+      await expect(acta().locator('[data-nota="pendiente-supervisor"]')).toHaveText(/Pendiente la revisión del supervisor/);
+      await expect(botonesAcciones()).toHaveCount(0);
+    }
+    await capturar('supervisor-deshabilitado');
+  } finally {
+    mid.supervisorHabilitado = true;
+  }
 });
 
 test('supervisor: solo el principal (primer supervisor) ve las acciones', async () => {
@@ -570,13 +633,11 @@ test('IDEXUD conserva el comportamiento de hoy, enviando los campos nuevos', asy
   await seleccionar('entidad_aseguradora_id', /Seguros del Estado/);
   await page.locator('textarea[formcontrolname="descripcion"]').fill('Póliza ficticia IDEXUD');
 
-  // Sin persona_id en la sesión: error, sin valores por defecto.
   await entrarComo('abogado-idexud', { sinPersona: true });
   await page.getByRole('button', { name: /Guardar póliza/ }).click();
   await expect(page.locator('.swal2-popup')).toContainText('No se encontró el usuario de la sesión');
   await capturar('sin-usuario-en-sesion');
   await cerrarSwal();
-  // Solo el POST de la póliza de Rectoría: la de IDEXUD no se envió.
   if (!REAL) expect(mid.escrituras().filter((e) => e === 'POST polizas')).toHaveLength(1);
 
   await entrarComo('abogado-idexud');
@@ -601,7 +662,6 @@ test('IDEXUD conserva el comportamiento de hoy, enviando los campos nuevos', asy
   await confirmarSwal();
   await expect(page.getByText('Póliza registrada y acta de aprobación guardada')).toBeVisible();
   expect(gestor.subidas).toBe(subidas + 1);
-  // IDEXUD usa la misma ruta del acta: también se pide con la póliza (#447).
   expect(minuta.actas.at(-1)).toMatch(new RegExp(`^${CONTRATO_IDEXUD}\\?poliza_id=\\d+$`));
   await capturar('idexud-como-hoy');
 });

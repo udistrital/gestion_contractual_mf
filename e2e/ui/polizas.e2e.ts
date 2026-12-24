@@ -14,13 +14,10 @@ import { CORE_MF_STUB, VIGENCIA_ACTUAL_ID, responderServicioExterno } from '../s
 import { ABOGADO_RECTORIA, crearContratoEnMinutaAprobada, iniciarSesion } from '../support/sesion-polizas';
 
 /**
- * E2E de #352, actualizada al flujo del acta (#447): pólizas y amparos a través del root,
- * con el CRUD y el MID reales en local (CRUD_URL y MID_URL). Las rutas del CRUD y de
- * pólizas/amparos del MID se reenvían a esos servidores; lo demás (core-mf, Parámetros,
- * minuta_contractual_mid y gestor documental) se simula y ninguna petición sale a un ambiente.
- *
- * Cada ejecución crea su propio contrato de Rectoría en MINUTA_APROBADA (6817) y entra con
- * la sesión de un abogado de Rectoría (usuario y rol que exige el MID).
+ * E2E de #352: pólizas y amparos a través del root, con el CRUD y el MID reales en local
+ * (CRUD_URL y MID_URL). Las rutas del CRUD y de pólizas/amparos del MID se reenvían a esos
+ * servidores; lo demás (core-mf, Parámetros, minuta_contractual_mid y gestor documental) se
+ * simula y ninguna petición sale a un ambiente.
  *
  * Ejecutar: CRUD_URL=http://localhost:8080 MID_URL=http://localhost:8081 pnpm run test:e2e -- polizas.e2e
  * El MID necesita las variables POLIZA_* y un WSO2/autenticacion_mid que reconozcan el token.
@@ -39,10 +36,7 @@ let page: Page;
 let contratoId = 0;
 const noSimuladas: string[] = [];
 
-/**
- * Registrar amparos en Rectoría ya no genera, sube ni asocia el acta sin firmar (#447):
- * estas llamadas deben quedar vacías.
- */
+/** Llamadas de guardado del acta (minuta, gestor y documentos-contratos), simuladas. */
 const llamadasGuardadoActa: string[] = [];
 
 async function reenviar(route: Route, destino: string) {
@@ -79,7 +73,8 @@ async function seleccionar(pagina: Page, formControlName: string, opcion: string
   const select = pagina.locator(`mat-select[formcontrolname="${formControlName}"]`);
   const elegida = pagina.getByRole('option', { name: opcion, exact: typeof opcion === 'string' }).first();
   await expect(async () => {
-    // `force`: sin la fuente de iconos (la cargaba el core-mf) las ligaduras tapan el select.
+    // `force`: sin la fuente de iconos (la cargaba el core-mf) el texto de las ligaduras
+    // se superpone al select y Playwright lo considera tapado.
     await select.click({ force: true });
     await expect(elegida).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
@@ -133,7 +128,6 @@ test('registrar póliza: guarda los datos básicos y el botón pasa a "Actualiza
   await expect(page.locator('.swal2-popup')).toContainText('Póliza guardada exitosamente');
   await page.locator('.swal2-confirm').click();
   await expect(page.getByRole('button', { name: /Actualizar póliza/ })).toBeVisible();
-  // #447: la póliza de Rectoría arranca en "Por registrar acta".
   await expect(page.locator('app-acta-poliza .chip-estado')).toHaveText('Por registrar acta');
 
   const poliza = await obtenerPoliza(api, contratoId);
@@ -184,7 +178,6 @@ test('registrar póliza: al volver al contrato precarga póliza y amparo, y edit
   await expect(page.locator('input[formcontrolname="numero_poliza"]')).toHaveValue(NUMERO_POLIZA);
   await expect(page.getByRole('button', { name: /Actualizar póliza/ })).toBeVisible();
   await expect(page.locator('table.amparos-table tr.mat-mdc-row')).toHaveCount(1);
-  // En "Por registrar acta" la póliza y los amparos se editan.
   await expect(page.locator('app-acta-poliza .chip-estado')).toHaveText('Por registrar acta');
 
   const antes = await obtenerPoliza(api, contratoId);
@@ -227,7 +220,8 @@ test('consultar pólizas: el contrato aparece con póliza y su detalle muestra e
     .getByRole('row')
     .filter({ has: page.getByRole('cell', { name: String(contratoId), exact: true }) });
 
-  // El listado carga un contrato por petición al MID y pagina de a 10.
+  // El listado carga un contrato por petición al MID y pagina de a 10: se avanza
+  // de página hasta encontrar el contrato.
   await expect(page.locator('tr.mat-mdc-row').first()).toBeVisible({ timeout: 30_000 });
   const siguiente = page.locator('button.mat-mdc-paginator-navigation-next');
   for (let i = 0; i < 10 && (await fila.count()) === 0 && (await siguiente.isEnabled()); i++) {

@@ -13,10 +13,6 @@ import { ABOGADO_RECTORIA, crearContratoEnMinutaAprobada, iniciarSesion } from '
  * amparos del MID a MID_URL (MID de mid#28 apuntando a ese mismo CRUD). Se simulan
  * core-mf, Parámetros, minuta_contractual_mid y el gestor documental.
  *
- * Flujo del acta (#447): el contrato de Rectoría se crea en MINUTA_APROBADA (6817), la
- * sesión es la de un abogado de Rectoría (usuario y rol), registrar los amparos ya no guarda
- * el acta y el acta firmada se carga desde la sección del acta (registrar-acta en el MID).
- *
  * Ejecutar: CRUD_URL=http://localhost:8080/ MID_URL=http://localhost:8081/
  *           pnpm run test:e2e -- polizas-actas-crud
  */
@@ -157,12 +153,10 @@ test('registrar póliza: la vigencia lista los contratos y el acta firmada queda
   await expect(
     page.locator('.mat-mdc-snack-bar-container').filter({ hasText: 'Amparos registrados correctamente para la póliza' })
   ).toBeVisible();
-  // Registrar los amparos ya no guarda el acta sin firmar (#447).
   // Solo los documentos de la póliza de este contrato: la base puede tener otros.
   const deLaPoliza = `entidad_tipo = 'poliza' and entidad_id in (select id from gestion_contractual.poliza where contrato_general_id = ${contratoId})`;
   expect(sql(`select count(*) from gestion_contractual.documento_contrato where activo and ${deLaPoliza}`)).toBe('0');
 
-  // El abogado carga el acta firmada: el MF la sube al gestor y el MID la registra.
   const acta = page.locator('app-acta-poliza');
   await expect(acta.locator('.chip-estado')).toHaveText('Por registrar acta');
   await acta.getByRole('button', { name: 'Cargar acta firmada' }).click();
@@ -195,7 +189,6 @@ test('consultar pólizas: el contrato sale por vigencia y el modal abre el acta 
   await fila.getByRole('button', { name: /Ver Detalles/ }).click();
   const modal = page.locator('mat-dialog-container');
   await expect(modal).toContainText(NUMERO_POLIZA);
-  // Rectoría (#447): el detalle muestra el estado y el acta vigente que responde el MID.
   await expect(modal.locator('app-acta-poliza .chip-estado')).toHaveText('Acta registrada');
   const consulta = page.waitForRequest((r) => r.url().endsWith(`/document/${ENLACE_ACTA}`));
   const ventana = context.waitForEvent('page');

@@ -1,16 +1,6 @@
 import { Route } from '@playwright/test';
 import { ok } from './servicios-simulados';
 
-/**
- * gestion_contractual_mid simulado para las E2E del acta de póliza (#447): pólizas, estados
- * de la póliza, amparos del contrato y las consultas directas del MF al CRUD que usan esas
- * pantallas. Reproduce el contrato de mid feature/447-estados-poliza (GET y POST
- * /polizas/estados, POST y PUT /polizas) con datos ficticios. La tabla de transiciones vive
- * aquí, en la prueba, no en el MF: el MF solo muestra las `acciones` que responde.
- *
- * Los usuarios se distinguen por el token (Authorization), como en el MID real.
- */
-
 export const RECTORIA = 6818;
 export const IDEXUD = 6819;
 export const MINUTA_APROBADA = 6817;
@@ -45,8 +35,9 @@ interface Transicion {
 }
 
 const TRANSICIONES: Transicion[] = [
-  { origen: ['POR_REGISTRAR_ACTA', 'RECHAZADA'], evento: 'registrar-acta', actividad: 'Registrar acta firmada por el abogado', actor: 'abogado', destino: 'REGISTRADA', acta: true },
+  { origen: ['POR_REGISTRAR_ACTA'], evento: 'registrar-acta', actividad: 'Registrar acta firmada por el abogado', actor: 'abogado', destino: 'REGISTRADA', acta: true },
   { origen: ['REGISTRADA'], evento: 'enviar-a-jefe', actividad: 'Enviar al jefe', actor: 'abogado', destino: 'EN_REVISION_JEFE' },
+  { origen: ['RECHAZADA'], evento: 'enviar-a-jefe', actividad: 'Cargar acta corregida y enviar al jefe', actor: 'abogado', destino: 'EN_REVISION_JEFE', acta: true },
   { origen: ['EN_REVISION_JEFE', 'ACTA_APROBADA_JEFE'], evento: 'aprobar', actividad: 'Aprobar acta (jefe)', actor: 'jefe', destino: 'ACTA_APROBADA_JEFE', siguiente: 'EN_REVISION_SUPERVISOR', acta: true },
   { origen: ['EN_REVISION_SUPERVISOR'], evento: 'aprobar', actividad: 'Aprobar acta (supervisor)', actor: 'supervisor', destino: 'ACTA_APROBADA_SUPERVISOR' },
   { origen: ['EN_REVISION_JEFE'], evento: 'rechazar', actividad: 'Rechazar (jefe)', actor: 'jefe', destino: 'RECHAZADA', motivo: true },
@@ -65,10 +56,10 @@ export interface FallaMid {
   operacion: string;
   status: number;
   Data?: unknown;
-  /** Estado en que queda la póliza (p. ej. el jefe aprobó pero no pasó al supervisor). */
+  /** Estado en que queda la póliza tras la falla. */
   dejarEn?: Codigo;
   veces?: number;
-  /** Llamadas que coinciden y se dejan pasar antes de fallar (p. ej. el segundo amparo). */
+  /** Llamadas que coinciden y se dejan pasar antes de fallar. */
   saltar?: number;
 }
 
@@ -81,6 +72,8 @@ export class MidPolizasSimulado {
   readonly llamadas: Array<{ metodo: string; ruta: string; body?: any }> = [];
   readonly usuarios: Record<string, UsuarioSimulado> = {};
   fallas: FallaMid[] = [];
+  /** Como el MID sin POLIZA_ROL_SUPERVISOR. */
+  supervisorHabilitado = true;
   private secuencia = 100;
   private reloj = Date.UTC(2026, 11, 21, 13, 0, 0);
 
@@ -155,7 +148,6 @@ export class MidPolizasSimulado {
       return error(falla.status, `Falla simulada (${falla.status})`, falla.Data ?? null);
     }
 
-    // ------------------------------------------------------------------ CRUD directo
     if (crud !== undefined) {
       const consulta = query.get('query') ?? '';
       if (recurso === 'contratos-generales' && metodo === 'GET') {
@@ -183,7 +175,6 @@ export class MidPolizasSimulado {
       return null;
     }
 
-    // ------------------------------------------------------------------ MID
     if (recurso === 'polizas' && metodo === 'GET') {
       const contratoId = Number(decodeURIComponent(query.get('query') ?? '').match(/contrato_general_id"?(?:\.id)?"?\s*:\s*(\d+)/)?.[1]);
       const poliza = this.polizaDeContrato(contratoId);
@@ -244,8 +235,6 @@ export class MidPolizasSimulado {
     if (amparo && metodo === 'PUT') {
       const fila = this.amparos.find((a) => a.id === Number(amparo[1]));
       if (!fila) return error(404, 'Amparo no encontrado');
-      // Como el MID (#447): 409 si la póliza guardada o la del cuerpo es de Rectoría y no
-      // está en POR_REGISTRAR_ACTA ni RECHAZADA.
       const afectadas = [fila.poliza_id, body && 'poliza_id' in body ? body.poliza_id : null]
         .map((id) => Number(id))
         .filter((id, i, todas) => id > 0 && todas.indexOf(id) === i);
@@ -316,6 +305,8 @@ export class MidPolizasSimulado {
     if (!t && TRANSICIONES.some((c) => c.evento === body.evento && this.rolDe(c.actor, contrato.unidad) === body.usuario_rol))
       return fueraDeTurno();
     if (!t) return error(403, 'El rol no puede ejecutar este evento');
+    if (t.actor === 'supervisor' && !this.supervisorHabilitado)
+      return error(403, 'La aprobación del supervisor aún no está habilitada');
     if (t.actor === 'supervisor' && !this.actoresDe(token, contrato).includes('supervisor'))
       return error(403, `Solo el supervisor principal del contrato ${poliza.contrato_general_id} puede revisar el acta de la póliza`);
     if (t.motivo && (!body.motivo || String(body.motivo).length > 250)) return error(400, 'motivo es obligatorio (máximo 250)');
@@ -351,8 +342,12 @@ export class MidPolizasSimulado {
     const roles = ROLES[contrato.unidad];
     if (roles && usuario.roles.includes(roles.abogado)) actores.push('abogado');
     if (roles && usuario.roles.includes(roles.jefe)) actores.push('jefe');
-    // Supervisor principal: el primero agregado al contrato (menor id).
-    if (usuario.roles.includes(ROL_SUPERVISOR) && usuario.documento && contrato.supervisores[0] === usuario.documento)
+    if (
+      this.supervisorHabilitado &&
+      usuario.roles.includes(ROL_SUPERVISOR) &&
+      usuario.documento &&
+      contrato.supervisores[0] === usuario.documento
+    )
       actores.push('supervisor');
     return actores;
   }

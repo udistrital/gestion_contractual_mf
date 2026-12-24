@@ -585,7 +585,6 @@ describe('AmparoContratoComponent', () => {
         expect(mensaje).toContain('1 de 3');
         expect(mensaje).toContain('no se duplican');
         expect(mensaje).not.toMatch(/\.\./);
-        // Sin recargar: la fila que falló sigue en la tabla con sus valores.
         expect((polizasService.getAmparosContratoMid as jest.Mock).mock.calls.length).toBe(cargas);
         expect(component.amparosFormArray.length).toBe(3);
         expect(component.amparosFormArray.at(1).get('valor')?.value).toBe('100');
@@ -622,7 +621,6 @@ describe('AmparoContratoComponent', () => {
           'La póliza está en "En revisión del jefe": los amparos solo se modifican con la póliza en ' +
             '"Por registrar acta" o "Rechazada". Ningún amparo se modificó. Se actualizó el estado de la póliza.'
         );
-        // Recarga lo guardado y vuelve a consultar el estado (queda de solo lectura).
         expect((polizasService.getAmparosContratoMid as jest.Mock).mock.calls.length).toBe(cargas + 1);
         expect(emitidos).toHaveLength(1);
       });
@@ -687,7 +685,6 @@ describe('AmparoContratoComponent', () => {
     });
   });
 
-  // #447: el contrato puede tener varias pólizas; el acta se pide con la póliza
   describe('acta con poliza_id (#447)', () => {
     let ventana: { close: jest.Mock };
 

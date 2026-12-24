@@ -46,8 +46,7 @@ describe('PolizasService', () => {
     req.flush({ Success: true, Status: 200, Message: '', Data: [] });
   });
 
-  // udistrital/argo_documentacion#414: el id del contrato va en la consulta;
-  // #447: la póliza también, porque el contrato puede tener varias
+  // udistrital/argo_documentacion#414: el id del contrato va en la consulta
   it('pide el borrador del acta con POST acta-poliza/contratos/borrador?contrato_id=&poliza_id=', () => {
     const amparos = [
       { id: 1, valor: 5000000, fecha_inicio: '2024-01-15', fecha_fin: null },

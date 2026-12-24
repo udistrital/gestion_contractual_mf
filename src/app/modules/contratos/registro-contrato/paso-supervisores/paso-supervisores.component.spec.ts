@@ -13,13 +13,11 @@ import { ContratoGeneralMidService } from 'src/app/services/contrato-general-mid
 import { ParametrosService } from 'src/app/services/parametros.service';
 import { OrdenadoresSupervisoresContratacionMidService } from 'src/app/services/ordenadores-supervisores-contratacion-mid.service';
 
-// Datos ficticios: dependencia → supervisor que responde el MID de ordenadores.
 const SUPERVISOR_POR_DEPENDENCIA: Record<string, { documento: string; digito_verificacion: string }> = {
   '20': { documento: '1000000001', digito_verificacion: '3' },
   '21': { documento: '1000000002', digito_verificacion: '7' },
   '22': { documento: '1000000003', digito_verificacion: '5' },
 };
-/** Supervisores A (901) y B (902) guardados en el contrato 42. */
 const GUARDADOS = [
   { id: 901, documento: 1000000001, supervisor_id: 1000000001, dependencia_id: 20, digito_verificacion: 3 },
   { id: 902, documento: 1000000002, supervisor_id: 1000000002, dependencia_id: 21, digito_verificacion: 7 },
@@ -77,7 +75,6 @@ describe('PasoSupervisoresComponent — guardar y eliminar supervisores (#447)',
     }).compileComponents();
   });
 
-  /** Monta el paso con los supervisores activos que responde el CRUD. */
   async function montar(guardados: any[] = []) {
     crud.getSupervisores.mockReturnValue(of({ Data: guardados }));
     fixture = TestBed.createComponent(PasoSupervisoresComponent);
@@ -89,7 +86,6 @@ describe('PasoSupervisoresComponent — guardar y eliminar supervisores (#447)',
 
   const orden = (mock: jest.Mock, llamada = 0) => mock.mock.invocationCallOrder[llamada];
 
-  /** Dos supervisores nuevos: el 1 en la dependencia 20 y el 2 en la 21. */
   function dosSupervisores() {
     component.agregarSupervisor();
     const filas = component.getSupervisoresFormArray();
@@ -107,7 +103,6 @@ describe('PasoSupervisoresComponent — guardar y eliminar supervisores (#447)',
 
     const guardado = component.guardarSupervisores();
     await tick();
-    // Mientras el 1 no responde, el 2 no se envía.
     expect(crud.postSupervisor).toHaveBeenCalledTimes(1);
     expect(crud.postSupervisor.mock.calls[0][0]).toMatchObject({ documento: 1000000001, dependencia_id: 20 });
 
@@ -201,10 +196,9 @@ describe('PasoSupervisoresComponent — guardar y eliminar supervisores (#447)',
       await montar(GUARDADOS);
 
       component.eliminarSupervisor(0);
-      // La fila que queda es la de B, con su id y su documento.
       expect(component.getSupervisoresFormArray().at(0).get('id')?.value).toBe(902);
       expect(component.getSupervisoresFormArray().at(0).get('documento')?.value).toBe('1000000002');
-      expect(crud.deleteSupervisor).not.toHaveBeenCalled(); // se desactiva al guardar
+      expect(crud.deleteSupervisor).not.toHaveBeenCalled();
 
       await component.guardarSupervisores();
 
@@ -212,7 +206,6 @@ describe('PasoSupervisoresComponent — guardar y eliminar supervisores (#447)',
         [902, expect.objectContaining({ supervisor_id: 1000000002, documento: 1000000002, dependencia_id: 21, digito_verificacion: 7 })],
       ]);
       expect(crud.deleteSupervisor.mock.calls).toEqual([[901]]);
-      // Primero se guarda el que queda y después se desactiva el eliminado.
       expect(orden(crud.putSupervisor)).toBeLessThan(orden(crud.deleteSupervisor));
       expect(crud.postSupervisor).not.toHaveBeenCalled();
       expect(component.supervisoresIds).toEqual([902]);
@@ -320,7 +313,7 @@ describe('PasoSupervisoresComponent — guardar y eliminar supervisores (#447)',
     it('si no se obtiene el documento de la nueva persona, no guarda con el documento anterior', async () => {
       await montar(GUARDADOS);
 
-      component.getSupervisoresFormArray().at(0).patchValue({ dependencia: 23 }); // el MID no trae supervisor
+      component.getSupervisoresFormArray().at(0).patchValue({ dependencia: 23 });
       await component.guardarSupervisores();
 
       expect(component.getSupervisoresFormArray().at(0).get('documento')?.value).toBe('');

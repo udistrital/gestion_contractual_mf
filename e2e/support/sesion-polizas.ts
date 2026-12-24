@@ -2,14 +2,6 @@ import { BrowserContext, Page } from '@playwright/test';
 import * as CryptoJS from 'crypto-js';
 import { secretKey } from '../../src/app/core/constants/secret-key';
 
-/**
- * Sesión y datos mínimos para las E2E de pólizas con el flujo del acta (#447).
- *
- * Desde la #447 registrar o editar una póliza envía el usuario (persona_id cifrado que
- * guarda el core-mf) y el rol de abogado de la unidad, y el MID valida el rol con el token
- * (WSO2). En Rectoría solo se registra póliza a contratos en MINUTA_APROBADA (6817).
- */
-
 export const MINUTA_APROBADA = 6817;
 export const RECTORIA = 6818;
 
@@ -77,10 +69,6 @@ async function postJson(url: string, cuerpo: unknown) {
   return json;
 }
 
-/**
- * Crea en el CRUD local un contrato de Rectoría con estado actual MINUTA_APROBADA (lo que
- * deja la minuta firmada), listo para registrar póliza. Devuelve su id.
- */
 export async function crearContratoEnMinutaAprobada(crudUrl: string, vigenciaId: number): Promise<number> {
   const base = crudUrl.replace(/\/$/, '');
   const contrato = await postJson(`${base}/v1/contratos-generales/`, {

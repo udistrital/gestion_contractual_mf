@@ -35,6 +35,12 @@ const ENVIAR = accion({
   destino: 'EN_REVISION_JEFE',
   requiere_documento: false,
 });
+const REENVIAR = accion({
+  evento: 'enviar-a-jefe',
+  actividad: 'Cargar acta corregida y enviar al jefe',
+  destino: 'EN_REVISION_JEFE',
+  requiere_documento: true,
+});
 const APROBAR_JEFE = accion({
   evento: 'aprobar',
   actor: 'jefe',
@@ -349,7 +355,6 @@ describe('ActaPolizaComponent', () => {
       expect(descargar).toHaveBeenCalledWith(PDF, 'acta-aprobacion-poliza-9.pdf');
     });
 
-    // #447: el contrato puede tener varias pólizas; el usuario debe ver de cuál es el acta
     it('muestra el número de la póliza junto a la descarga y al cargar el PDF', () => {
       component.numeroPoliza = 'POL-B-222';
       fixture.detectChanges();
@@ -542,9 +547,134 @@ describe('ActaPolizaComponent', () => {
     });
   });
 
+  describe('RECHAZADA: acta corregida y envío al jefe', () => {
+    const texto = () =>
+      (fixture.nativeElement as HTMLElement).textContent ?? '';
+
+    beforeEach(async () => {
+      estados.consultar.mockReturnValue(
+        of({
+          Data: consulta('RECHAZADA', [REENVIAR], {
+            estado: {
+              id: 4,
+              estado_parametro_id: 7,
+              codigo: 'RECHAZADA',
+              motivo: 'Falta un amparo',
+              usuario_id: 8,
+              usuario_rol: 'JEFE_CONTRATACION_RECTOR',
+              fecha_creacion: '2026-12-21T11:00:00Z',
+              inferido: false,
+            },
+            acta: { id: 3, documento_id: 501, documento_enlace: 'enlace-501' },
+          }),
+        }),
+      );
+      estados.registrarEvento.mockReturnValue(
+        of({ Data: { estado: { codigo: 'EN_REVISION_JEFE' } } }),
+      );
+      await cargar();
+    });
+
+    it('muestra el motivo, la indicación y el botón "Cargar acta corregida y enviar al jefe"', () => {
+      expect(texto()).toContain('Motivo del rechazo: Falta un amparo');
+      expect(
+        (fixture.nativeElement as HTMLElement).querySelector(
+          '[data-nota="rechazada"]',
+        ),
+      ).not.toBeNull();
+      expect(botones()).toEqual(['Cargar acta corregida y enviar al jefe']);
+      expect(texto()).toContain('Ver acta');
+    });
+
+    it('abre el formulario: descarga el acta con los datos corregidos (generada, no la vigente)', async () => {
+      await component.elegir(REENVIAR);
+      fixture.detectChanges();
+      expect(texto()).toContain('Descargue el acta con los datos corregidos.');
+      expect(texto()).toContain('Fírmela por fuera del sistema.');
+      const descargar = jest
+        .spyOn(archivoPdf, 'descargarPdf')
+        .mockImplementation(() => undefined);
+      await component.descargarParaFirmar(REENVIAR);
+      expect(polizas.getActaAprobacionPoliza).toHaveBeenCalledWith(5, 9);
+      expect(polizas.getDocumentoGestor).not.toHaveBeenCalled();
+      expect(descargar).toHaveBeenCalled();
+    });
+
+    it('sube el PDF y envía enviar-a-jefe con el documento; la confirmación dice acta corregida', async () => {
+      await component.elegir(REENVIAR);
+      component.archivo = archivo();
+      await component.enviarFormulario();
+
+      expect(alertas.showConfirmAlert.mock.calls[0][0]).toContain(
+        'acta corregida y firmada',
+      );
+      expect(polizas.subirActaFirmada).toHaveBeenCalledWith(
+        5,
+        9,
+        PDF,
+        'abogado',
+      );
+      expect(estados.registrarEvento).toHaveBeenCalledWith(9, {
+        evento: 'enviar-a-jefe',
+        usuario_id: 7,
+        usuario_rol: 'ABOGADO_CONTRATACION_RECTOR',
+        documento: { documento_id: 501, documento_enlace: 'enlace-501' },
+      });
+    });
+
+    it('sin archivo no envía nada', async () => {
+      await component.elegir(REENVIAR);
+      await component.enviarFormulario();
+      expect(component.errorArchivo).toBeTruthy();
+      expect(polizas.subirActaFirmada).not.toHaveBeenCalled();
+      expect(estados.registrarEvento).not.toHaveBeenCalled();
+    });
+
+    it('si falla el MID, el reintento no vuelve a subir el archivo', async () => {
+      estados.registrarEvento.mockReturnValueOnce(
+        throwError(() => ({
+          status: 502,
+          details: {
+            Message: 'No se pudo registrar EN_REVISION_JEFE',
+            Data: null,
+          },
+        })),
+      );
+      await component.elegir(REENVIAR);
+      component.archivo = archivo();
+      await component.enviarFormulario();
+      expect(alertas.showErrorAlert).toHaveBeenCalledWith(
+        expect.stringContaining('no se vuelve a subir'),
+        'Error',
+        undefined,
+      );
+      await component.enviarFormulario();
+      expect(polizas.subirActaFirmada).toHaveBeenCalledTimes(1);
+      expect(estados.registrarEvento).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('EN_REVISION_SUPERVISOR sin acciones (paso deshabilitado): pendiente del supervisor, sin botones', async () => {
+    estados.consultar.mockReturnValue(
+      of({ Data: consulta('EN_REVISION_SUPERVISOR', []) }),
+    );
+    await cargar();
+    const nota = (fixture.nativeElement as HTMLElement).querySelector(
+      '[data-nota="pendiente-supervisor"]',
+    );
+    expect(nota?.textContent).toContain('Pendiente la revisión del supervisor');
+    expect(botones()).toEqual([]);
+  });
+
   it('enviar al jefe pide confirmación, sin documento ni motivo', async () => {
     estados.consultar.mockReturnValue(of({ Data: consulta('REGISTRADA', [ENVIAR]) }));
     await cargar();
+    expect(botones()).toEqual(['Enviar al jefe']);
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-nota="rechazada"]',
+      ),
+    ).toBeNull();
     await component.elegir(ENVIAR);
 
     expect(alertas.showConfirmAlert).toHaveBeenCalled();
