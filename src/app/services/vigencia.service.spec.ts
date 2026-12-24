@@ -42,4 +42,28 @@ describe('VigenciaService', () => {
     await firstValueFrom(service.vigenciaActualId());
     expect(get.mock.calls[0][0]).toContain(`Nombre:${new Date().getFullYear()}&`);
   });
+
+  it('vigencias lista los años activos de Parámetros, sin repetir y del más reciente al más antiguo', async () => {
+    get.mockReturnValue(
+      of({
+        Data: [
+          { Id: 6633, Nombre: '2024' },
+          { Id: 7087, Nombre: '2026' },
+          { Id: 6830, Nombre: '2025' },
+          { Id: 6830, Nombre: '2025' },
+          { Id: 1, Nombre: 'Sin año' },
+        ],
+      })
+    );
+    expect(await firstValueFrom(service.vigencias())).toEqual(['2026', '2025', '2024']);
+    expect(get).toHaveBeenCalledWith('parametro?query=TipoParametroId:121,Activo:true&fields=Id,Nombre&limit=0');
+    get.mockClear();
+    expect(await firstValueFrom(service.vigenciaId('2025'))).toBe(6830);
+    expect(get).not.toHaveBeenCalled();
+  });
+
+  it('vigencias sin datos responde una lista vacía', async () => {
+    get.mockReturnValue(of({ Data: null }));
+    expect(await firstValueFrom(service.vigencias())).toEqual([]);
+  });
 });
