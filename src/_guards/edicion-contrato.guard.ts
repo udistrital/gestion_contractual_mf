@@ -1,0 +1,34 @@
+import { inject } from '@angular/core';
+import { ActivatedRouteSnapshot, CanActivateFn, Router } from '@angular/router';
+import { AlertService } from 'src/app/services/alert.service';
+import { PermisoEdicionService, puedeEditarContrato } from 'src/app/services/permiso-edicion.service';
+
+export const MENSAJE_CONTRATO_NO_CONSULTADO =
+  'No se pudo consultar el contrato, por eso no se puede editar. Intente de nuevo más tarde.';
+
+export const MENSAJE_SIN_PERMISO_EDICION =
+  'Solo pueden editar este contrato el abogado(a) que lo registró y el jefe de contratación de su unidad ejecutora.';
+
+export const edicionContratoGuard: CanActivateFn = async (route: ActivatedRouteSnapshot) => {
+  const permisos = inject(PermisoEdicionService);
+  const alertService = inject(AlertService);
+  const router = inject(Router);
+  const aConsulta = () => router.createUrlTree(['/gestion-contractual/contratos/consultar']);
+
+  const contratoId = Number(route.paramMap.get('contratoId'));
+  let datos: { unidadId: number; creadorId: number | null };
+  try {
+    if (!(contratoId > 0)) throw new Error('Id de contrato inválido');
+    datos = await permisos.contratoConCreador(contratoId);
+  } catch {
+    alertService.showErrorAlert(MENSAJE_CONTRATO_NO_CONSULTADO, 'No se puede editar el contrato');
+    return aConsulta();
+  }
+
+  const [roles, personaId] = await Promise.all([permisos.roles(), permisos.personaId()]);
+  if (puedeEditarContrato({ roles, personaId, ...datos })) {
+    return true;
+  }
+  alertService.showErrorAlert(MENSAJE_SIN_PERMISO_EDICION, 'No puede editar este contrato');
+  return aConsulta();
+};

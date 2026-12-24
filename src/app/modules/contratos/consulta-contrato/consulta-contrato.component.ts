@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, ViewChild, inject } from '@angular/core';
 import { FormBuilder } from '@angular/forms';
 import { ParametrosService } from 'src/app/services/parametros.service';
 import { environment } from 'src/environments/environment';
@@ -68,7 +68,12 @@ import {
   MAT_DATE_LOCALE,
 } from '@angular/material/core';
 import { AlertService } from 'src/app/services/alert.service';
-import { unidadesParaEditar } from 'src/app/services/unidades-permitidas.service';
+import {
+  esAbogadoDeLaUnidad,
+  esJefeDeLaUnidad,
+  PermisoEdicionService,
+  puedeEditarContrato,
+} from 'src/app/services/permiso-edicion.service';
 
 export const FORMATO_LOCAL_FECHA = {
   parse: {
@@ -115,6 +120,10 @@ export class ConsultaContratoComponent implements OnInit {
   paginaActual = 0;
   roles: string[] = [];
   usuarioId: number = 1;
+  private personaSesion: number | null = null;
+  private readonly creadores = new Map<number, number | null>();
+  private readonly permisoEdicion = inject(PermisoEdicionService);
+  private readonly cdr = inject(ChangeDetectorRef);
   documentoUsuario: string = '';
 
   // Control de Rol y Modo Pruebas
@@ -248,6 +257,7 @@ export class ConsultaContratoComponent implements OnInit {
     try {
       const id = await this.userService.getPersonaId();
       if (id) this.usuarioId = id;
+      if (Number.isInteger(id) && id > 0) this.personaSesion = id;
     } catch {
       // Ignorar fallback en pruebas
     }
@@ -813,6 +823,12 @@ export class ConsultaContratoComponent implements OnInit {
 
     // En rol Jefe, para contratos por aprobar incluir Revisar Contrato
     if (this.rolActivo === 'JEFE') {
+      if (
+        this.esEstadoEditable(estado) &&
+        esJefeDeLaUnidad(this.roles || [], Number(contrato.unidad_ejecutora_id))
+      ) {
+        accionesSet.add('Editar Contrato');
+      }
       if (estado === environment.ESTADOS_INTERNOS.EN_REVISION_JEFE) {
         accionesSet.add('Revisar Contrato');
       }
@@ -821,8 +837,7 @@ export class ConsultaContratoComponent implements OnInit {
       accionesSet.add('Ver Historial');
     }
 
-    // #450 (regla supuesta, pendiente de confirmar): solo edita quien tiene rol en la unidad del contrato.
-    if (!unidadesParaEditar(this.roles || []).includes(Number(contrato.unidad_ejecutora_id))) {
+    if (accionesSet.has('Editar Contrato') && !this.puedeEditar(contrato)) {
       accionesSet.delete('Editar Contrato');
     }
 
@@ -844,6 +859,40 @@ export class ConsultaContratoComponent implements OnInit {
       const requeridos = ConsultaContratoComponent.EVENTOS_POR_ACCION[accion];
       return !requeridos || requeridos.some((evento) => eventos.includes(evento));
     });
+  }
+
+  private esEstadoEditable(estado: number): boolean {
+    return estado === environment.ESTADOS_INTERNOS.BORRADOR || estado === environment.ESTADOS_INTERNOS.RECHAZADO;
+  }
+
+  private puedeEditar(contrato: ContratoGeneral): boolean {
+    const id = Number(contrato.id);
+    return puedeEditarContrato({
+      roles: this.roles || [],
+      personaId: this.personaSesion,
+      unidadId: Number(contrato.unidad_ejecutora_id),
+      creadorId: this.creadores.get(id) ?? null,
+    });
+  }
+
+  private cargarCreadores(contratos: ContratoGeneral[]): void {
+    if (this.rolActivo !== 'ABOGADO') return;
+    const pendientes = contratos.filter(
+      (c) =>
+        !this.creadores.has(Number(c.id)) &&
+        this.esEstadoEditable(this.getEstadoInternoId(c) ?? environment.ESTADOS_INTERNOS.BORRADOR) &&
+        esAbogadoDeLaUnidad(this.roles || [], Number(c.unidad_ejecutora_id))
+    );
+    for (const contrato of pendientes) {
+      const id = Number(contrato.id);
+      this.permisoEdicion
+        .contratoConCreador(id)
+        .then(({ creadorId }) => {
+          this.creadores.set(id, creadorId);
+          this.cdr.markForCheck();
+        })
+        .catch(() => undefined);
+    }
   }
 
   /** Eventos de la máquina de estados que habilitan cada acción del listado. */
@@ -1422,14 +1471,17 @@ export class ConsultaContratoComponent implements OnInit {
           this.dataSource.data = response.Data || [];
           this.totalRegistros = response.Metadata?.total || (response.Data ? response.Data.length : 0);
           this.actualizarMetricasYAlertas();
+          this.cargarCreadores(this.dataSource.data);
         } else if (response && response.Data && Array.isArray(response.Data)) {
           this.dataSource.data = response.Data;
           this.totalRegistros = response.Metadata?.total ?? response.Data.length;
           this.actualizarMetricasYAlertas();
+          this.cargarCreadores(this.dataSource.data);
         } else if (Array.isArray(response)) {
           this.dataSource.data = response;
           this.totalRegistros = response.length;
           this.actualizarMetricasYAlertas();
+          this.cargarCreadores(this.dataSource.data);
         } else {
           this.dataSource.data = [];
           this.totalRegistros = 0;

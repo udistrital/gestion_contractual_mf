@@ -5,10 +5,9 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { authGuard } from './auth.guard';
 import { AlertService } from 'src/app/services/alert.service';
 import { RolService } from 'src/app/services/rol.service';
-import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
-import { of } from 'rxjs';
-import { environment } from 'src/environments/environment';
 import { CONTRATOS_ROUTES } from 'src/app/modules/contratos/contratos-routing.module';
+import { PermisoEdicionService } from 'src/app/services/permiso-edicion.service';
+import { environment } from 'src/environments/environment';
 
 @Component({
   selector: 'test-parent',
@@ -288,20 +287,13 @@ describe('authGuard', () => {
           provideRouter(rutasApp),
           { provide: AlertService, useValue: mockAlertService },
           { provide: RolService, useValue: { getRol: () => rolesActuales, cargarRol: jest.fn().mockResolvedValue(undefined) } },
-          // editar/:contratoId también pasa por unidadContratoGuard (#450): el contrato es de la unidad del rol.
+          // editar/:contratoId también pasa por edicionContratoGuard, que tiene sus propias pruebas.
           {
-            provide: ContratoGeneralCrudService,
+            provide: PermisoEdicionService,
             useValue: {
-              get: (id: number) =>
-                of({
-                  Data: {
-                    id,
-                    // El contrato 99 es siempre de IDEXUD.
-                    unidad_ejecutora_id: id === 99 || rolesActuales.some((r) => r.endsWith('_IDEXUD'))
-                      ? environment.UNIDADES_EJECUTORAS.IDEXUD
-                      : environment.UNIDADES_EJECUTORAS.RECTORIA,
-                  },
-                }),
+              contratoConCreador: async () => ({ unidadId: environment.UNIDADES_EJECUTORAS.RECTORIA, creadorId: null }),
+              roles: async () => ['JEFE_CONTRATACION_RECTOR'],
+              personaId: async () => 1,
             },
           },
         ],
@@ -387,16 +379,6 @@ describe('authGuard', () => {
       rolesActuales = [rolValido];
       expect(await navegar([CONSULTAR], REGISTRAR)).toBe(true);
       expect(await navegar([CONSULTAR], '/gestion-contractual/contratos/editar/18')).toBe(true);
-    });
-
-    it('la ruta de edición rechaza por URL un contrato de una unidad en la que el usuario no tiene rol (#450)', async () => {
-      rolesActuales = ['ABOGADO_CONTRATACION_RECTOR'];
-      (mockAlertService.showErrorAlert as jest.Mock).mockClear();
-      expect(await navegar([CONSULTAR], '/gestion-contractual/contratos/editar/99')).toBe(false);
-      expect(mockAlertService.showErrorAlert).toHaveBeenCalledWith(
-        expect.stringContaining('no tiene rol'),
-        'Unidad ejecutora no autorizada'
-      );
     });
   });
 });

@@ -348,8 +348,15 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
       fixture.detectChanges();
     });
 
-    it('el rol ABOGADO dispone de "Editar Contrato" y "Enviar Aprobación Jefe OC" en contratos borradores o rechazados', () => {
+    /** La sesión es de la persona 1 y creó los contratos `ids`. */
+    const creadosPorLaSesion = (...ids: number[]) => {
+      (component as any).personaSesion = 1;
+      ids.forEach((id) => (component as any).creadores.set(id, 1));
+    };
+
+    it('el rol ABOGADO dispone de "Editar Contrato" y "Enviar Aprobación Jefe OC" en sus contratos borradores o rechazados', () => {
       component.rolActivo = 'ABOGADO';
+      creadosPorLaSesion(1, 2);
       const contratoBorrador: ContratoGeneral = {
         id: 1,
         unidad_ejecutora_id: RECTORIA,
@@ -390,6 +397,7 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
       // Abogado asignado a Rectoría
       component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
       component.rolActivo = 'ABOGADO';
+      creadosPorLaSesion(10, 20);
       const contratoRectoria: ContratoGeneral = {
         id: 10,
         unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA,
