@@ -49,7 +49,7 @@
       <span class="etiqueta">Acta vigente:</span>
       @if (consulta.acta) {
         <span>
-          cargada el {{ consulta.acta.fecha_creacion | date: 'dd/MM/yyyy HH:mm' }}
+          cargada el {{ consulta.acta.fecha_creacion | date: 'dd/MM/yyyy HH:mm' : 'UTC' }}
           @if (consulta.acta.usuario_rol) { por {{ nombreRol(consulta.acta.usuario_rol) }} }
         </span>
         <button
@@ -178,7 +178,7 @@
         <tbody>
           @for (estado of historialReciente; track estado.id) {
             <tr>
-              <td>{{ estado.fecha_creacion | date: 'dd/MM/yyyy HH:mm' }}</td>
+              <td>{{ estado.fecha_creacion | date: 'dd/MM/yyyy HH:mm' : 'UTC' }}</td>
               <td>{{ nombreEstado(estado.codigo) }}</td>
               <td>{{ nombreRol(estado.usuario_rol) }}</td>
               <td>{{ estado.motivo || '—' }}</td>
