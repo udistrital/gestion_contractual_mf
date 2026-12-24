@@ -68,16 +68,10 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
   /** Póliza a la que se vinculan los amparos. Sin ella no se puede registrar. */
   @Input() polizaId: number | null = null;
 
-  /**
-   * Rectoría (#447): "Registrar" guarda póliza y amparos, pero ya no genera ni sube el acta
-   * sin firmar; el acta firmada se carga después con registrar-acta. IDEXUD, como hoy.
-   */
   @Input() conFlujoActa = false;
 
-  /** Los amparos solo se editan en POR_REGISTRAR_ACTA y RECHAZADA (#447). */
   @Input() editable = true;
 
-  /** Avisa que los amparos se registraron, para volver a consultar el estado del acta. */
   @Output() amparosRegistrados = new EventEmitter<void>();
 
   form: FormGroup;
@@ -184,7 +178,6 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
-  /** Solo lectura: deshabilita la selección y las filas (los valores siguen visibles). */
   private aplicarEdicion() {
     if (this.editable) {
       this.form.enable({ emitEvent: false });
@@ -315,9 +308,9 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
 
   /**
    * Vincula a `polizaId` los amparos que quedaron en la tabla y desvincula
-   * (poliza_id: null) los que estaban vinculados y el usuario quitó. Sin el flujo del
-   * acta (IDEXUD), con los mismos datos genera el acta de aprobación y la guarda; en
-   * Rectoría el acta firmada se carga después (#447). Antes se pide confirmación.
+   * (poliza_id: null) los que estaban vinculados y el usuario quitó. Con `conFlujoActa` en
+   * false, con los mismos datos genera el acta de aprobación y la guarda. Antes se pide
+   * confirmación.
    */
   async registrarAmparos() {
     if (this.isRegistrando || this.confirmando || !this.editable) return;
@@ -356,8 +349,7 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
     let guardados = 0;
     let pendiente: { amparo: string; accion: 'registrar' | 'quitar' } | null = null;
     try {
-      // Uno a uno y en orden. Los errores no pasan por la alerta genérica: se informa
-      // qué amparo falló y cuántos quedaron guardados (#447).
+      // Uno a uno y en orden, para informar qué amparo falló y cuántos quedaron guardados.
       for (const fila of filas) {
         pendiente = { amparo: fila.amparo || `amparo ${fila.id}`, accion: 'registrar' };
         await firstValueFrom(
@@ -393,22 +385,14 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
     } catch (error) {
       this.showErrorMessage(this.mensajeFallaRegistro(error, pendiente, guardados, total));
       if (pendiente && leerErrorHttp(error).status === 409) {
-        // La póliza cambió de estado: se muestra lo guardado y se vuelve a consultar el
-        // estado, que deja los amparos en solo lectura.
         this.loadAmparos();
         this.amparosRegistrados.emit();
       }
-      // Otra falla: la tabla conserva las filas y los valores digitados para reintentar.
     } finally {
       this.isRegistrando = false;
     }
   }
 
-  /**
-   * Falla a mitad del registro: qué amparo falló, por qué (mensaje del MID) y cuántos
-   * quedaron guardados. Los PUT vinculan o desvinculan, así que repetir "Registrar" no
-   * duplica nada.
-   */
   private mensajeFallaRegistro(
     error: unknown,
     pendiente: { amparo: string; accion: 'registrar' | 'quitar' } | null,
@@ -499,8 +483,8 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   /**
-   * Solo unidades sin el flujo del acta (IDEXUD): genera el acta definitiva con la póliza
-   * y amparos ya registrados, la sube al gestor documental y la registra en el contrato.
+   * Genera el acta definitiva con la póliza y amparos ya registrados, la sube
+   * al gestor documental y la registra en el contrato.
    */
   private async guardarActaAprobacion() {
     const contratoId = Number(this.contratoId);

@@ -30,14 +30,10 @@ export class AsociarContratoComponent implements OnInit, OnDestroy {
   private subscriptions: Subscription[] = [];
   selectedContratoId: string | null = null;
   polizaId: number | null = null;
-  /** Número guardado de la póliza (lo emite datos-básicos), para el acta. */
   numeroPoliza: string | null = null;
   hasError = false;
-  /** Unidad ejecutora de cada contrato de la lista (decide el rol y el flujo del acta). */
   private unidadPorContrato = new Map<string, number | null>();
-  /** Estado del acta de la póliza (#447), según `GET /polizas/estados`. */
   consultaActa: ConsultaEstadosPoliza | null = null;
-  /** Sube cuando la póliza o sus amparos se guardan, para volver a consultar su estado. */
   versionActa = 0;
 
   constructor(
@@ -53,7 +49,6 @@ export class AsociarContratoComponent implements OnInit, OnDestroy {
       : null;
   }
 
-  /** Rectoría: la póliza sigue el flujo del acta (#447). */
   get conFlujoActa(): boolean {
     return esUnidadConFlujoPoliza(this.unidadEjecutoraId);
   }
@@ -62,10 +57,6 @@ export class AsociarContratoComponent implements OnInit, OnDestroy {
     return this.consultaActa?.estado?.codigo ?? null;
   }
 
-  /**
-   * Edición por estado (#447, punto 6). Sin póliza aún, o sin el flujo (IDEXUD), como hoy.
-   * Con póliza de Rectoría, hasta conocer el estado no se edita.
-   */
   get polizaEditable(): boolean {
     if (!this.conFlujoActa || !this.polizaId) return true;
     if (!this.consultaActa) return false;
@@ -86,7 +77,6 @@ export class AsociarContratoComponent implements OnInit, OnDestroy {
     this.consultaActa = consulta;
   }
 
-  /** Tras guardar póliza o amparos el estado puede cambiar (p. ej. REGISTRADA → POR_REGISTRAR_ACTA). */
   onCambioPoliza() {
     this.versionActa++;
   }
@@ -143,7 +133,6 @@ export class AsociarContratoComponent implements OnInit, OnDestroy {
     this.form.get('consecutivo')?.setValue('');
     this.hasError = false;
 
-    // Rectoría: solo contratos en MINUTA_APROBADA (6817); IDEXUD, como hoy (#447).
     this.vigenciaService
       .vigenciaId(year)
       .pipe(

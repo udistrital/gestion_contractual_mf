@@ -8,17 +8,12 @@ import {
   ResultadoEventoPoliza,
 } from '../types/estados-poliza.models';
 
-/**
- * Estados del acta de aprobación de póliza en gestion_contractual_mid (#447):
- * `GET` y `POST /polizas/estados?poliza_id=`.
- */
 @Injectable({
   providedIn: 'root',
 })
 export class EstadosPolizaService {
   constructor(private requestManager: RequestManager) {}
 
-  /** Estado actual, historial, acta vigente y acciones del usuario de la sesión. */
   consultar(polizaId: number): Observable<ApiResponse<ConsultaEstadosPoliza>> {
     this.requestManager.setPath('GESTION_CONTRACTUAL_MID_SERVICE');
     return this.requestManager.get<ApiResponse<ConsultaEstadosPoliza>>(
@@ -26,11 +21,7 @@ export class EstadosPolizaService {
     );
   }
 
-  /**
-   * Registra un evento. Los errores los maneja quien llama (sin la alerta genérica),
-   * porque el MID explica en `Message` y `Data` qué pasó (p. ej. el 502 de aprobar con
-   * `pendiente`).
-   */
+  /** Sin alerta genérica: quien llama muestra `Message` y `Data` del MID. */
   registrarEvento(
     polizaId: number,
     cambio: CambioEstadoPoliza

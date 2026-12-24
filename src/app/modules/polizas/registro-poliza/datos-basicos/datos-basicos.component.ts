@@ -34,13 +34,10 @@ export class DatosBasicosComponent implements OnDestroy {
   }
   private _contratoId: string | null = null;
 
-  /** Unidad ejecutora del contrato: decide el rol de abogado que se envía (#447). */
   @Input() unidadEjecutoraId: number | null = null;
 
-  /** Estado del acta (#447); en REGISTRADA se avisa que habrá que cargar el acta de nuevo. */
   @Input() estado: CodigoEstadoPoliza | null = null;
 
-  /** Fuera de POR_REGISTRAR_ACTA, REGISTRADA y RECHAZADA la póliza es de solo lectura. */
   @Input() set editable(valor: boolean) {
     this._editable = valor;
     if (valor) {
@@ -59,7 +56,6 @@ export class DatosBasicosComponent implements OnDestroy {
 
   /** Emite el id de la póliza guardada, para que amparo-contrato la vincule. */
   @Output() polizaGuardada = new EventEmitter<number>();
-  /** Número guardado de la póliza, para identificarla en el acta (#447). */
   @Output() numeroPolizaGuardado = new EventEmitter<string | null>();
 
   polizaForm: FormGroup = this.createForm();
@@ -171,7 +167,6 @@ export class DatosBasicosComponent implements OnDestroy {
       fecha_inicio: this.toIsoDate(formValue.fecha_inicio),
       fecha_fin: this.toIsoDate(formValue.fecha_fin),
       fecha_expedicion: this.toIsoDate(formValue.fecha_expedicion),
-      // La fecha de aprobación la digita el abogado (#447, punto 7).
       fecha_aprobacion: this.toIsoDate(formValue.fecha_aprobacion),
       entidad_aseguradora_id: formValue.entidad_aseguradora_id,
       descripcion: formValue.descripcion,
@@ -205,7 +200,6 @@ export class DatosBasicosComponent implements OnDestroy {
         text: 'Error al guardar la póliza: ' + leerErrorHttp(error).mensaje,
       });
       if (this.polizaId) {
-        // El estado pudo cambiar (p. ej. 409): se vuelve a consultar.
         this.polizaGuardada.emit(this.polizaId);
       }
     }

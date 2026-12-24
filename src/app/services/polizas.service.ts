@@ -41,10 +41,7 @@ export class PolizasService {
     return this.requestManager.post('amparos-polizas', amparos);
   }
 
-  /**
-   * `estadosSinAlerta: 'todos'` lo usa el registro de póliza, que informa el error del MID
-   * (p. ej. el 409 de una póliza con el acta en curso, #447); por defecto, como siempre.
-   */
+  /** Con `estadosSinAlerta`, quien llama muestra el error del MID; por defecto, la alerta genérica. */
   putAmparo(id: number, amparo: any, estadosSinAlerta: EstadosSinAlerta = []): Observable<any> {
     this.requestManager.setPath('GESTION_CONTRACTUAL_MID_SERVICE');
     return this.requestManager.put(`amparos-polizas/${id}`, amparo, estadosSinAlerta);
@@ -71,26 +68,17 @@ export class PolizasService {
     return this.requestManager.get(rutaConsulta(RECURSOS_CRUD.amparoPoliza, consulta));
   }
 
-  /**
-   * Crea la póliza en el MID (#447: con usuario_id y usuario_rol). Los errores los maneja
-   * quien llama, para mostrar el mensaje del MID (p. ej. contrato fuera de 6817).
-   */
+  /** Los errores los maneja quien llama. */
   postPoliza(poliza: any): Observable<any> {
     this.requestManager.setPath('GESTION_CONTRACTUAL_MID_SERVICE');
     return this.requestManager.post('polizas', poliza, 'todos');
   }
 
-  /** Actualiza la póliza (#447: en REGISTRADA responde acta_desactualizada). */
   putPoliza(id: number, poliza: any): Observable<any> {
     this.requestManager.setPath('GESTION_CONTRACTUAL_MID_SERVICE');
     return this.requestManager.put(`polizas/${id}`, poliza, 'todos');
   }
 
-  /**
-   * Contratos de la vigencia a los que se puede registrar póliza (#447): los de Rectoría
-   * solo si su estado actual es MINUTA_APROBADA (6817); los de otras unidades (IDEXUD),
-   * como hoy. Dos consultas en total, no una por contrato.
-   */
   getContratosParaPoliza(
     vigenciaId: number
   ): Observable<{ id: number; unidadEjecutoraId: number | null }[]> {
@@ -143,10 +131,7 @@ export class PolizasService {
 
   // --- acta de aprobación de póliza (minuta_contractual_mid) ---
 
-  /**
-   * PDF (base64) del acta de la póliza `polizaId` con sus amparos ya registrados. El
-   * contrato puede tener varias pólizas: sin `poliza_id` la minuta no sabe cuál usar (#447).
-   */
+  /** PDF (base64) del acta con la póliza y amparos ya registrados. */
   getActaAprobacionPoliza(contratoGeneralId: number, polizaId: number): Observable<any> {
     this.requestManager.setPath('MINUTA_CONTRACTUAL_MID_SERVICE');
     return this.requestManager.get(
@@ -219,10 +204,7 @@ export class PolizasService {
     return this.gestorDocumentalService.postAny('document/upload', data);
   }
 
-  /**
-   * Sube al gestor documental el acta firmada que carga el usuario (#447). Los errores los
-   * maneja quien llama: si la carga falla, no se llama al MID.
-   */
+  /** Los errores los maneja quien llama. */
   subirActaFirmada(
     contratoGeneralId: number,
     polizaId: number,
@@ -244,10 +226,7 @@ export class PolizasService {
     return this.gestorDocumentalService.postAny('document/upload', data, 'todos');
   }
 
-  /**
-   * Registra en la póliza el documento ya subido al gestor documental. Solo para unidades
-   * sin el flujo del acta (IDEXUD); en Rectoría lo registra el MID con registrar-acta.
-   */
+  /** Registra en la póliza el documento ya subido al gestor documental. */
   registrarDocumentoActa(
     polizaId: number,
     documentoId: number,

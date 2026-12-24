@@ -47,7 +47,7 @@ Las pólizas y los amparos se consumen únicamente de `gestion_contractual_mid` 
 | MID | `GET amparos-contratos/:id` | Amparos de un contrato con el nombre del parámetro |
 | MID | `GET polizas/estados?poliza_id=id` / `POST polizas/estados` | Estado, historial, acta vigente y acciones del acta de aprobación (Rectoría, #447) |
 
-**Acta de aprobación (Rectoría, #447):** el MF y `gestion_contractual_mid` se despliegan juntos, con las variables `POLIZA_*` del MID configuradas y `/polizas/estados` en WSO2. El id del tipo de documento del acta (`POLIZA_TIPO_DOCUMENTO_ACTA_ID` en el MID) está por confirmar con Edwar.
+**Acta de aprobación (Rectoría, #447):** el MF y `gestion_contractual_mid` se despliegan juntos, con las variables `POLIZA_*` del MID configuradas y `/polizas/estados` en WSO2. El tipo de documento del acta tiene dos ids que no se mezclan: en el gestor documental es `TIPO_DOCUMENTO_ID_GESTOR_DOCUMENTAL.POLIZAS` (176, «Pólizas»), para subir el PDF; en Parámetros (tipo 133, el que guarda `documento_contrato.tipo_documento_id`) es `TIPO_DOCUMENTO_ID_PARAMETROS.ACTA_APROBACION_POLIZA`, que se toma de `src/environments/tipo-documento-acta-poliza.ts` y debe coincidir con `POLIZA_TIPO_DOCUMENTO_ACTA_ID` del MID. Ese id es provisional (176 es «HECTOGRAMO» en Parámetros): por confirmar, sale del script `migrations/parametrics/tipo-documento-acta-poliza/` de `argo_documentacion`. La póliza rechazada se mantiene en «Rechazada» hasta que el abogado carga el acta corregida y la envía al jefe; sin `POLIZA_ROL_SUPERVISOR` en el MID, «En revisión del supervisor» se muestra como pendiente, sin botones.
 
 Documentación detallada de la migración y de las pruebas: [`docs/integracion-polizas-352.md`](docs/integracion-polizas-352.md).
 

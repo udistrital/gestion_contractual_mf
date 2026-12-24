@@ -1,9 +1,6 @@
-/** Validación y lectura del acta firmada en PDF (#447). */
-
 /** `%PDF-` en base64: todo PDF empieza así. */
 const CABECERA_PDF_BASE64 = 'JVBERi';
 
-/** Primera validación, antes de leer el archivo: que exista, no esté vacío y sea PDF. */
 export function validarArchivoPdf(archivo: File | null | undefined): string | null {
   if (!archivo) return 'Seleccione el acta firmada en PDF.';
   if (archivo.size === 0) return 'El archivo está vacío.';
@@ -13,7 +10,6 @@ export function validarArchivoPdf(archivo: File | null | undefined): string | nu
   return null;
 }
 
-/** Contenido en base64; rechaza el archivo si no empieza como un PDF. */
 export function leerPdfBase64(archivo: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const lector = new FileReader();
@@ -33,7 +29,6 @@ export function leerPdfBase64(archivo: File): Promise<string> {
   });
 }
 
-/** Descarga un PDF (base64) con el nombre indicado. */
 export function descargarPdf(base64: string, nombre: string): void {
   const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));

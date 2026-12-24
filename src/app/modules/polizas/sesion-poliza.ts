@@ -1,14 +1,9 @@
 import { environment } from 'src/environments/environment';
 import { UserService } from 'src/app/services/user.service';
 
-/**
- * Usuario y rol de la sesión para las pólizas (#447). No hay valores por defecto: si la
- * sesión no tiene el usuario o el rol, se informa y no se envía nada.
- */
 export const MENSAJE_SIN_USUARIO =
   'No se encontró el usuario de la sesión. Cierre sesión e ingrese de nuevo.';
 
-/** Rol que registra y edita pólizas en cada unidad ejecutora (el mismo que exige el MID). */
 export const ROL_ABOGADO_POR_UNIDAD: Readonly<Record<number, string>> = {
   [environment.UNIDADES_EJECUTORAS.RECTORIA]: 'ABOGADO_CONTRATACION_RECTOR',
   [environment.UNIDADES_EJECUTORAS.IDEXUD]: 'ABOGADO_CONTRATACION_IDEXUD',
@@ -21,7 +16,6 @@ export const esUnidadConFlujoPoliza = (unidad: number | null | undefined): boole
 
 export class ErrorSesionPoliza extends Error {}
 
-/** persona_id de la sesión; lanza ErrorSesionPoliza si no está. */
 export async function usuarioDeSesion(userService: UserService): Promise<number> {
   let id: number | null = null;
   try {
@@ -35,7 +29,6 @@ export async function usuarioDeSesion(userService: UserService): Promise<number>
   return id as number;
 }
 
-/** Rol de abogado de la unidad del contrato, si el usuario lo tiene. */
 export async function rolRegistroDeSesion(
   userService: UserService,
   unidadEjecutoraId: number | null

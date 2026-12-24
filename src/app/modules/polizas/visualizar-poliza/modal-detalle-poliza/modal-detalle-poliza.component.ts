@@ -21,7 +21,6 @@ export class ModalDetallePolizaComponent implements OnInit {
   generandoActa = false;
   poliza: any = null;
   amparos: any[] = [];
-  /** Estado del acta (#447); con flujo false (IDEXUD) se muestra el acta como hoy. */
   consultaActa: ConsultaEstadosPoliza | null = null;
   actaConsultada = false;
   displayedColumns: string[] = [
@@ -68,17 +67,13 @@ export class ModalDetallePolizaComponent implements OnInit {
     this.actaConsultada = true;
   }
 
-  /**
-   * Unidades sin el flujo del acta (IDEXUD): el botón de siempre. Si la consulta del estado
-   * falla (`null`) también aparece, para que IDEXUD no pierda el acta; solo la muestra.
-   */
   get mostrarActaSinFlujo(): boolean {
     return this.actaConsultada && this.consultaActa?.flujo !== true;
   }
 
   /**
-   * Solo unidades sin el flujo del acta (IDEXUD): muestra el acta de aprobación guardada
-   * en el gestor documental, en una ventana nueva con el visor nativo del navegador.
+   * Muestra el acta de aprobación guardada en el gestor documental, en una
+   * ventana nueva con el visor nativo del navegador.
    */
   verActaAprobacion(): void {
     const ventana = abrirVentanaPdf('Acta de aprobación de póliza');

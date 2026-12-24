@@ -44,13 +44,7 @@ export class PasoSupervisoresComponent implements OnInit {
   contratoGeneral = input<ContratoGeneral>();
   viewMode = input<boolean>(false);
 
-  /**
-   * Cada fila del formulario guarda sus propios datos (controles sin validación): `id` del
-   * registro en supervisor_contrato, `documento` del supervisor (llega del MID de ordenadores
-   * y supervisores) y `dependenciaGuardadaId`, la dependencia con la que se guardó. Nada se
-   * toma por posición: eliminar una fila se lleva sus datos (#447).
-   */
-  /** Ids de registros guardados cuyas filas se eliminaron: se desactivan al guardar. */
+  /** Ids guardados cuyas filas se eliminaron: se desactivan al guardar. */
   supervisoresPorDesactivar: number[] = [];
   // El formulario no pide sede: se listan todas las dependencias activas del MID. Al cargar un contrato, el nombre de la
   // dependencia guardada sale de GET espacios-fisicos/dependencias/{id}; si el MID falla,
@@ -90,7 +84,6 @@ export class PasoSupervisoresComponent implements OnInit {
     })
   }
 
-  /** Ids guardados de las filas del formulario, en orden. */
   get supervisoresIds(): number[] {
     return this.getSupervisoresFormArray().controls
       .map((fila) => Number(fila.get('id')?.value))
@@ -275,8 +268,6 @@ export class PasoSupervisoresComponent implements OnInit {
       return;
     }
 
-    // Una fila nueva o a la que se le cambió la dependencia necesita el documento de la
-    // persona; sin él se guardaría el registro con los datos de otra.
     const sinDocumento = supervisoresArray.controls.findIndex(
       (fila) => !String(fila.get('documento')?.value ?? '').trim() && this.cambioLaPersona(fila)
     );
@@ -287,10 +278,8 @@ export class PasoSupervisoresComponent implements OnInit {
       return;
     }
 
-    // 1) Se actualizan o crean las filas en orden y de una en una: el supervisor 1 se crea
-    // antes que el 2, así el principal (activo con menor id) es el primero de la lista (#447).
-    // Cada id se guarda en su fila apenas se crea: el reintento la actualiza, no la duplica.
-    // 2) Después se desactivan las filas eliminadas, para no dejar el contrato sin supervisor.
+    // Uno a uno y en orden; cada id se guarda en su fila apenas se crea, así el reintento
+    // la actualiza y no la duplica. Después se desactivan las filas eliminadas.
     let filaEnCurso = 0;
     try {
       for (let i = 0; i < supervisoresArray.length; i++) {
@@ -322,8 +311,7 @@ export class PasoSupervisoresComponent implements OnInit {
       return;
     }
 
-    // Borrado lógico (DELETE del CRUD pone activo = false). Los que fallan quedan pendientes
-    // y se reintentan al volver a guardar.
+    // Los que fallan quedan pendientes y se reintentan al volver a guardar.
     const fallidos: number[] = [];
     for (const id of [...this.supervisoresPorDesactivar]) {
       try {
@@ -370,14 +358,12 @@ export class PasoSupervisoresComponent implements OnInit {
     }
   }
 
-  /** Cuerpo del supervisor de una fila, solo con los datos de esa fila. */
   private datosSupervisor(fila: AbstractControl): SupervisorToSave {
     // Las columnas numéricas del CRUD se envían como enteros (null si no hay valor).
     const entero = (valor: unknown): number | null =>
       valor === null || valor === undefined || String(valor).trim() === '' ? null : Number(valor);
     const documento = entero(fila.get('documento')?.value);
-    // cargo_id y el documento no vienen del formulario: sin valor no se envían, porque un null
-    // en el PUT borra lo guardado (solo pasa con un registro anterior sin documento).
+    // Sin valor no se envían: un null en el PUT borra lo guardado.
     return {
       // Las columnas de legado (sede, dependencia y cargo) no se escriben.
       ...(documento === null ? {} : { supervisor_id: documento, documento }), // TODO: Validar Supervisor ID
@@ -387,7 +373,6 @@ export class PasoSupervisoresComponent implements OnInit {
     };
   }
 
-  /** Fila nueva o con una dependencia distinta de la guardada: es otra persona. */
   private cambioLaPersona(fila: AbstractControl): boolean {
     const guardada = Number(fila.get('dependenciaGuardadaId')?.value);
     return !Number(fila.get('id')?.value) || Number(fila.get('dependencia')?.value) !== guardada;
@@ -445,7 +430,6 @@ export class PasoSupervisoresComponent implements OnInit {
       cargo: [{value: '', disabled: true}, Validators.required],
       tipoControl: [null, Validators.required],
       codigoVerificacion: [{value: '', disabled: true}, Validators.required],
-      // Datos propios de la fila (ver supervisoresPorDesactivar).
       id: [null as number | null],
       documento: [''],
       dependenciaGuardadaId: [null as number | null],
@@ -463,16 +447,12 @@ export class PasoSupervisoresComponent implements OnInit {
       filter((dependenciaId) => dependenciaId !== null && dependenciaId !== undefined)
     ).subscribe((dependenciaId) => {
       if (this.cargandoDatosGuardados) return;
-      // Otra dependencia es otra persona: el documento anterior no se conserva.
       supervisor.patchValue({ documento: '' }, { emitEvent: false });
       this.cargarSupervisor(String(dependenciaId), supervisor);
     });
   }
 
-  /**
-   * Datos del supervisor de la dependencia (MID de ordenadores y supervisores). Al cargar un
-   * contrato guardado (`alCargar`), si el MID no responde se conserva el documento guardado.
-   */
+  /** Con `alCargar`, si el MID no responde se conserva el documento guardado. */
   private cargarSupervisor(dependenciaId: string, supervisor: AbstractControl, alCargar = false): void {
     if (!dependenciaId) return;
 
@@ -566,10 +546,6 @@ export class PasoSupervisoresComponent implements OnInit {
     this.setupSupervisorListeners(supervisorGroup);
   }
 
-  /**
-   * Quita la fila con sus datos. Si ya estaba guardada, su registro se desactiva al guardar
-   * (después de guardar las demás); una fila sin guardar solo se quita. Siempre queda una.
-   */
   eliminarSupervisor(index: number) {
     const supervisores = this.getSupervisoresFormArray();
     if (supervisores.length <= 1) return;
