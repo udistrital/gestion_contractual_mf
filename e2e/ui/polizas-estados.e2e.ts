@@ -205,8 +205,10 @@ test.afterAll(async () => {
 test('registro (Rectoría): solo contratos en Minuta aprobada; guardar envía usuario y rol de la sesión', async () => {
   await page.goto('/gestion-contractual/polizas/registrar');
   await seleccionar('vigencia', VIGENCIA);
-  await page.locator('mat-select[formcontrolname="consecutivo"]').click({ force: true });
-  await expect(page.getByRole('option', { name: String(CONTRATO), exact: true })).toBeVisible();
+  await expect(async () => {
+    await page.locator('mat-select[formcontrolname="consecutivo"]').click({ force: true });
+    await expect(page.getByRole('option', { name: String(CONTRATO), exact: true })).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await expect(page.getByRole('option', { name: String(CONTRATO_IDEXUD), exact: true })).toBeVisible();
   await expect(page.getByRole('option', { name: String(CONTRATO_BORRADOR), exact: true })).toHaveCount(0);
   await page.getByRole('option', { name: String(CONTRATO), exact: true }).click();

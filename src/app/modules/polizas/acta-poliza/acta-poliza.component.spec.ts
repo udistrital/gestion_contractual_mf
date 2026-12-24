@@ -219,9 +219,12 @@ describe('ActaPolizaComponent', () => {
     );
 
     expect(filas[0]).toContain('Rechazada');
+    expect(filas[0]).toContain('21/12/2026 10:00');
     expect(filas[0]).toContain('Jefe de contratación (Rectoría)');
     expect(filas[0]).toContain('Falta la firma');
     expect(filas[1]).toContain('Acta registrada');
+    expect(filas[1]).toContain('20/12/2026 10:00');
+    expect(el.textContent).toContain('cargada el 21/12/2026 10:00');
     expect(el.textContent).toContain('Ver acta');
     expect(el.textContent).toContain('No se pudo verificar si es el supervisor principal');
   });
