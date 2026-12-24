@@ -225,8 +225,8 @@
                     readonly
                   />
                   <mat-icon matIconSuffix title="Validado en planta activa">lock</mat-icon>
-                  @if (ordenadorConRolGuardado && !viewMode()) {
-                    <mat-hint>Este contrato tenía guardado solo el cargo: al guardar se registra el ordenador vigente.</mat-hint>
+                  @if (ordenadorCambio && !viewMode()) {
+                    <mat-hint>El ordenador del cargo cambió: se guarda el vigente al guardar este paso.</mat-hint>
                   }
                 </mat-form-field>
               </div>
