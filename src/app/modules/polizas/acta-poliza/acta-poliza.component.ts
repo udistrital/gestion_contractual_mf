@@ -41,11 +41,6 @@ interface ActaSubida {
   documento: DocumentoActaPoliza;
 }
 
-/**
- * Estado, historial, acta vigente y acciones del acta de aprobación de la póliza (#447).
- * Solo muestra las acciones que responde el MID; después de cada acción, y ante un 409,
- * vuelve a consultar el estado.
- */
 @Component({
   selector: 'app-acta-poliza',
   templateUrl: './acta-poliza.component.html',
@@ -54,10 +49,8 @@ interface ActaSubida {
 })
 export class ActaPolizaComponent implements OnChanges {
   @Input() polizaId: number | null = null;
-  /** Número de la póliza, para que el usuario sepa de cuál es el acta que descarga y carga. */
   @Input() numeroPoliza: string | null = null;
   @Input() contratoId: number | string | null = null;
-  /** Cambia cuando el contenedor sabe que el estado pudo cambiar (p. ej. tras editar). */
   @Input() version = 0;
   @Output() consultaCargada = new EventEmitter<ConsultaEstadosPoliza | null>();
 
@@ -72,7 +65,6 @@ export class ActaPolizaComponent implements OnChanges {
   /** Bloquea el doble clic: una acción a la vez. */
   ejecutando = false;
   consultandoActa = false;
-  /** Acción con formulario abierto (documento o motivo). */
   accionAbierta: AccionPoliza | null = null;
   archivo: File | null = null;
   errorArchivo: string | null = null;
@@ -98,7 +90,6 @@ export class ActaPolizaComponent implements OnChanges {
     return this.elementRef.nativeElement.closest<HTMLElement>('.cdk-overlay-popover') ?? undefined;
   }
 
-  /** Cómo se nombra la póliza en pantalla: por su número, o por su id si no lo tiene. */
   get nombrePoliza(): string {
     return this.numeroPoliza?.trim()
       ? `N.º ${this.numeroPoliza.trim()}`
@@ -110,6 +101,12 @@ export class ActaPolizaComponent implements OnChanges {
       this.cerrarFormulario();
       void this.cargar();
     }
+  }
+
+  get puedeReenviar(): boolean {
+    return (this.consulta?.acciones ?? []).some(
+      (a) => a.evento === 'enviar-a-jefe' && a.requiere_documento
+    );
   }
 
   get historialReciente() {
@@ -139,7 +136,6 @@ export class ActaPolizaComponent implements OnChanges {
     this.consultaCargada.emit(this.consulta);
   }
 
-  /** Abre el formulario de la acción o, si no pide nada, la ejecuta con confirmación. */
   async elegir(accion: AccionPoliza): Promise<void> {
     if (this.ejecutando) return;
     if (accion.requiere_documento || accion.requiere_motivo) {
@@ -174,7 +170,6 @@ export class ActaPolizaComponent implements OnChanges {
     if (this.errorArchivo) input.value = '';
   }
 
-  /** Confirma y envía la acción del formulario abierto. */
   async enviarFormulario(): Promise<void> {
     const accion = this.accionAbierta;
     if (!accion || this.ejecutando) return;
@@ -189,7 +184,7 @@ export class ActaPolizaComponent implements OnChanges {
     }
     const confirmacion = await this.alertService.showConfirmAlert(
       accion.requiere_documento
-        ? `Se cargará "${this.archivo?.name}" como acta firmada de la póliza ${this.nombrePoliza} y la póliza pasará a "${this.nombreEstado(accion.siguiente ?? accion.destino)}".`
+        ? `Se cargará "${this.archivo?.name}" como acta ${accion.evento === 'enviar-a-jefe' ? 'corregida y firmada' : 'firmada'} de la póliza ${this.nombrePoliza} y la póliza pasará a "${this.nombreEstado(accion.siguiente ?? accion.destino)}".`
         : `La póliza pasará a "${this.nombreEstado(accion.destino)}" con el motivo indicado.`,
       `¿${this.etiqueta(accion)}?`,
       this.capa
@@ -200,9 +195,8 @@ export class ActaPolizaComponent implements OnChanges {
   }
 
   /**
-   * Orden: usuario de la sesión → (si aplica) PDF al gestor documental → evento en el MID.
-   * Si el gestor falla, no se llama al MID. Si el MID falla, se conserva la referencia del
-   * documento subido para reintentar sin subirlo otra vez.
+   * Orden: sesión → PDF al gestor documental → evento en el MID. Si el MID falla, se conserva
+   * el documento subido para reintentar sin subirlo otra vez.
    */
   async ejecutar(accion: AccionPoliza): Promise<void> {
     if (this.ejecutando || !this.polizaId) return;
@@ -238,7 +232,6 @@ export class ActaPolizaComponent implements OnChanges {
     }
   }
 
-  /** Acta vigente en el visor del navegador. */
   verActaVigente(): void {
     const acta = this.consulta?.acta;
     if (!acta?.documento_enlace) return;
@@ -270,16 +263,12 @@ export class ActaPolizaComponent implements OnChanges {
     });
   }
 
-  /**
-   * PDF que se firma por fuera: el abogado genera el acta con los datos registrados; el
-   * jefe descarga la vigente (firmada por el abogado) para agregar su firma.
-   */
   async descargarParaFirmar(accion: AccionPoliza): Promise<void> {
     if (this.consultandoActa) return;
     this.consultandoActa = true;
     try {
       let base64: string | null = null;
-      if (accion.evento === 'registrar-acta') {
+      if (accion.actor === 'abogado') {
         const acta: any = await firstValueFrom(
           this.polizasService.getActaAprobacionPoliza(
             Number(this.contratoId),

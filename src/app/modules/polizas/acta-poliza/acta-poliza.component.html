@@ -22,6 +22,19 @@
       }
     </div>
 
+    @if (consulta.estado?.codigo === 'RECHAZADA' && puedeReenviar) {
+      <p class="nota" data-nota="rechazada">
+        Corrija la póliza o sus amparos si hace falta, descargue el acta, fírmela y cárguela
+        con "Cargar acta corregida y enviar al jefe". La póliza sigue rechazada hasta ese envío.
+      </p>
+    }
+
+    @if (consulta.estado?.codigo === 'EN_REVISION_SUPERVISOR' && consulta.acciones.length === 0) {
+      <p class="nota" data-nota="pendiente-supervisor" role="status">
+        Pendiente la revisión del supervisor.
+      </p>
+    }
+
     @if (!consulta.estado) {
       <p class="nota">
         Esta póliza no tiene estado: su contrato no está en Minuta aprobada. Solo se puede consultar.
@@ -77,9 +90,11 @@
         @if (accion.requiere_documento) {
           <ol class="pasos">
             <li>
-              {{ accion.evento === 'registrar-acta'
-                ? 'Descargue el acta con los datos registrados.'
-                : 'Descargue el acta firmada por el abogado.' }}
+              {{ accion.actor === 'jefe'
+                ? 'Descargue el acta firmada por el abogado.'
+                : accion.evento === 'registrar-acta'
+                  ? 'Descargue el acta con los datos registrados.'
+                  : 'Descargue el acta con los datos corregidos.' }}
               <button
                 mat-stroked-button
                 color="primary"
@@ -93,9 +108,9 @@
               <span class="poliza-acta">de la póliza {{ nombrePoliza }}</span>
             </li>
             <li>
-              {{ accion.evento === 'registrar-acta'
-                ? 'Fírmela por fuera del sistema.'
-                : 'Agregue su firma por fuera del sistema (el PDF debe tener las dos firmas).' }}
+              {{ accion.actor === 'jefe'
+                ? 'Agregue su firma por fuera del sistema (el PDF debe tener las dos firmas).'
+                : 'Fírmela por fuera del sistema.' }}
             </li>
             <li>
               Cargue el PDF firmado de la póliza {{ nombrePoliza }}:
