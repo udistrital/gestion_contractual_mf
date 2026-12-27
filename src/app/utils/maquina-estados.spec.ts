@@ -1,5 +1,3 @@
-// Simula los ids de los estados nuevos de IDEXUD: va antes de cargar la máquina de estados.
-import 'src/app/testing/estados-idexud-simulados';
 import { environment } from 'src/environments/environment';
 import {
   EVENTOS,
