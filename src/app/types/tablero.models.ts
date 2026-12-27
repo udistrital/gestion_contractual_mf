@@ -115,8 +115,8 @@ export const NOMBRES_ESTADOS_INTERNOS: Record<number, string> = Object.fromEntri
 );
 
 // Catálogo de estados internos de Por suscribir y Suscrito, por unidad ejecutora, en
-// el orden del flujo de aprobación (flujoEstados en rolesEstados.ts). Se arma por clave y no
-// recorriendo flujoEstados porque los estados sin id (0) colisionan como llaves de ese objeto.
+// el orden del flujo de aprobación. Se arma por clave porque los estados sin id (0) colisionan
+// como llaves de un objeto indexado por id.
 export type EstadoConEtapas = 'porSuscribir' | 'suscrito';
 export const ETAPAS_TABLERO: Record<number, Record<EstadoConEtapas, ClaveEstadoInterno[]>> = {
   [environment.UNIDADES_EJECUTORAS.RECTORIA]: {

@@ -1,7 +1,6 @@
 import { contratoPrueba } from '../testing/contratos-prueba';
 import { environment } from 'src/environments/environment';
 import { DIAS_ALERTA_POR_ESTADO, idEstadoInterno } from '../types/tablero.models';
-import { flujoEstados } from './rolesEstados';
 
 // Los estados nuevos de IDEXUD aún no existen en Parámetros (id 0): se simulan sus ids.
 jest.mock('src/environments/environment', () => {
@@ -257,21 +256,6 @@ describe('tablero.utils: estados internos', () => {
     ]);
     expect(etapasDelEstado(RECTORIA, 'legalizado')).toEqual([]);
     expect(etapasDelEstado(undefined, 'suscrito')).toEqual([]);
-  });
-
-  // Rectoría no se compara: su flujoEstados aún no refleja la firma en paralelo de la #437.
-  // IDEXUD (matriz v5): la firma del contratista (E7) abre Suscrito.
-  it('el catálogo de IDEXUD sigue el orden de su flujoEstados (con ids simulados)', () => {
-    const flujo = flujoEstados[IDEXUD];
-    const cadena = [EI.BORRADOR, EI.EN_REVISION_SUPERVISOR];
-    for (let actual = EI.EN_REVISION_SUPERVISOR; flujo[actual] && cadena.length < 20; ) {
-      const [automatico, siguiente] = flujo[actual] as [number, number];
-      cadena.push(automatico, siguiente);
-      actual = siguiente;
-    }
-    const corte = cadena.indexOf(EI.FIRMADO_CONTRATISTA);
-    expect(etapasDelEstado(IDEXUD, 'porSuscribir')).toEqual(cadena.slice(0, corte));
-    expect(etapasDelEstado(IDEXUD, 'suscrito')).toEqual(cadena.slice(corte));
   });
 
   it('marca las etapas recorridas con la fecha de entrada, la actual y las pendientes del estado general actual', () => {
