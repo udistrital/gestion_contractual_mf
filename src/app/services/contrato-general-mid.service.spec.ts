@@ -24,6 +24,18 @@ describe('ContratoGeneralMidService', () => {
 
   afterEach(() => http.verify());
 
+  it('la consulta de contratos pide ids=true: cada id llega como id y su nombre en un campo aparte', () => {
+    service.getContratos({ vigencia: '2026', limit: 10, offset: 0 }).subscribe();
+
+    const req = http.expectOne((r) => r.url.startsWith(`${environment.GESTION_CONTRACTUAL_MID_SERVICE}contratos-generales?`));
+    expect(req.request.method).toBe('GET');
+    const consulta = req.request.url.split('?')[1].split('&');
+    expect(consulta).toContain('ids=true');
+    expect(consulta).toContain('limit=10');
+    expect(consulta).toContain('offset=0');
+    req.flush({ Success: true, Status: 200, Data: [] });
+  });
+
   // udistrital/argo_documentacion#414: el id del contrato va en la consulta
   it('registra el estado con POST contratos-generales/estados?contrato_id= y el cambio sin el id', () => {
     const cambio: CambioEstadoContrato = {
