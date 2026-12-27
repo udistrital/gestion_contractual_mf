@@ -7,6 +7,7 @@ import {
   ROLES,
   TRANSICIONES,
   TransicionEstado,
+  esFirmaDelJefe,
   eventosDisponibles,
   pasosDeAprobacion,
   registraElServidor,
@@ -100,7 +101,7 @@ describe('maquina-estados', () => {
       });
 
       it('no tiene transiciones de salida desde los estados finales', () => {
-        [EI.FIRMAS_COMPLETAS, EI.DECLINADO].forEach((final) => {
+        [EI.MINUTA_APROBADA, EI.DECLINADO].forEach((final) => {
           expect(transiciones.filter((t) => t.origen.includes(final))).toEqual([]);
         });
       });
@@ -112,7 +113,7 @@ describe('maquina-estados', () => {
           t.origen.forEach((o) => o !== null && usados.add(o));
         });
         // En Rectoría las partes cierran en MINUTA_APROBADA (C17): sin revisión del abogado (a).
-        // IDEXUD (matriz v5) también cierra en MINUTA_APROBADA (6817, el mismo id de FIRMAS_COMPLETAS).
+        // IDEXUD (matriz v5) también cierra en MINUTA_APROBADA (6817).
         const soloIdexud = [
           'EN_REVISION_SUPERVISOR',
           'APROBADO_SUPERVISOR',
@@ -129,10 +130,7 @@ describe('maquina-estados', () => {
           'EN_FIRMA_ORDENADOR',
           'FIRMADO_ORDENADOR',
         ];
-        // EN_REVISION_ORDENADOR y REVISADO_ORDENADOR ya no los usa ninguna unidad.
-        const sinUso = ['EN_REVISION_ORDENADOR', 'REVISADO_ORDENADOR'];
-        const noAplican = [...sinUso, ...(id === UE.IDEXUD ? soloRectoria : soloIdexud)];
-        // Por nombre: dos estados sin id en Parámetros comparten el 0.
+        const noAplican = id === UE.IDEXUD ? soloRectoria : soloIdexud;
         const esperados = new Set(
           Object.entries(EI)
             .filter(([nombre]) => !noAplican.includes(nombre))
@@ -227,6 +225,29 @@ describe('maquina-estados: consultas para el flujo', () => {
     });
   });
 
+  describe('esFirmaDelJefe', () => {
+    it('en IDEXUD el paso del jefe en EN_REVISION_JEFE es firmar la minuta (E16)', () => {
+      expect(esFirmaDelJefe(I, EI.EN_REVISION_JEFE)).toBe(true);
+    });
+
+    it('en Rectoría el paso del jefe es dar el VoBo, no firmar', () => {
+      expect(esFirmaDelJefe(R, EI.EN_REVISION_JEFE)).toBe(false);
+    });
+
+    it('otros estados, la creación y una unidad sin flujo no son firma del jefe', () => {
+      [EI.BORRADOR, EI.EN_REVISION_ABOGADO, EI.APROBADO_ABOGADO, EI.EN_FIRMA_CONTRATISTA, EI.RECHAZADO].forEach((e) =>
+        expect(esFirmaDelJefe(I, e)).toBe(false)
+      );
+      expect(esFirmaDelJefe(I, null)).toBe(false);
+      expect(esFirmaDelJefe(9999, EI.EN_REVISION_JEFE)).toBe(false);
+    });
+
+    it('la firma de las partes en Rectoría (ordenador, contratista) no cuenta como firma del jefe', () => {
+      expect(esFirmaDelJefe(R, EI.EN_FIRMA_ORDENADOR)).toBe(false);
+      expect(esFirmaDelJefe(R, EI.EN_FIRMA_CONTRATISTA)).toBe(false);
+    });
+  });
+
   describe('rolEnTurno', () => {
     it('elige el rol de la unidad del contrato aunque el usuario tenga roles de ambas', () => {
       const roles = [ROLES.JEFE_IDEXUD, ROLES.JEFE_RECTORIA];
@@ -250,7 +271,7 @@ describe('maquina-estados: consultas para el flujo', () => {
 
     it('devuelve vacío para un usuario sin rol en ese estado o en un estado final', () => {
       expect(rolEnTurno(R, EI.EN_REVISION_JEFE, [ROLES.ABOGADO_RECTORIA, 'ADMIN_ARGO'])).toBe('');
-      expect(rolEnTurno(R, EI.FIRMAS_COMPLETAS, Object.values(ROLES))).toBe('');
+      expect(rolEnTurno(R, EI.MINUTA_APROBADA, Object.values(ROLES))).toBe('');
     });
 
     it('registra (origen vacío) solo con el abogado (a) de la unidad', () => {
@@ -305,7 +326,7 @@ describe('maquina-estados: consultas para el flujo', () => {
     it('no hay pasos para un rol sin turno, otra unidad o un estado final', () => {
       expect(pasosDeAprobacion(R, EI.EN_REVISION_JEFE, ROLES.JEFE_IDEXUD)).toEqual([]);
       expect(pasosDeAprobacion(R, EI.EN_REVISION_JEFE, ROLES.ABOGADO_RECTORIA)).toEqual([]);
-      expect(pasosDeAprobacion(R, EI.FIRMAS_COMPLETAS, ROLES.ABOGADO_RECTORIA)).toEqual([]);
+      expect(pasosDeAprobacion(R, EI.MINUTA_APROBADA, ROLES.ABOGADO_RECTORIA)).toEqual([]);
       expect(pasosDeAprobacion(R, EI.DECLINADO, ROLES.ABOGADO_RECTORIA)).toEqual([]);
     });
   });

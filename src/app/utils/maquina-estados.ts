@@ -428,7 +428,7 @@ export function registraElServidor(t: TransicionEstado): boolean {
   return t.evento === EVENTOS.AUTOMATICO;
 }
 
-/** Id de un estado que no existe en Parámetros (p. ej. los estados anteriores de IDEXUD en 0). */
+/** Id de un estado que no existe en Parámetros (0, hasta que exista el parámetro). */
 const SIN_ID = 0;
 
 /** Una fila que pasa por un estado sin id no se conecta al flujo hasta que exista el parámetro. */
@@ -494,6 +494,18 @@ export function rolEnTurno(
 ): string {
   const filas = filasActivasDesde(unidadEjecutora, origen, historial);
   return rolesUsuario.find((rol) => filas.some((t) => t.roles.includes(rol))) ?? '';
+}
+
+const ROLES_JEFE: string[] = [ROLES.JEFE_RECTORIA, ROLES.JEFE_IDEXUD];
+
+/**
+ * true si en el estado `origen` el paso del jefe de la unidad es firmar la minuta (en IDEXUD,
+ * E16: exige cargar el documento firmado) y no darle su visto bueno (Rectoría, C4).
+ */
+export function esFirmaDelJefe(unidadEjecutora: number, origen: number | null): boolean {
+  return filasActivasDesde(unidadEjecutora, origen).some(
+    (t) => t.evento === EVENTOS.FIRMAR && t.roles.some((rol) => ROLES_JEFE.includes(rol))
+  );
 }
 
 /** Eventos que el usuario puede disparar sobre un contrato de la unidad en el estado `origen`. */

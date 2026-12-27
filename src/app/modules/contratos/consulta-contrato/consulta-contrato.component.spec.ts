@@ -101,7 +101,7 @@ describe('ConsultaContratoComponent', () => {
               numero_contrato: 'CTR-2026-0042',
               vigencia: '2026',
               tipoContratoId: 'Prestación de Servicios',
-              estados: { estado_parametro_id: 'Suscrito', nombre_estado: 'Suscrito' },
+              estados: { estado_parametro_id: 6774, estado_parametro: 'Suscrito' },
               contratista: { nombre: 'CONTRATISTA DOS DE PRUEBA', numero_documento: '1000000002' },
             },
             {
@@ -109,7 +109,7 @@ describe('ConsultaContratoComponent', () => {
               numero_contrato: 'CTR-2026-0089',
               vigencia: '2026',
               tipoContratoId: 'Prestación de Servicios',
-              estados: { estado_parametro_id: 'Por suscribir', nombre_estado: 'Por suscribir' },
+              estados: { estado_parametro_id: 6773, estado_parametro: 'Por suscribir' },
               contratista: { nombre: 'CONTRATISTA TRES DE PRUEBA', numero_documento: '1000000006' },
             },
           ],
@@ -592,7 +592,9 @@ describe('ConsultaContratoComponent', () => {
         component.roles = ['ABOGADO_CONTRATACION_IDEXUD'];
         let error: any;
         component.enviarAprobacionJefe(borrador(), '').subscribe({ error: (e) => (error = e) });
-        expect(error?.mensaje).toContain('abogado(a) de la unidad ejecutora');
+        expect(error?.mensaje).toBe(
+          'No puede enviar este contrato a revisión: su rol o el estado del contrato no lo permiten.'
+        );
         expect(mockMinutaDocumento.registrarMinutaVigente).not.toHaveBeenCalled();
         expect(mockContratoMidService.postEstadoContrato).not.toHaveBeenCalled();
       });
@@ -740,6 +742,23 @@ describe('ConsultaContratoComponent', () => {
       expect(mensaje).toContain('C-3: la acción no está permitida');
     });
 
+    it('la aprobación masiva no firma los contratos de IDEXUD: la firma del jefe (E16) exige la minuta firmada', () => {
+      component.roles = ['JEFE_CONTRATACION_IDEXUD'];
+      const idexud: any = { id: 7, numero_contrato: 'I-7', unidad_ejecutora_id: IDEXUD, estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.EN_REVISION_JEFE } };
+      component.seleccionContratos.select(idexud);
+      mockMatDialog.open.mockReturnValue({ afterClosed: () => of({ confirmado: true }) });
+
+      component.abrirModalAprobacionMasiva();
+
+      expect(mockContratoMidService.postEstadoContrato).not.toHaveBeenCalled();
+      expect(idexud.estados.estado_interno_parametro_id).toBe(environment.ESTADOS_INTERNOS.EN_REVISION_JEFE);
+      expect(mockAlertService.showSuccessAlert).not.toHaveBeenCalled();
+      const [mensaje, titulo] = mockAlertService.showErrorAlert.mock.calls[0];
+      expect(titulo).toBe('Resultado de la acción masiva');
+      expect(mensaje).toContain('Se procesaron 0 de 1');
+      expect(mensaje).toContain('I-7: requiere cargar la minuta firmada; apruébelo desde «Revisar Contrato»');
+    });
+
     it('si falla el envío a firma tras aprobar, avisa que el primer paso quedó registrado', () => {
       const c1: any = { id: 1, numero_contrato: 'A-1', unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: 6800 } };
       component.seleccionContratos.select(c1);
@@ -868,6 +887,87 @@ describe('ConsultaContratoComponent', () => {
       expect(component.getEstadoNombre(cBorrador)).toBe('Borrador');
     });
 
+    it('la tabla muestra el estado general con el id y el nombre que entrega el MID (ids=true), también en los estados avanzados', () => {
+      const EG = environment.ESTADOS_GENERALES;
+      const EI = environment.ESTADOS_INTERNOS;
+      const fila = (id: number, estado_parametro: string, interno: number): any => ({
+        id: 1,
+        unidad_ejecutora_id: IDEXUD,
+        estados: { estado_parametro_id: id, estado_parametro, estado_interno_parametro_id: interno },
+      });
+
+      [
+        [fila(EG.POR_SUSCRIBIR, 'Por suscribir', EI.EN_FIRMA_CONTRATISTA), 'Por suscribir', 'status-suscribir'],
+        [fila(EG.SUSCRITO, 'Suscrito', EI.FIRMADO_CONTRATISTA), 'Suscrito', 'status-suscrito'],
+        [fila(EG.SUSCRITO, 'Suscrito', EI.MINUTA_APROBADA), 'Suscrito', 'status-suscrito'],
+        [fila(EG.LEGALIZADO, 'Legalizado', EI.MINUTA_APROBADA), 'Legalizado', 'status-legalizado'],
+        [fila(EG.EN_EJECUCION, 'En ejecución', EI.MINUTA_APROBADA), 'En ejecución', 'status-ejecucion'],
+        [fila(EG.DECLINADO, 'Declinado', EI.DECLINADO), 'Declinado', 'status-declinado'],
+      ].forEach(([contrato, nombre, clase]: any) => {
+        expect(component.getEstadoNombre(contrato)).toBe(nombre);
+        expect(component.getEstadoBadgeClass(contrato)).toBe(clase);
+      });
+    });
+
+    it('un estado general fuera de los conocidos usa el nombre que entrega el MID en lugar de «Sin estado»', () => {
+      const contrato: any = {
+        unidad_ejecutora_id: IDEXUD,
+        estados: { estado_parametro_id: 9999, estado_parametro: 'Terminado', estado_interno_parametro_id: environment.ESTADOS_INTERNOS.MINUTA_APROBADA },
+      };
+      expect(component.getEstadoNombre(contrato)).toBe('Terminado');
+    });
+
+    it('al registrar un estado, el nombre del estado anterior no se queda en la tabla', () => {
+      const EG = environment.ESTADOS_GENERALES;
+      const contrato: any = {
+        unidad_ejecutora_id: RECTORIA,
+        estados: {
+          estado_parametro_id: EG.POR_SUSCRIBIR,
+          estado_parametro: 'Por suscribir',
+          estado_interno_parametro_id: environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA,
+        },
+      };
+
+      (component as any).marcarEstado(contrato, {
+        origen: [], evento: 'firmar', actividad: '', roles: [],
+        destino: environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA, estadoGeneral: EG.SUSCRITO,
+      });
+
+      expect(contrato.estados.estado_parametro_id).toBe(EG.SUSCRITO);
+      expect(component.getEstadoNombre(contrato)).toBe('Suscrito');
+    });
+
+    it('en IDEXUD el estado del jefe se llama «Por firmar»; en Rectoría sigue «Por aprobar»', () => {
+      const enRevision = (unidad: number): any => ({
+        unidad_ejecutora_id: unidad,
+        estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.EN_REVISION_JEFE },
+      });
+
+      expect(component.getEstadoNombre(enRevision(IDEXUD))).toBe('Por firmar');
+      expect(component.getEstadoNombre(enRevision(RECTORIA))).toBe('Por aprobar');
+      expect(component.esContratoDeFirmaDelJefe(enRevision(IDEXUD))).toBe(true);
+      expect(component.esContratoDeFirmaDelJefe(enRevision(RECTORIA))).toBe(false);
+    });
+
+    it('«Aprobar con VoBo» solo aplica si la selección incluye contratos que se aprueban en bloque', () => {
+      const EI = environment.ESTADOS_INTERNOS;
+      const idexud: any = { id: 7, unidad_ejecutora_id: IDEXUD, estados: { estado_interno_parametro_id: EI.EN_REVISION_JEFE } };
+      const rectoria: any = { id: 8, unidad_ejecutora_id: RECTORIA, estados: { estado_interno_parametro_id: EI.EN_REVISION_JEFE } };
+
+      component.seleccionContratos.select(idexud);
+      expect(component.haySeleccionAprobable).toBe(false);
+      expect(component.haySeleccionDeFirma).toBe(true);
+
+      component.seleccionContratos.select(rectoria);
+      expect(component.haySeleccionAprobable).toBe(true);
+      expect(component.haySeleccionDeFirma).toBe(true);
+
+      component.seleccionContratos.clear();
+      component.seleccionContratos.select(rectoria);
+      expect(component.haySeleccionAprobable).toBe(true);
+      expect(component.haySeleccionDeFirma).toBe(false);
+    });
+
     it('debe ejecutar abrirModalEnviarAprobacion al realizarAccion con Enviar Aprobación Jefe OC', () => {
       const spyModal = jest.spyOn(component, 'abrirModalEnviarAprobacion').mockImplementation();
       const contrato: any = { id: 8 };
@@ -947,6 +1047,10 @@ describe('ConsultaContratoComponent', () => {
 
         expect(mockMatDialog.open).not.toHaveBeenCalled();
         expect(mockAlertService.showErrorAlert).toHaveBeenCalledTimes(2);
+        expect(mockAlertService.showErrorAlert).toHaveBeenCalledWith(
+          'No puede declinar este contrato: su rol o el estado del contrato no lo permiten.'
+        );
+        expect(mockContratoMidService.postEstadoContrato).not.toHaveBeenCalled();
       });
 
       it('si el MID no registra la declinación, muestra su motivo y no cambia el estado', () => {

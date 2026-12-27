@@ -322,6 +322,10 @@
             <span class="batch-total-hint">
               Monto total del lote: <strong>{{ valorTotalSeleccionadoFormateado }}</strong>
             </span>
+            <span class="batch-total-hint" *ngIf="haySeleccionDeFirma">
+              Los contratos «Por firmar» exigen la minuta firmada: ábralos desde «Revisar Contrato».
+              Aquí solo pueden rechazarse.
+            </span>
           </div>
           <div class="batch-bar-right">
             <button
@@ -346,6 +350,7 @@
               mat-flat-button
               type="button"
               class="btn-batch-aprobar"
+              [disabled]="!haySeleccionAprobable"
               (click)="abrirModalAprobacionMasiva()"
             >
               <mat-icon>verified</mat-icon>
@@ -467,7 +472,7 @@
               <ng-container matColumnDef="unidadEjecutora">
                 <th mat-header-cell *matHeaderCellDef><b>Unidad Ejecutora</b></th>
                 <td mat-cell *matCellDef="let row">
-                  @if (getNombreUnidadEjecutora(row.unidad_ejecutora ?? row.unidad_ejecutora_id ?? row.unidadEjecutora); as unidadNombre) {
+                  @if (getNombreUnidadEjecutora(row.unidad_ejecutora_id ?? row.unidad_ejecutora ?? row.unidadEjecutora); as unidadNombre) {
                     <span [class.celda-pendiente]="unidadNombre === 'Sin asignar'">{{ unidadNombre }}</span>
                   }
                 </td>
