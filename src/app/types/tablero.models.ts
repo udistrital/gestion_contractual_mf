@@ -77,15 +77,8 @@ export const DIAS_ALERTA_POR_ESTADO: Partial<Record<EstadoClave, number>> = {};
 export const USUARIO_ID_GENERICO = 1;
 
 const EI = environment.ESTADOS_INTERNOS;
-// Estados de Rectoría de la #437 (rama feature/437-sin-aprobacion-jefe) que aún no están en el
-// environment de esta rama. Se nombran aquí para que el tablero los contemple antes y después
-// de integrar esa rama; mientras no estén en environment se tratan como sin id.
-const CLAVES_437 = ['ENVIADO_SIN_APROBACION', 'EN_REVISION_CONTRAPARTES', 'MINUTA_APROBADA'] as const;
-export type ClaveEstadoInterno = keyof typeof EI | (typeof CLAVES_437)[number];
-const CLAVES_ESTADOS_INTERNOS: ClaveEstadoInterno[] = [
-  ...(Object.keys(EI) as ClaveEstadoInterno[]),
-  ...CLAVES_437.filter((clave) => !(clave in EI)),
-];
+export type ClaveEstadoInterno = keyof typeof EI;
+const CLAVES_ESTADOS_INTERNOS = Object.keys(EI) as ClaveEstadoInterno[];
 
 // Id de un estado interno para el tablero. Los que aún no tienen id en Parámetros (0)
 // reciben un id provisional negativo y único: ningún registro lo tiene, pero así el tablero
@@ -102,8 +95,6 @@ const NOMBRES_POR_CLAVE: Partial<Record<ClaveEstadoInterno, string>> = {
   APROBADO_JEFE: 'Aprobado por el jefe',
   ENVIADO_SIN_APROBACION: 'Enviado sin aprobación',
   EN_REVISION_CONTRAPARTES: 'En revisión de las partes',
-  EN_REVISION_ORDENADOR: 'En revisión del ordenador',
-  REVISADO_ORDENADOR: 'Revisado por el ordenador',
   EN_FIRMA_ORDENADOR: 'En firma del ordenador',
   FIRMADO_ORDENADOR: 'Firmado por el ordenador',
   EN_FIRMA_CONTRATISTA: 'En firma del contratista',
@@ -115,7 +106,6 @@ const NOMBRES_POR_CLAVE: Partial<Record<ClaveEstadoInterno, string>> = {
   EN_REVISION_ABOGADO: 'En revisión del abogado(a)',
   APROBADO_ABOGADO: 'Aprobado por el abogado(a)',
   FIRMADO_JEFE: 'Firmado por el jefe',
-  FIRMAS_COMPLETAS: 'Firmas completas',
   MINUTA_APROBADA: 'Minuta aprobada',
   RECHAZADO: 'Rechazado',
   DECLINADO: 'Declinado',
@@ -164,8 +154,6 @@ export const ETAPA_QUE_OCUPA: Partial<Record<ClaveEstadoInterno, ClaveEstadoInte
   RECHAZADO: 'BORRADOR',
   // Rectoría (#437): el jefe no aprueba, pero el contrato continúa
   ENVIADO_SIN_APROBACION: 'APROBADO_JEFE',
-  // Rectoría: contratos que cerraron la firma con el flujo anterior a la #437
-  FIRMAS_COMPLETAS: 'MINUTA_APROBADA',
 };
 
 export interface ContratoTablero {

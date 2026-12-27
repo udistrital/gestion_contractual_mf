@@ -685,7 +685,7 @@ describe('RevisionContratoComponent: pestaña Minuta (#405)', () => {
       ['En revisión del jefe', E.EN_REVISION_JEFE],
       ['Aprobado por el jefe', E.APROBADO_JEFE],
       ['En firma del ordenador', E.EN_FIRMA_ORDENADOR],
-      ['Firmas completas', E.FIRMAS_COMPLETAS],
+      ['Minuta aprobada', E.MINUTA_APROBADA],
     ])('%s: muestra la minuta cargada', (_caso, estado) => {
       conCargada();
       montar(42, estado);
@@ -697,7 +697,7 @@ describe('RevisionContratoComponent: pestaña Minuta (#405)', () => {
       ['En revisión del jefe', E.EN_REVISION_JEFE],
       ['Aprobado por el jefe', E.APROBADO_JEFE],
       ['En firma del ordenador', E.EN_FIRMA_ORDENADOR],
-      ['Firmas completas', E.FIRMAS_COMPLETAS],
+      ['Minuta aprobada', E.MINUTA_APROBADA],
     ])('%s sin minuta cargada: la genera', (_caso, estado) => {
       montar(42, estado);
       expect(documentos).toHaveBeenCalledTimes(1);
@@ -923,7 +923,7 @@ describe('RevisionContratoComponent: transiciones desde la máquina de estados (
     expect(registrados()).toEqual([[EI.FIRMADO_CONTRATISTA, EG.SUSCRITO]]);
   });
 
-  it('Rectoría: el abogado(a) no tiene turno tras las firmas (ya no registra FIRMAS_COMPLETAS)', async () => {
+  it('Rectoría: el abogado(a) no tiene turno tras las firmas (MINUTA_APROBADA la registra el MID)', async () => {
     const component = await montar(RECTORIA, EI.FIRMADO_CONTRATISTA, ['ABOGADO_CONTRATACION_RECTOR']);
     expect(component.mostrarBotones).toBe(false);
     expect(component.mostrarBotonRechazo()).toBe(false);

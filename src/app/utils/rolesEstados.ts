@@ -143,7 +143,7 @@ export const flujoEstados: any = {
     ],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: [
       environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA, //Estado automático
-      environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS,
+      environment.ESTADOS_INTERNOS.MINUTA_APROBADA,
     ],
   },
   // IDEXUD (matriz v5). El catálogo del tablero está en ETAPAS_TABLERO.

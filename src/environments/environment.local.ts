@@ -83,8 +83,6 @@ export const environment = {
     EN_REVISION_CONTRAPARTES: 8471,
     // Rectoría: fin de la máquina cuando firman las dos partes (C17).
     MINUTA_APROBADA: 6817,
-    EN_REVISION_ORDENADOR: 0, // IDEXUD
-    REVISADO_ORDENADOR: 0, // IDEXUD
     EN_FIRMA_ORDENADOR: 6801,
     FIRMADO_ORDENADOR: 6808,
     EN_FIRMA_CONTRATISTA: 6802,
@@ -98,7 +96,6 @@ export const environment = {
     EN_REVISION_ABOGADO: 8495,
     APROBADO_ABOGADO: 8496,
     FIRMADO_JEFE: 8497,
-    FIRMAS_COMPLETAS: 6817,
     RECHAZADO: 6803,
     DECLINADO: 6807,
   },

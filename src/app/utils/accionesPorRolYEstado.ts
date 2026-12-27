@@ -15,11 +15,6 @@ export const accionesPorRolYEstado: {
       'Ver Detalle',
       'Ver Historial',
     ],
-    [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: [
-      'Ver Contrato',
-      'Ver Detalle',
-      'Ver Historial',
-    ],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: [
       'Ver Contrato',
       'Ver Detalle',
@@ -42,7 +37,7 @@ export const accionesPorRolYEstado: {
       'Ver Detalle',
       'Ver Historial',
     ],
-    [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: [
+    [environment.ESTADOS_INTERNOS.MINUTA_APROBADA]: [
       'Ver Contrato',
       'Ver Detalle',
     ],
@@ -70,11 +65,6 @@ export const accionesPorRolYEstado: {
       'Ver Detalle',
       'Ver Historial',
     ],
-    [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: [
-      'Ver Contrato',
-      'Ver Detalle',
-      'Ver Historial',
-    ],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: [
       'Ver Contrato',
       'Ver Detalle',
@@ -98,7 +88,7 @@ export const accionesPorRolYEstado: {
       'Ver Detalle',
       'Ver Historial',
     ],
-    [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: [
+    [environment.ESTADOS_INTERNOS.MINUTA_APROBADA]: [
       'Ver Contrato',
       'Ver Detalle',
     ],
@@ -124,10 +114,9 @@ export const accionesPorRolYEstado: {
     // Sin aprobación y sin envío a firma (falló C8): lo completa desde la revisión.
     [environment.ESTADOS_INTERNOS.ENVIADO_SIN_APROBACION]: ['Revisar Contrato'],
     [environment.ESTADOS_INTERNOS.EN_REVISION_CONTRAPARTES]: ['Ver Documentos'],
-    [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: ['Ver Documentos'],
-    [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: ['Ver Documentos'],
+    [environment.ESTADOS_INTERNOS.MINUTA_APROBADA]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.RECHAZADO]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.DECLINADO]: ['Ver Documentos'],
   },
@@ -136,10 +125,9 @@ export const accionesPorRolYEstado: {
     [environment.ESTADOS_INTERNOS.BORRADOR]: [],
     [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: ['Revisar Contrato'],
     [environment.ESTADOS_INTERNOS.APROBADO_JEFE]: ['Revisar Contrato'],
-    [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: ['Ver Documentos'],
-    [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: ['Ver Documentos'],
+    [environment.ESTADOS_INTERNOS.MINUTA_APROBADA]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.RECHAZADO]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.DECLINADO]: ['Ver Documentos'],
   },
@@ -174,7 +162,6 @@ export const accionesPorRolYEstado: {
     //ORDENADOR DEL GASTO
     [environment.ESTADOS_INTERNOS.BORRADOR]: [],
     [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [],
-    [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: ['Revisar Contrato'],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: ['Revisar Contrato'],
     // Rectoría: la primera parte que toma el contrato lo bloquea para la otra (C9, C10).
     [environment.ESTADOS_INTERNOS.EN_REVISION_CONTRAPARTES]: ['Tomar para Firma', 'Ver Documentos'],
@@ -187,7 +174,7 @@ export const accionesPorRolYEstado: {
       'Ver Detalle',
       'Ver Historial',
     ],
-    [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: ['Ver Documentos'],
+    [environment.ESTADOS_INTERNOS.MINUTA_APROBADA]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.RECHAZADO]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.DECLINADO]: ['Ver Documentos'],
   },
@@ -195,7 +182,6 @@ export const accionesPorRolYEstado: {
     //CONTRATISTA / PROVEEDOR
     [environment.ESTADOS_INTERNOS.BORRADOR]: [],
     [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [],
-    [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: [],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: [],
     // Rectoría: la primera parte que toma el contrato lo bloquea para la otra (C9, C10).
     [environment.ESTADOS_INTERNOS.EN_REVISION_CONTRAPARTES]: ['Tomar para Firma', 'Ver Documentos'],
@@ -208,7 +194,7 @@ export const accionesPorRolYEstado: {
       'Ver Historial',
     ],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: ['Revisar Contrato'],
-    [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: ['Ver Documentos'],
+    [environment.ESTADOS_INTERNOS.MINUTA_APROBADA]: ['Ver Documentos'],
     // IDEXUD (E20): el contratista puede declinar el trámite rechazado. La máquina de estados
     // filtra la acción en Rectoría.
     [environment.ESTADOS_INTERNOS.RECHAZADO]: ['Declinar', 'Ver Documentos'],
@@ -218,10 +204,9 @@ export const accionesPorRolYEstado: {
     //CONTRATISTA
     [environment.ESTADOS_INTERNOS.BORRADOR]: [],
     [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [],
-    [environment.ESTADOS_INTERNOS.EN_REVISION_ORDENADOR]: [],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: [],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: ['Revisar Contrato'],
-    [environment.ESTADOS_INTERNOS.FIRMAS_COMPLETAS]: ['Ver Documentos'],
+    [environment.ESTADOS_INTERNOS.MINUTA_APROBADA]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.RECHAZADO]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.DECLINADO]: ['Ver Documentos'],
   },

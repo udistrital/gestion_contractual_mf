@@ -203,7 +203,7 @@ describe('tablero.utils: estados internos', () => {
   });
 
   it('alerta por los días en el estado interno con un texto breve de la etapa y el estado general', () => {
-    const c = contratoPrueba({ estado: 'suscrito', diasEnEstado: 10, estadoInternoId: EI.FIRMAS_COMPLETAS, diasEnEstadoInterno: 4 });
+    const c = contratoPrueba({ estado: 'suscrito', diasEnEstado: 10, estadoInternoId: EI.MINUTA_APROBADA, diasEnEstadoInterno: 4 });
     expect(alertaDe(c, hoy)).toMatchObject({ dias: 4, prioridad: 'media', texto: 'Lleva 4 días en Minuta aprobada · Suscrito' });
   });
 
@@ -222,10 +222,10 @@ describe('tablero.utils: estados internos', () => {
     expect(alertaDe(c, hoy)?.texto).toBe('Legalizado hace 4 días, sin acta de inicio');
   });
 
-  it('un contrato legalizado que conserva Firmas completas alerta por los días desde que se legalizó', () => {
-    const c = contratoPrueba({ estado: 'legalizado', diasEnEstado: 11, estadoInternoId: EI.FIRMAS_COMPLETAS, diasEnEstadoInterno: 775 });
+  it('un contrato legalizado que conserva Minuta aprobada alerta por los días desde que se legalizó', () => {
+    const c = contratoPrueba({ estado: 'legalizado', diasEnEstado: 11, estadoInternoId: EI.MINUTA_APROBADA, diasEnEstadoInterno: 775 });
     expect(alertaDe(c, hoy)).toMatchObject({ dias: 11, prioridad: 'alta', texto: 'Legalizado hace 11 días, sin acta de inicio' });
-    const reciente = contratoPrueba({ estado: 'legalizado', diasEnEstado: 2, estadoInternoId: EI.FIRMAS_COMPLETAS, diasEnEstadoInterno: 775 });
+    const reciente = contratoPrueba({ estado: 'legalizado', diasEnEstado: 2, estadoInternoId: EI.MINUTA_APROBADA, diasEnEstadoInterno: 775 });
     expect(alertaDe(reciente, hoy)).toBeNull();
   });
 
@@ -318,9 +318,8 @@ describe('tablero.utils: estados internos', () => {
     ]);
   });
 
-  it('Firmas completas y Minuta aprobada comparten el id 6817: es la última etapa en Rectoría e IDEXUD', () => {
-    expect(EI.FIRMAS_COMPLETAS).toBe(EI.MINUTA_APROBADA);
-    const c = contratoPrueba({ estado: 'suscrito', unidadId: RECTORIA, estadoInternoId: EI.FIRMAS_COMPLETAS });
+  it('Minuta aprobada (6817) es la última etapa en Rectoría e IDEXUD', () => {
+    const c = contratoPrueba({ estado: 'suscrito', unidadId: RECTORIA, estadoInternoId: EI.MINUTA_APROBADA });
     const etapas = etapasInternas(c, []);
     expect(etapas.map((e) => e.situacion)).toEqual(['completada', 'completada', 'completada', 'completada', 'completada', 'actual']);
     expect(etapas[5].nombre).toBe('Minuta aprobada');

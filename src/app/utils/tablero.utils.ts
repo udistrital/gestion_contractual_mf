@@ -145,7 +145,7 @@ export function alertaDe(
   };
 }
 
-// "Lleva 4 días en Firmas completas · Suscrito"
+// "Lleva 4 días en Minuta aprobada · Suscrito"
 function textoAlertaInterna(estado: EstadoClave, interno: string, dias: number): string {
   const general = ESTADOS_TABLERO.find((e) => e.clave === estado)!.nombre;
   return `Lleva ${dias} ${dias === 1 ? 'día' : 'días'} en ${interno} · ${general}`;
