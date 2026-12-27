@@ -4,8 +4,10 @@
       <mat-icon>send</mat-icon>
     </div>
     <div class="header-text">
-      <h2 mat-dialog-title class="dialog-title">Enviar Contrato a Aprobación</h2>
-      <p class="dialog-subtitle">Remisión oficial para VoBo del Jefe de Contratación</p>
+      <h2 mat-dialog-title class="dialog-title">{{ paraSupervisor ? 'Enviar Contrato a Revisión' : 'Enviar Contrato a Aprobación' }}</h2>
+      <p class="dialog-subtitle">
+        {{ paraSupervisor ? 'Remisión para revisión de la minuta por el supervisor' : 'Remisión oficial para VoBo del Jefe de Contratación' }}
+      </p>
     </div>
     <button mat-icon-button (click)="cancelar()" class="btn-close" aria-label="Cerrar modal" [disabled]="enviando">
       <mat-icon>close</mat-icon>
@@ -38,7 +40,7 @@
     <!-- Mensaje Opcional del Abogado -->
     <div class="form-section">
       <mat-form-field appearance="outline" class="w-100">
-        <mat-label>Mensaje o nota para la Jefatura (opcional)</mat-label>
+        <mat-label>Mensaje o nota para {{ paraSupervisor ? 'el supervisor' : 'la Jefatura' }} (opcional)</mat-label>
         <textarea
           matInput
           rows="3"
@@ -56,8 +58,14 @@
       <div class="aviso-texto">
         <strong>Bloqueo preventivo de edición:</strong>
         <span>
-          Al enviar este contrato a aprobación, pasará al estado <em>"Por Aprobar"</em> y su edición quedará
-          temporalmente deshabilitada hasta que la Jefatura emita el VoBo o lo devuelva con observaciones.
+          @if (paraSupervisor) {
+            Al enviar este contrato a revisión, pasará al estado <em>"En revisión del supervisor"</em> y su edición
+            quedará temporalmente deshabilitada hasta que el supervisor apruebe la minuta o la devuelva con
+            observaciones.
+          } @else {
+            Al enviar este contrato a aprobación, pasará al estado <em>"Por Aprobar"</em> y su edición quedará
+            temporalmente deshabilitada hasta que la Jefatura emita el VoBo o lo devuelva con observaciones.
+          }
         </span>
       </div>
     </div>

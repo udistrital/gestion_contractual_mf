@@ -1178,6 +1178,7 @@ export class ConsultaContratoComponent implements OnInit {
       disableClose: false,
       data: {
         contrato,
+        destino: envioSupervisor ? 'supervisor' : 'jefe',
         enviar: (observacion: string) => this.enviarAprobacionJefe(contrato, observacion),
       },
     });

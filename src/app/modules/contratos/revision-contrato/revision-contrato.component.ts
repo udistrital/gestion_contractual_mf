@@ -343,7 +343,7 @@ export class RevisionContratoComponent {
       });
   }
 
-  /** Solo se ofrece el rechazo donde la matriz lo permite (no en E13 ni en la revisión del abogado). */
+  /** Solo se ofrece el rechazo donde la matriz lo permite (la transición RECHAZAR de la unidad y el estado). */
   mostrarBotonRechazo(): boolean {
     return this.transicionRechazo() !== null;
   }
