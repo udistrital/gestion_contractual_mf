@@ -50,6 +50,17 @@ describe('AmparosRequeridosService', () => {
     expect(getAmparos).not.toHaveBeenCalled();
   });
 
+  it('Orden identificada por tipo_contrato_id (6537/6538) respeta aplica_poliza aunque falte tipo_compromiso_id', async () => {
+    const ordenSinCompromiso = (tipoContrato: number, aplica: boolean) =>
+      of({ Data: { id: 9, tipo_compromiso_id: null, tipo_contrato_id: tipoContrato, aplica_poliza: aplica } });
+
+    expect(await motivo(ordenSinCompromiso(6537, false), amparos())).toBeNull();
+    expect(getAmparos).not.toHaveBeenCalled();
+
+    TestBed.resetTestingModule();
+    expect(await motivo(ordenSinCompromiso(6538, true), amparos())).toBe(MENSAJE_FALTAN_AMPAROS);
+  });
+
   it('si falla la consulta, no deja continuar y lo dice', async () => {
     expect(await motivo(contrato(environment.CONTRATO_ID, null), throwError(() => new Error('502')))).toBe(
       MENSAJE_AMPAROS_NO_CONSULTADOS

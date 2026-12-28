@@ -10,8 +10,17 @@ export const MENSAJE_FALTAN_AMPAROS =
 export const MENSAJE_AMPAROS_NO_CONSULTADOS =
   'No se pudieron consultar los amparos del contrato. Intente de nuevo más tarde.';
 
-export function aplicaPoliza(contrato: { tipo_compromiso_id?: number | null; aplica_poliza?: boolean | null }): boolean {
-  if (Number(contrato.tipo_compromiso_id) === environment.ORDEN_ID) {
+const TIPOS_CONTRATO_ORDEN = new Set([6537, 6538]); // Orden de Servicio y Orden de Compra
+
+export function aplicaPoliza(contrato: {
+  tipo_compromiso_id?: number | null;
+  tipo_contrato_id?: number | null;
+  aplica_poliza?: boolean | null;
+}): boolean {
+  const esOrden =
+    Number(contrato.tipo_compromiso_id) === environment.ORDEN_ID ||
+    TIPOS_CONTRATO_ORDEN.has(Number(contrato.tipo_contrato_id));
+  if (esOrden) {
     return contrato.aplica_poliza === true;
   }
   return true;

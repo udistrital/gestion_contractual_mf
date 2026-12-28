@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { Location } from '@angular/common';
 import { Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
 import { ParametrosService } from 'src/app/services/parametros.service';
@@ -55,6 +55,22 @@ describe('RegistroContratoComponent', () => {
       conContrato(null);
       await component.finalizarRegistroContrato();
       expect(mockRouter.navigate).toHaveBeenCalledWith(['/gestion-contractual/contratos/consultar']);
+    });
+
+    it('un doble clic mientras valida amparos no repite la consulta ni la navegación', async () => {
+      const amparos = TestBed.inject(AmparosRequeridosService);
+      const pendiente = new Subject<string | null>();
+      const spy = jest.spyOn(amparos, 'motivoBloqueo').mockReturnValue(pendiente.asObservable());
+      (component as any).contratoGeneral = { id: 9 };
+
+      const primero = component.finalizarRegistroContrato();
+      const segundo = component.finalizarRegistroContrato();
+      pendiente.next(null);
+      pendiente.complete();
+      await Promise.all([primero, segundo]);
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(mockRouter.navigate).toHaveBeenCalledTimes(1);
     });
   });
 
