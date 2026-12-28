@@ -885,9 +885,15 @@ export class ConsultaContratoComponent implements OnInit {
     );
     for (const contrato of pendientes) {
       const id = Number(contrato.id);
+      const usuarioPropio = Number((contrato as { usuario_id?: number | null }).usuario_id);
+      if (Number.isInteger(usuarioPropio) && usuarioPropio > 0) {
+        this.creadores.set(id, usuarioPropio);
+        this.cdr.markForCheck();
+        continue;
+      }
       this.permisoEdicion
-        .contratoConCreador(id)
-        .then(({ creadorId }) => {
+        .creador({ id, usuario_id: (contrato as { usuario_id?: number | null }).usuario_id })
+        .then((creadorId) => {
           this.creadores.set(id, creadorId);
           this.cdr.markForCheck();
         })

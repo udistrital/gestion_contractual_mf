@@ -37,6 +37,7 @@ describe('EditarContratoComponent', () => {
           provide: PermisoEdicionService,
           useValue: {
             contratoConCreador: async () => ({ unidadId: environment.UNIDADES_EJECUTORAS.RECTORIA, creadorId: 6635 }),
+            estadoActual: async () => null,
             roles: async () => ['ABOGADO_CONTRATACION_RECTOR'],
             personaId: async () => 6635,
           },

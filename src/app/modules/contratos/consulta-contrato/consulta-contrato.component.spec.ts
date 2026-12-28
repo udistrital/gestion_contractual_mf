@@ -58,7 +58,7 @@ describe('ConsultaContratoComponent', () => {
   let mockRolService: { getRol: jest.Mock };
   let mockRouter: { navigate: jest.Mock };
   let mockUserService: { getPersonaId: jest.Mock };
-  let mockPermisoEdicion: { contratoConCreador: jest.Mock };
+  let mockPermisoEdicion: { creador: jest.Mock };
   /** El contrato `id` lo creó la persona `creador`, y la sesión es de `persona`. */
   const conCreador = (id: number, creador: number | null, persona = 1) => {
     (component as any).personaSesion = persona;
@@ -146,7 +146,7 @@ describe('ConsultaContratoComponent', () => {
     };
 
     mockPermisoEdicion = {
-      contratoConCreador: jest.fn().mockResolvedValue({ unidadId: 0, creadorId: null }),
+      creador: jest.fn().mockResolvedValue(null),
     };
 
     TestBed.configureTestingModule({
@@ -1407,14 +1407,25 @@ describe('ConsultaContratoComponent', () => {
         component.rolActivo = 'ABOGADO';
         component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
         (component as any).personaSesion = 6635;
-        mockPermisoEdicion.contratoConCreador.mockResolvedValue({ unidadId: RECTORIA, creadorId: 6635 });
+        mockPermisoEdicion.creador.mockResolvedValue(6635);
         expect(editar(contratoEn(BORRADOR))).toBe(false);
 
         (component as any).cargarCreadores([contratoEn(BORRADOR), contratoEn(environment.ESTADOS_INTERNOS.EN_REVISION_JEFE)]);
         await new Promise((r) => setTimeout(r));
 
-        expect(mockPermisoEdicion.contratoConCreador).toHaveBeenCalledTimes(1);
-        expect(mockPermisoEdicion.contratoConCreador).toHaveBeenCalledWith(55);
+        expect(mockPermisoEdicion.creador).toHaveBeenCalledTimes(1);
+        expect(mockPermisoEdicion.creador).toHaveBeenCalledWith({ id: 55, usuario_id: undefined });
+        expect(editar(contratoEn(BORRADOR))).toBe(true);
+      });
+
+      it('si el contrato del listado ya trae usuario_id, no consulta el servicio de creador', () => {
+        component.rolActivo = 'ABOGADO';
+        component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
+        (component as any).personaSesion = 6635;
+
+        (component as any).cargarCreadores([{ ...contratoEn(BORRADOR), usuario_id: 6635 }]);
+
+        expect(mockPermisoEdicion.creador).not.toHaveBeenCalled();
         expect(editar(contratoEn(BORRADOR))).toBe(true);
       });
     });

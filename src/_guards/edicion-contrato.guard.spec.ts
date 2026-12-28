@@ -6,7 +6,12 @@ import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-cr
 import { RolService } from 'src/app/services/rol.service';
 import { UserService } from 'src/app/services/user.service';
 import { environment } from 'src/environments/environment';
-import { edicionContratoGuard, MENSAJE_CONTRATO_NO_CONSULTADO, MENSAJE_SIN_PERMISO_EDICION } from './edicion-contrato.guard';
+import {
+  edicionContratoGuard,
+  MENSAJE_CONTRATO_NO_CONSULTADO,
+  MENSAJE_ESTADO_NO_EDITABLE,
+  MENSAJE_SIN_PERMISO_EDICION,
+} from './edicion-contrato.guard';
 
 const RECTORIA = environment.UNIDADES_EJECUTORAS.RECTORIA;
 const IDEXUD = environment.UNIDADES_EJECUTORAS.IDEXUD;
@@ -92,5 +97,23 @@ describe('edicionContratoGuard (entrada por URL)', () => {
     configurar(['JEFE_CONTRATACION_RECTOR'], OTRO, throwError(() => new Error('502')));
     expect(esConsulta(await ejecutar())).toBe(true);
     expect(alertas.showErrorAlert).toHaveBeenCalledWith(MENSAJE_CONTRATO_NO_CONSULTADO, 'No se puede editar el contrato');
+  });
+
+  it('bloquea la entrada por URL si el contrato está en revisión, incluso para el creador o el jefe', async () => {
+    const enRevision = [{ id: 10, estado_interno_parametro_id: environment.ESTADOS_INTERNOS.EN_REVISION_JEFE }];
+    configurar(['ABOGADO_CONTRATACION_RECTOR'], CREADOR, contrato(RECTORIA, CREADOR), enRevision);
+    expect(esConsulta(await ejecutar())).toBe(true);
+    expect(alertas.showErrorAlert).toHaveBeenCalledWith(MENSAJE_ESTADO_NO_EDITABLE, 'No puede editar este contrato');
+
+    TestBed.resetTestingModule();
+    configurar(['JEFE_CONTRATACION_RECTOR'], OTRO, contrato(RECTORIA, CREADOR), enRevision);
+    expect(esConsulta(await ejecutar())).toBe(true);
+    expect(alertas.showErrorAlert).toHaveBeenCalledWith(MENSAJE_ESTADO_NO_EDITABLE, 'No puede editar este contrato');
+  });
+
+  it('deja entrar por URL al creador si el contrato está Rechazado', async () => {
+    const rechazado = [{ id: 11, estado_interno_parametro_id: environment.ESTADOS_INTERNOS.RECHAZADO }];
+    configurar(['ABOGADO_CONTRATACION_RECTOR'], CREADOR, contrato(RECTORIA, CREADOR), rechazado);
+    expect(await ejecutar()).toBe(true);
   });
 });

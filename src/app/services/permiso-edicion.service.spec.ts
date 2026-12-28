@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { ContratoGeneralCrudService } from './contrato-general-crud.service';
-import { PermisoEdicionService, puedeEditarContrato } from './permiso-edicion.service';
+import { esEstadoEditableContrato, PermisoEdicionService, puedeEditarContrato } from './permiso-edicion.service';
 import { RolService } from './rol.service';
 import { UserService } from './user.service';
 
@@ -86,5 +86,23 @@ describe('PermisoEdicionService', () => {
   it('si el contrato no trae unidad ejecutora, lanza error', async () => {
     configurar(['ABOGADO_CONTRATACION_RECTOR'], { id: 6 }, []);
     await expect(servicio.contratoConCreador(6)).rejects.toThrow();
+  });
+
+  it('estadoActual consulta el estado actual activo y esEstadoEditableContrato solo permite Borrador y Rechazado', async () => {
+    configurar(['ABOGADO_CONTRATACION_RECTOR'], { id: 9 }, [
+      { id: 12, estado_interno_parametro_id: environment.ESTADOS_INTERNOS.EN_REVISION_JEFE },
+    ]);
+    expect(await servicio.estadoActual(9)).toBe(environment.ESTADOS_INTERNOS.EN_REVISION_JEFE);
+    expect(crud.getEstados).toHaveBeenCalledWith({
+      query: 'contrato_general_id.id:9,actual:true,activo:true',
+      sortby: 'fecha_creacion,id',
+      order: 'desc',
+      limit: 1,
+    });
+    expect(esEstadoEditableContrato(null)).toBe(true);
+    expect(esEstadoEditableContrato(environment.ESTADOS_INTERNOS.BORRADOR)).toBe(true);
+    expect(esEstadoEditableContrato(environment.ESTADOS_INTERNOS.RECHAZADO)).toBe(true);
+    expect(esEstadoEditableContrato(environment.ESTADOS_INTERNOS.EN_REVISION_JEFE)).toBe(false);
+    expect(esEstadoEditableContrato(environment.ESTADOS_INTERNOS.APROBADO_JEFE)).toBe(false);
   });
 });

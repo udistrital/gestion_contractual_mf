@@ -34,6 +34,14 @@ export function esAbogadoDeLaUnidad(roles: ReadonlyArray<string>, unidadId: numb
   return !!rol && roles.includes(rol);
 }
 
+export function esEstadoEditableContrato(estadoId: number | null | undefined): boolean {
+  return (
+    estadoId == null ||
+    estadoId === environment.ESTADOS_INTERNOS.BORRADOR ||
+    estadoId === environment.ESTADOS_INTERNOS.RECHAZADO
+  );
+}
+
 export function puedeEditarContrato({ roles, personaId, unidadId, creadorId }: DatosEdicion): boolean {
   if (esJefeDeLaUnidad(roles, unidadId)) return true;
   return esAbogadoDeLaUnidad(roles, unidadId) && !!creadorId && !!personaId && creadorId === personaId;
@@ -65,6 +73,19 @@ export class PermisoEdicionService {
     );
     const estados = respuesta?.Data;
     return idValido(Array.isArray(estados) ? estados[0]?.usuario_id : null);
+  }
+
+  async estadoActual(contratoId: number): Promise<number | null> {
+    const respuesta = await firstValueFrom(
+      this.crud.getEstados({
+        query: `contrato_general_id.id:${contratoId},actual:true,activo:true`,
+        sortby: 'fecha_creacion,id',
+        order: 'desc',
+        limit: 1,
+      })
+    );
+    const estados = respuesta?.Data;
+    return idValido(Array.isArray(estados) ? estados[0]?.estado_interno_parametro_id : null);
   }
 
   /** Lanza error si no se puede consultar el contrato. */

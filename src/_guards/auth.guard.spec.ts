@@ -292,6 +292,7 @@ describe('authGuard', () => {
             provide: PermisoEdicionService,
             useValue: {
               contratoConCreador: async () => ({ unidadId: environment.UNIDADES_EJECUTORAS.RECTORIA, creadorId: null }),
+              estadoActual: async () => null,
               roles: async () => ['JEFE_CONTRATACION_RECTOR'],
               personaId: async () => 1,
             },
