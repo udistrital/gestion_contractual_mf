@@ -141,6 +141,8 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   ordenadorArgoId: number | null = null;
   private nombreOrdenadorGuardado: string | null = null;
   ordenadorCambio = false;
+  ordenadorPorCargoLegado = false;
+  private secuenciaOrdenador = 0;
   private rolesListos: Promise<boolean> = Promise.resolve(false);
   loadedData = signal<boolean>(false);
   private contratoCargadoId: number = 0;
@@ -183,9 +185,11 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
 
     this.form.get('ordenadorGasto')?.valueChanges.subscribe((rol) => {
       // La carga del contrato fija el cargo con emitEvent: false.
+      this.secuenciaOrdenador++;
       this.ordenadorArgoId = null;
       this.nombreOrdenadorGuardado = null;
       this.ordenadorCambio = false;
+      this.ordenadorPorCargoLegado = false;
       if (rol) {
         this.CargarOrdenadorActuales(Number(rol));
       }
@@ -391,14 +395,16 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   }
 
   private async cargarOrdenadorGuardado(fila: { ordenador_argo_id?: number | null; fecha_creacion?: string }): Promise<void> {
+    const secuencia = ++this.secuenciaOrdenador;
     const valor = Number(fila.ordenador_argo_id);
-    const [ordenador] = await Promise.all([
+    const [ordenador, rolesCargados] = await Promise.all([
       Promise.resolve()
         .then(() => firstValueFrom(this.ordenadoresSupervisoresMidService.getOrdenadorPorId(valor)))
         .then((r: any) => (r?.Data && !Array.isArray(r.Data) ? r.Data : r?.Data?.[0]) ?? null)
         .catch(() => null),
       this.rolesListos,
     ]);
+    if (secuencia !== this.secuenciaOrdenador) return;
     const dia = (fecha: unknown) => String(fecha ?? '').slice(0, 10);
     const registradoEl = dia(fila.fecha_creacion);
     const vigenteAlRegistrar =
@@ -407,7 +413,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       dia(ordenador.fecha_inicio) <= registradoEl &&
       registradoEl <= (dia(ordenador.fecha_fin) || '9999-12-31');
     const esCargo = this.ordenadores.some((o) => Number(o.Id) === valor);
-    const esOrdenador = ordenador?.rol_id != null && (vigenteAlRegistrar || !esCargo);
+    const esOrdenador = ordenador?.rol_id != null && (vigenteAlRegistrar || (rolesCargados && !esCargo));
     if (!esOrdenador && !esCargo) return;
     const cargo = esOrdenador ? Number(ordenador.rol_id) : valor;
 
@@ -415,18 +421,20 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     this.ordenadorArgoId = esOrdenador ? valor : null;
     this.nombreOrdenadorGuardado = esOrdenador ? (ordenador?.nombre_ordenador ?? null) : null;
     this.ordenadorCambio = false;
+    this.ordenadorPorCargoLegado = !esOrdenador;
     this.setOrdenadorGuardado();
 
     if (!this.viewMode() || !esOrdenador) {
-      await this.usarOrdenadorVigente(cargo);
+      await this.usarOrdenadorVigente(cargo, secuencia);
     }
     this.cdRef.detectChanges();
   }
 
-  private async usarOrdenadorVigente(cargo: number): Promise<void> {
+  private async usarOrdenadorVigente(cargo: number, secuencia: number): Promise<void> {
     const respuesta: any = await firstValueFrom(this.ordenadoresSupervisoresMidService.getOrdenadorActuales(cargo)).catch(
       () => null
     );
+    if (secuencia !== this.secuenciaOrdenador) return;
     const vigente = respuesta?.Status === 200 ? respuesta?.Data?.[0] : null;
     const id = Number(vigente?.id);
     if (!Number.isFinite(id) || id <= 0) return;
@@ -524,6 +532,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       );
       this.ordenadorArgoId = llaveOrdenador;
       this.ordenadorCambio = false;
+      this.ordenadorPorCargoLegado = false;
 
       await this.actualizarValoresATomar();
 

@@ -226,7 +226,13 @@
                   />
                   <mat-icon matIconSuffix title="Validado en planta activa">lock</mat-icon>
                   @if (ordenadorCambio && !viewMode()) {
-                    <mat-hint>El ordenador del cargo cambió: se guarda el vigente al guardar este paso.</mat-hint>
+                    <mat-hint>
+                      {{
+                        ordenadorPorCargoLegado
+                          ? 'Se asignará el ordenador vigente del cargo al guardar este paso.'
+                          : 'El ordenador del cargo cambió: se guarda el vigente al guardar este paso.'
+                      }}
+                    </mat-hint>
                   }
                 </mat-form-field>
               </div>
