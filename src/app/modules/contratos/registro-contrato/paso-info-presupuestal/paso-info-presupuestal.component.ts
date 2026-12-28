@@ -142,6 +142,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   private nombreOrdenadorGuardado: string | null = null;
   ordenadorCambio = false;
   ordenadorPorCargoLegado = false;
+  ordenadorVigente: { id: number; nombre: string } | null = null;
   private secuenciaOrdenador = 0;
   private rolesListos: Promise<boolean> = Promise.resolve(false);
   loadedData = signal<boolean>(false);
@@ -190,6 +191,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       this.nombreOrdenadorGuardado = null;
       this.ordenadorCambio = false;
       this.ordenadorPorCargoLegado = false;
+      this.ordenadorVigente = null;
       if (rol) {
         this.CargarOrdenadorActuales(Number(rol));
       }
@@ -422,27 +424,48 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     this.nombreOrdenadorGuardado = esOrdenador ? (ordenador?.nombre_ordenador ?? null) : null;
     this.ordenadorCambio = false;
     this.ordenadorPorCargoLegado = !esOrdenador;
+    this.ordenadorVigente = null;
     this.setOrdenadorGuardado();
 
-    if (!this.viewMode() || !esOrdenador) {
+    if (!esOrdenador) {
       await this.usarOrdenadorVigente(cargo, secuencia);
+    } else if (!this.viewMode()) {
+      await this.avisarOrdenadorVigente(cargo, secuencia);
     }
     this.cdRef.detectChanges();
   }
 
-  private async usarOrdenadorVigente(cargo: number, secuencia: number): Promise<void> {
+  private async vigenteDelCargo(cargo: number): Promise<{ id: number; nombre: string } | null> {
     const respuesta: any = await firstValueFrom(this.ordenadoresSupervisoresMidService.getOrdenadorActuales(cargo)).catch(
       () => null
     );
-    if (secuencia !== this.secuenciaOrdenador) return;
     const vigente = respuesta?.Status === 200 ? respuesta?.Data?.[0] : null;
     const id = Number(vigente?.id);
-    if (!Number.isFinite(id) || id <= 0) return;
-    if (id !== this.ordenadorArgoId) {
+    return Number.isFinite(id) && id > 0 ? { id, nombre: vigente.nombre_ordenador ?? '' } : null;
+  }
+
+  private async usarOrdenadorVigente(cargo: number, secuencia: number): Promise<void> {
+    const vigente = await this.vigenteDelCargo(cargo);
+    if (secuencia !== this.secuenciaOrdenador || !vigente) return;
+    if (vigente.id !== this.ordenadorArgoId) {
       this.ordenadorCambio = !this.viewMode();
-      this.ordenadorArgoId = id;
-      this.form.get('nombreOrdenador')?.setValue(vigente.nombre_ordenador ?? '');
+      this.ordenadorArgoId = vigente.id;
+      this.form.get('nombreOrdenador')?.setValue(vigente.nombre);
     }
+  }
+
+  private async avisarOrdenadorVigente(cargo: number, secuencia: number): Promise<void> {
+    const vigente = await this.vigenteDelCargo(cargo);
+    if (secuencia !== this.secuenciaOrdenador || !vigente) return;
+    this.ordenadorVigente = vigente.id !== this.ordenadorArgoId ? vigente : null;
+  }
+
+  actualizarOrdenador(): void {
+    if (!this.ordenadorVigente || this.viewMode()) return;
+    this.ordenadorArgoId = this.ordenadorVigente.id;
+    this.form.get('nombreOrdenador')?.setValue(this.ordenadorVigente.nombre);
+    this.ordenadorVigente = null;
+    this.cdRef.detectChanges();
   }
 
   private async llaveOrdenador(rol: number | null): Promise<number | null> {

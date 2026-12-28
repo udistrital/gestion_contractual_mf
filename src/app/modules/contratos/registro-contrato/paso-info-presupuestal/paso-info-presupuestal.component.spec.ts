@@ -719,6 +719,7 @@ describe('PasoInfoPresupuestalComponent', () => {
       // La carga del ordenador es asíncrona.
       for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r));
       return {
+        localFixture,
         localComponent,
         mid: TestBed.inject(OrdenadoresSupervisoresContratacionMidService) as unknown as Record<string, jest.Mock>,
         crud: TestBed.inject(ContratoGeneralCrudService) as unknown as Record<string, jest.Mock>,
@@ -759,40 +760,67 @@ describe('PasoInfoPresupuestalComponent', () => {
       expect(localComponent.form.getRawValue().ordenadorGasto).toBe(3);
       expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Histórico');
       expect(localComponent.ordenadorCambio).toBe(false);
+      expect(localComponent.ordenadorVigente).toBeNull();
       expect(crud['putOrdenadorContrato']).not.toHaveBeenCalled();
     });
 
-    it('en edición, si el cargo tiene otro ordenador, muestra el vigente con aviso y lo guarda solo al guardar', async () => {
-      const { localComponent, crud } = await montar(fila203, { vigente: nuevo });
+    const aviso = (fixture: { nativeElement: HTMLElement; detectChanges: () => void }) => {
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('.aviso-ordenador-vigente') as HTMLElement | null;
+    };
+
+    it('en edición, si el cargo tiene otro ordenador, conserva el guardado y avisa con el nombre del vigente', async () => {
+      const { localFixture, localComponent, crud } = await montar(fila203, { vigente: nuevo });
 
       expect(localComponent.form.getRawValue().ordenadorGasto).toBe(3);
-      expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Nuevo');
-      expect(localComponent.ordenadorCambio).toBe(true);
-      expect(localComponent.ordenadorPorCargoLegado).toBe(false);
+      expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Histórico');
+      expect(localComponent.ordenadorArgoId).toBe(203);
+      expect(localComponent.ordenadorVigente).toEqual({ id: 250, nombre: 'Ordenador Nuevo' });
+      expect(aviso(localFixture)?.textContent).toContain('Ordenador Nuevo');
+      expect(aviso(localFixture)?.querySelector('button')?.textContent?.trim()).toBe('Actualizar');
       expect(crud['putOrdenadorContrato']).not.toHaveBeenCalled();
-      expect(crud['postOrdenadorContrato']).not.toHaveBeenCalled();
+
+      completar(localComponent);
+      forzarValido(localComponent);
+      await localComponent.guardarYContinuar();
+      expect(crud['putOrdenadorContrato']).toHaveBeenCalledWith(6, expect.objectContaining({ ordenador_argo_id: 203 }));
+    });
+
+    it('al pulsar «Actualizar» cambia al vigente en el formulario y lo guarda al guardar el paso', async () => {
+      const { localFixture, localComponent, crud } = await montar(fila203, { vigente: nuevo });
+      const boton = aviso(localFixture)?.querySelector('button');
+      expect(boton).toBeTruthy();
+      expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Histórico');
+
+      boton!.click();
+
+      expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Nuevo');
+      expect(localComponent.ordenadorArgoId).toBe(250);
+      expect(aviso(localFixture)).toBeNull();
+      expect(crud['putOrdenadorContrato']).not.toHaveBeenCalled();
 
       completar(localComponent);
       forzarValido(localComponent);
       await localComponent.guardarYContinuar();
       expect(crud['putOrdenadorContrato']).toHaveBeenCalledWith(6, expect.objectContaining({ ordenador_argo_id: 250 }));
-      expect(localComponent.ordenadorCambio).toBe(false);
-      expect(localComponent.ordenadorPorCargoLegado).toBe(false);
     });
 
     it('en consulta muestra el ordenador guardado aunque el cargo tenga otro', async () => {
-      const { localComponent, mid } = await montar(fila203, { vigente: nuevo, viewMode: true });
+      const { localFixture, localComponent, mid } = await montar(fila203, { vigente: nuevo, viewMode: true });
 
       expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Histórico');
       expect(mid['getOrdenadorActuales']).not.toHaveBeenCalled();
       expect(localComponent.ordenadorCambio).toBe(false);
+      expect(localComponent.ordenadorVigente).toBeNull();
+      expect(aviso(localFixture)).toBeNull();
     });
 
     it('si falla la consulta del vigente, conserva el ordenador guardado', async () => {
-      const { localComponent, crud } = await montar(fila203, { vigente: 'error' });
+      const { localFixture, localComponent, crud } = await montar(fila203, { vigente: 'error' });
 
       expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Histórico');
       expect(localComponent.ordenadorCambio).toBe(false);
+      expect(aviso(localFixture)).toBeNull();
 
       completar(localComponent);
       forzarValido(localComponent);
@@ -801,10 +829,12 @@ describe('PasoInfoPresupuestalComponent', () => {
     });
 
     it('si el usuario cambia el cargo, guarda el id del ordenador vigente del nuevo cargo', async () => {
-      const { localComponent, crud } = await montar(fila203, { vigente: ordenadoresMid[203] });
+      const { localFixture, localComponent, crud } = await montar(fila203, { vigente: nuevo });
+      expect(aviso(localFixture)).not.toBeNull();
       vigenteDelCargo = { id: '17', rol_id: '1', nombre_ordenador: 'Ordenador Rector' };
       localComponent.form.get('ordenadorGasto')?.setValue(1);
       expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Rector');
+      expect(aviso(localFixture)).toBeNull();
       completar(localComponent);
       forzarValido(localComponent);
 

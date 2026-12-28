@@ -226,15 +226,17 @@
                   />
                   <mat-icon matIconSuffix title="Validado en planta activa">lock</mat-icon>
                   @if (ordenadorCambio && !viewMode()) {
-                    <mat-hint>
-                      {{
-                        ordenadorPorCargoLegado
-                          ? 'Se asignará el ordenador vigente del cargo al guardar este paso.'
-                          : 'El ordenador del cargo cambió: se guarda el vigente al guardar este paso.'
-                      }}
-                    </mat-hint>
+                    <mat-hint>Se asignará el ordenador vigente del cargo al guardar este paso.</mat-hint>
                   }
                 </mat-form-field>
+                @if (ordenadorVigente && !viewMode()) {
+                  <div class="aviso-ordenador-vigente" role="status">
+                    <span>El ordenador vigente del cargo es {{ ordenadorVigente.nombre }}.</span>
+                    <button type="button" mat-stroked-button color="primary" (click)="actualizarOrdenador()">
+                      Actualizar
+                    </button>
+                  </div>
+                }
               </div>
 
               <!-- Origen de Recursos -->
