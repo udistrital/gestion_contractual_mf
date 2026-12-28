@@ -293,6 +293,18 @@ describe('PasoInfoPresupuestalComponent', () => {
         expect(put).toHaveBeenCalledTimes(1);
         expect(avanza).toHaveBeenCalledTimes(1);
       });
+
+      it('si existe el mismo número de CDP en otra vigencia, también lo trata como sin asociar', async () => {
+        component.cdpsContrato = [{ ...guardadoCrud(10, 328, 12000000), vigencia_cdp_id: 2024 }];
+        component.selectedCDP = [{ ...cdpFinanciera('328', '12000000'), vigencia: '2025' }];
+        const { put, alertas, avanza } = prepararGuardado();
+
+        await component.guardarYContinuar();
+
+        expect(put).not.toHaveBeenCalled();
+        expect(avanza).not.toHaveBeenCalled();
+        expect(alertas['showErrorAlert']).toHaveBeenCalledWith(expect.stringContaining('328'), 'CDP sin asociar');
+      });
     });
 
     it('hace PUT del valor vigente cuando el CRUD lo tiene en null (contratos guardados antes de la columna)', async () => {

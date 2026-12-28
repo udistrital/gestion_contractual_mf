@@ -675,7 +675,9 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     return this.selectedCDP.filter(
       (cdp) =>
         !this.cdpsContrato.some(
-          (guardado) => Number(guardado.numero_cdp_id) === parseInt(cdp.numero_disponibilidad, 10)
+          (guardado) =>
+            Number(guardado.numero_cdp_id) === parseInt(cdp.numero_disponibilidad, 10) &&
+            (guardado.vigencia_cdp_id == null || Number(guardado.vigencia_cdp_id) === Number(cdp.vigencia))
         )
     );
   }
