@@ -249,8 +249,7 @@ export class PasoSupervisoresComponent implements OnInit {
       return;
     }
 
-    if (this.supervisoresRepetidos()) {
-      this.alertService.showErrorAlert(MENSAJE_SUPERVISOR_REPETIDO, 'Supervisor repetido');
+    if (!this.validarSupervisoresUnicos()) {
       return;
     }
 
@@ -343,8 +342,7 @@ export class PasoSupervisoresComponent implements OnInit {
       return;
     }
 
-    if (this.supervisoresRepetidos()) {
-      this.alertService.showErrorAlert(MENSAJE_SUPERVISOR_REPETIDO, 'Supervisor repetido');
+    if (!this.validarSupervisoresUnicos()) {
       return;
     }
 
@@ -493,6 +491,13 @@ export class PasoSupervisoresComponent implements OnInit {
     }
     return false;
   }
+
+  /** Muestra el aviso y devuelve false si hay supervisores repetidos. */
+  readonly validarSupervisoresUnicos = (): boolean => {
+    if (!this.supervisoresRepetidos()) return true;
+    this.alertService.showErrorAlert(MENSAJE_SUPERVISOR_REPETIDO, 'Supervisor repetido');
+    return false;
+  };
 
   supervisoresRepetidos(): boolean {
     const total = this.getSupervisoresFormArray().length;

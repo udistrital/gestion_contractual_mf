@@ -104,6 +104,7 @@
               [contratoGeneral]="contratoGeneral"
               [contratistaPrevalidado]="contratistaPrevalidado"
               [bloquearContratista]="bloquearContratista"
+              [validarAntesDeContinuar]="pasoSupervisores.validarSupervisoresUnicos"
               (stepCompleted)="onPasoContratistasCompleted($event)"
               (nextStep)="goToNextStep()"
               (prevStep)="goToPreviousStep()"

@@ -30,6 +30,11 @@ import {
   resolverTemaGastoDefectoId,
 } from '../selectores-registro.utils';
 
+/** true si `estadocdp` es VIGENTE, sin distinguir mayúsculas ni espacios. */
+export function esCdpVigente(cdp: { estadocdp?: string | null }): boolean {
+  return String(cdp?.estadocdp ?? '').trim().toUpperCase() === 'VIGENTE';
+}
+
 @Component({
     selector: 'app-paso-info-presupuestal',
     templateUrl: './paso-info-presupuestal.component.html',
@@ -67,8 +72,13 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     formaPago: ['', Validators.required],
   });
 
+  /** CDP de la tabla ya guardados en el CRUD para este contrato. */
+  get cdpsAsociados(): CDP[] {
+    return this.selectedCDP.filter((cdp) => this.estaAsociado(cdp));
+  }
+
   get valorTotalAcumulado(): number {
-    return this.selectedCDP.reduce((sum, row) => {
+    return this.cdpsAsociados.reduce((sum, row) => {
       const valor =
         row.valor_a_tomar !== undefined && row.valor_a_tomar !== null && row.valor_a_tomar !== ''
           ? this.parseNumero(row.valor_a_tomar)
@@ -704,7 +714,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       });
   }
 
-  private estaAsociado(cdp: CDP): boolean {
+  estaAsociado(cdp: CDP): boolean {
     return this.cdpsContrato.some(
       (guardado) =>
         Number(guardado.numero_cdp_id) === parseInt(cdp.numero_disponibilidad, 10) &&
@@ -757,7 +767,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
 
             (response.Data || []).forEach((cdp: CDPData) => {
               if (
-                cdp.estadocdp !== 'AGOTADO' &&
+                esCdpVigente(cdp) &&
                 !uniqueCDPs.has(cdp.numero_disponibilidad)
               ) {
                 uniqueCDPs.set(cdp.numero_disponibilidad, cdp);

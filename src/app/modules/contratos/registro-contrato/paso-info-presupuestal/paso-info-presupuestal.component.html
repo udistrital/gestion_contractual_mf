@@ -11,7 +11,7 @@
             </div>
             <span class="bloque-badge">
               <span class="dot-activo"></span>
-              {{ selectedCDP.length }} CDP VINCULADOS
+              {{ cdpsAsociados.length }} CDP VINCULADOS
             </span>
           </div>
 
@@ -119,10 +119,17 @@
                               </div>
                             }
                             @case ('estado') {
-                              <span class="badge-aprobado">
-                                <mat-icon class="icon-check">check_circle</mat-icon>
-                                Aprobado
-                              </span>
+                              @if (estaAsociado(element)) {
+                                <span class="badge-aprobado">
+                                  <mat-icon class="icon-check">check_circle</mat-icon>
+                                  Aprobado
+                                </span>
+                              } @else {
+                                <span class="badge-sin-asociar">
+                                  <mat-icon class="icon-pendiente">pending</mat-icon>
+                                  Sin asociar
+                                </span>
+                              }
                             }
                             @default {
                               <span>{{ columna.cell(element) }}</span>
@@ -133,7 +140,7 @@
                     </ng-container>
                   }
                   <tr mat-header-row *matHeaderRowDef="tablaCdpColumnas"></tr>
-                  <tr mat-row *matRowDef="let row; columns: tablaCdpColumnas"></tr>
+                  <tr mat-row *matRowDef="let row; columns: tablaCdpColumnas" [class.fila-sin-asociar]="!estaAsociado(row)"></tr>
                 </table>
               }
             </div>
