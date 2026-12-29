@@ -408,7 +408,8 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
       };
       const accionesIdexud = component.getAccionesPorRolYEstado(contratoIdexud);
       expect(accionesIdexud).toContain('Editar Contrato');
-      expect(accionesIdexud).toContain('Enviar Aprobación Jefe OC');
+      // En IDEXUD el abogado(a) envía a revisión del supervisor (E2), no al jefe.
+      expect(accionesIdexud).not.toContain('Enviar Aprobación Jefe OC');
 
       // Jefe en IDEXUD para contratos en revisión de IDEXUD
       component.roles = ['JEFE_CONTRATACION_IDEXUD'];
@@ -419,7 +420,10 @@ describe('Integración y Estabilización del Ciclo de Vida del Contrato (#402)',
         estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.EN_REVISION_JEFE },
       };
       const accionesJefeIdexud = component.getAccionesPorRolYEstado(contratoRevisionIdexud);
-      expect(accionesJefeIdexud).toContain('Revisar Contrato');
+      // Matriz v5: la firma del jefe (E16) se conecta cuando FIRMADO_JEFE tenga id en Parámetros.
+      expect(accionesJefeIdexud.includes('Revisar Contrato')).toBe(
+        environment.ESTADOS_INTERNOS.FIRMADO_JEFE !== 0
+      );
     });
 
     it('al seleccionar una unidad ejecutora en los filtros, se envía a los parámetros de consulta del MID', () => {
