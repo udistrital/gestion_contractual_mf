@@ -29,6 +29,9 @@ import {
 } from "src/app/services/ordenadores-supervisores-contratacion-mid.service";
 import {firstValueFrom} from "rxjs";
 
+export const MENSAJE_SUPERVISOR_REPETIDO =
+  'No se puede asignar la misma persona como supervisor 1 y supervisor 2. Seleccione otro supervisor o remueva el duplicado.';
+
 @Component({
     selector: 'app-paso-supervisores',
     templateUrl: './paso-supervisores.component.html',
@@ -268,6 +271,10 @@ export class PasoSupervisoresComponent implements OnInit {
       return;
     }
 
+    if (!this.validarSupervisoresUnicos()) {
+      return;
+    }
+
     const sinDocumento = supervisoresArray.controls.findIndex(
       (fila) => !String(fila.get('documento')?.value ?? '').trim() && this.cambioLaPersona(fila)
     );
@@ -392,6 +399,10 @@ export class PasoSupervisoresComponent implements OnInit {
       return;
     }
 
+    if (!this.validarSupervisoresUnicos()) {
+      return;
+    }
+
     this.nextStep.emit();
   }
 
@@ -467,6 +478,14 @@ export class PasoSupervisoresComponent implements OnInit {
           if (response.Success && response.Data && response.Data.length > 0) {
             const supervisorData = response.Data[0];
 
+            if (!alCargar && this.esMismaPersonaQueOtro(supervisor, supervisorData.documento, dependenciaId)) {
+              this.limpiarCamposSupervisor(supervisor);
+              supervisor.get('dependencia')?.setValue(null, { emitEvent: false });
+              this.alertService.showErrorAlert(MENSAJE_SUPERVISOR_REPETIDO, 'Supervisor repetido');
+              this.cdRef.detectChanges();
+              return;
+            }
+
             supervisor.patchValue({
               nombre: supervisorData.nombre,
               cargo: supervisorData.cargo,
@@ -504,6 +523,54 @@ export class PasoSupervisoresComponent implements OnInit {
       cargoId: '',
       ...(conservarDocumento ? {} : { documento: '' }),
     }, { emitEvent: false });
+  }
+
+  private documentoSupervisor(fila: AbstractControl): string {
+    return String(fila.get('documento')?.value ?? '').trim();
+  }
+
+  private dependenciaSupervisor(fila: AbstractControl): number | null {
+    const dep = Number(fila.get('dependencia')?.value);
+    return Number.isInteger(dep) && dep > 0 ? dep : null;
+  }
+
+  private esMismaPersonaQueOtro(fila: AbstractControl, documento: unknown, dependenciaId?: unknown): boolean {
+    const doc = String(documento ?? '').trim();
+    const dep = Number(dependenciaId);
+    for (const otra of this.getSupervisoresFormArray().controls) {
+      if (otra === fila) continue;
+      const docOtro = this.documentoSupervisor(otra);
+      if (doc && docOtro && doc === docOtro) return true;
+      if ((!doc || !docOtro) && Number.isInteger(dep) && dep > 0 && dep === this.dependenciaSupervisor(otra)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Muestra el aviso y devuelve false si hay supervisores repetidos. */
+  readonly validarSupervisoresUnicos = (): boolean => {
+    if (!this.supervisoresRepetidos()) return true;
+    this.alertService.showErrorAlert(MENSAJE_SUPERVISOR_REPETIDO, 'Supervisor repetido');
+    return false;
+  };
+
+  supervisoresRepetidos(): boolean {
+    const filas = this.getSupervisoresFormArray().controls;
+    for (let i = 0; i < filas.length; i++) {
+      const docI = this.documentoSupervisor(filas[i]);
+      const depI = this.dependenciaSupervisor(filas[i]);
+      for (let j = i + 1; j < filas.length; j++) {
+        const docJ = this.documentoSupervisor(filas[j]);
+        if (docI && docJ) {
+          if (docI === docJ) return true;
+        } else {
+          const depJ = this.dependenciaSupervisor(filas[j]);
+          if (depI !== null && depJ !== null && depI === depJ) return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** Todas las dependencias activas (MID, Oikos); el selector tiene búsqueda. */

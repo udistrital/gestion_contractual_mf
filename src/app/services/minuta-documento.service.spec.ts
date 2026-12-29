@@ -92,7 +92,7 @@ describe('MinutaDocumentoService', () => {
     const error: ErrorMinuta = { status: 502, tipo: 'servicio', mensaje: 'x', reintentable: true };
     getDocumentos.mockReturnValue(of({ Data: [] }));
     getMinutaPdf.mockReturnValue(throwError(() => error));
-    expect(obtener(E.FIRMAS_COMPLETAS).error).toBe(error);
+    expect(obtener(E.MINUTA_APROBADA).error).toBe(error);
     expect(getMinutaPdf).toHaveBeenCalledTimes(1);
   });
 

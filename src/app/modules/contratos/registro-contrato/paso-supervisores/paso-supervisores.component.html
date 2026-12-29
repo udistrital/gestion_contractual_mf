@@ -186,6 +186,12 @@
 
         <!-- Acciones del Bloque 2 -->
         @if (!viewMode()) {
+        @if (supervisoresRepetidos()) {
+          <div class="alert alert-danger py-2 px-3 mb-3 d-flex align-items-center gap-2" role="alert">
+            <mat-icon>error_outline</mat-icon>
+            <span>No se puede asignar la misma persona como supervisor 1 y supervisor 2. Cambie uno de los supervisores o remueva el duplicado.</span>
+          </div>
+        }
         <div class="supervisores-actions-row">
           <div class="supervisores-left-action">
             <button
@@ -205,7 +211,7 @@
             mat-raised-button
             class="btn-institucional-wine"
             (click)="guardarSupervisores()"
-            [disabled]="getSupervisoresFormArray().invalid || guardando()">
+            [disabled]="getSupervisoresFormArray().invalid || supervisoresRepetidos() || guardando()">
             <div class="btn-flex-center">
               <mat-icon>save</mat-icon>
               <span>Guardar Supervisores</span>

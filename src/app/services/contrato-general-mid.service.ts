@@ -98,6 +98,10 @@ export class ContratoGeneralMidService {
       );
     }
 
+    // Cada id llega como id y su nombre en un campo aparte (estados.estado_parametro, tipo_contrato...):
+    // la máquina de estados necesita el id y la tabla muestra el nombre.
+    queryParams.push('ids=true');
+
     // Añadimos limit y offset
     if (params.limit !== undefined) {
       queryParams.push(`limit=${params.limit}`);

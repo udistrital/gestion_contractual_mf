@@ -11,7 +11,7 @@
             </div>
             <span class="bloque-badge">
               <span class="dot-activo"></span>
-              {{ selectedCDP.length }} CDP VINCULADOS
+              {{ cdpsAsociados.length }} CDP VINCULADOS
             </span>
           </div>
 
@@ -40,6 +40,12 @@
                     [control]="form.get('cdp')"
                   >
                   </app-searchable-select>
+                  @if (cdpsSinResultados) {
+                    <small class="text-muted d-block">Sin resultados para la vigencia {{ form.get('vigencia')?.value }}.</small>
+                  }
+                  @if (errorCdps) {
+                    <small class="text-danger d-block">No se pudieron consultar los CDP. Intente de nuevo.</small>
+                  }
                 </div>
                 <div class="col-12 col-sm-3 d-flex align-items-center">
                   <button
@@ -113,10 +119,17 @@
                               </div>
                             }
                             @case ('estado') {
-                              <span class="badge-aprobado">
-                                <mat-icon class="icon-check">check_circle</mat-icon>
-                                Aprobado
-                              </span>
+                              @if (estaAsociado(element)) {
+                                <span class="badge-aprobado">
+                                  <mat-icon class="icon-check">check_circle</mat-icon>
+                                  Aprobado
+                                </span>
+                              } @else {
+                                <span class="badge-sin-asociar">
+                                  <mat-icon class="icon-pendiente">pending</mat-icon>
+                                  Sin asociar
+                                </span>
+                              }
                             }
                             @default {
                               <span>{{ columna.cell(element) }}</span>
@@ -127,7 +140,7 @@
                     </ng-container>
                   }
                   <tr mat-header-row *matHeaderRowDef="tablaCdpColumnas"></tr>
-                  <tr mat-row *matRowDef="let row; columns: tablaCdpColumnas"></tr>
+                  <tr mat-row *matRowDef="let row; columns: tablaCdpColumnas" [class.fila-sin-asociar]="!estaAsociado(row)"></tr>
                 </table>
               }
             </div>
@@ -225,7 +238,18 @@
                     readonly
                   />
                   <mat-icon matIconSuffix title="Validado en planta activa">lock</mat-icon>
+                  @if (ordenadorCambio && !viewMode()) {
+                    <mat-hint>Se asignará el ordenador vigente del cargo al guardar este paso.</mat-hint>
+                  }
                 </mat-form-field>
+                @if (ordenadorVigente && !viewMode()) {
+                  <div class="aviso-ordenador-vigente" role="status">
+                    <span>El ordenador vigente del cargo es {{ ordenadorVigente.nombre }}.</span>
+                    <button type="button" mat-stroked-button color="primary" (click)="actualizarOrdenador()">
+                      Actualizar
+                    </button>
+                  </div>
+                }
               </div>
 
               <!-- Origen de Recursos -->

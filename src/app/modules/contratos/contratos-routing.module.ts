@@ -7,6 +7,7 @@ import { EditarContratoComponent } from './consulta-contrato/editar-contrato/edi
 import { DetalleContratoComponent } from './consulta-contrato/detalle-contrato/detalle-contrato.component';
 import { authGuard, VISTAS_PRINCIPALES } from 'src/_guards/auth.guard';
 import { unidadPermitidaGuard } from 'src/_guards/unidad-permitida.guard';
+import { edicionContratoGuard } from 'src/_guards/edicion-contrato.guard';
 
 /**
  * Registrar y las vistas internas se abren desde la consulta de contratos
@@ -35,7 +36,7 @@ export const CONTRATOS_ROUTES: Routes = [
   },
   {
     path: 'editar/:contratoId',
-    canActivate: [authGuard, unidadPermitidaGuard],
+    canActivate: [authGuard, unidadPermitidaGuard, edicionContratoGuard],
     data: DESDE_CONSULTA,
     component: EditarContratoComponent,
   },

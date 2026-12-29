@@ -43,6 +43,8 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
   contratistaPrevalidado = input<any>();
   bloquearContratista = input<boolean>(false);
   viewMode = input<boolean>(false);
+  /** Validación de otros bloques del paso antes de guardar y avanzar. */
+  validarAntesDeContinuar = input<() => boolean>(() => true);
 
   form: FormGroup;
   // Clases de contratista del parámetro tipo 120. Solo "Contratista Único" tiene flujo;
@@ -411,6 +413,9 @@ export class PasoContratistasComponent implements OnInit, OnDestroy {
 
   guardarYContinuar(): void {
     if (!this.form.valid || !this.datosContratista) {
+      return;
+    }
+    if (!this.validarAntesDeContinuar()()) {
       return;
     }
 

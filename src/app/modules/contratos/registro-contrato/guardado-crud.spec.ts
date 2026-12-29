@@ -38,7 +38,10 @@ describe('Guardado de los pasos con el CRUD', () => {
     let crud: Record<string, jest.Mock>;
     let mid: Record<string, jest.Mock>;
 
-    async function montar(datos: any, contratoGeneralId = 0) {
+    let personaId: jest.Mock;
+
+    async function montar(datos: any, contratoGeneralId = 0, persona: Promise<number> = Promise.resolve(6635)) {
+      personaId = jest.fn().mockReturnValue(persona);
       mid = {
         postConsecutivo: jest.fn().mockReturnValue(of({ Success: true, Status: 200, Data: '27' })),
         postEstadoContrato: jest.fn().mockReturnValue(of({ Success: true, Status: 201, Data: { estado: { id: 3 } } })),
@@ -63,7 +66,7 @@ describe('Guardado de los pasos con el CRUD', () => {
           { provide: ContratoGeneralCrudService, useValue: crud },
           { provide: ContratoGeneralMidService, useValue: mid },
           { provide: VigenciaService, useValue: { vigenciaActualId: () => of(9001) } },
-          { provide: UserService, useValue: { getPersonaId: jest.fn().mockResolvedValue(1) } },
+          { provide: UserService, useValue: { getPersonaId: personaId } },
         ],
         schemas: [NO_ERRORS_SCHEMA],
       });
@@ -169,6 +172,45 @@ describe('Guardado de los pasos con el CRUD', () => {
       expect(guardado).toHaveBeenCalledWith(42);
     });
 
+    it('al crear guarda en contrato_general el usuario y el rol, y el estado inicial con el mismo usuario', async () => {
+      await montar({ ...contrato, unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA });
+      jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
+      component.guardarYContinuar();
+      await new Promise((resuelto) => setTimeout(resuelto));
+      expect(crud['post']).toHaveBeenCalledWith(
+        expect.objectContaining({ usuario_id: 6635, usuario_rol: 'ABOGADO_CONTRATACION_RECTOR' })
+      );
+      expect(mid['postEstadoContrato'].mock.calls[0][1]).toEqual(
+        expect.objectContaining({ usuario_id: 6635, usuario_rol: 'ABOGADO_CONTRATACION_RECTOR' })
+      );
+    });
+
+    it('si no se obtiene el id de la persona no pide consecutivo, no guarda y avisa', async () => {
+      await montar(
+        { ...contrato, unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA },
+        0,
+        Promise.reject(new Error('No id found'))
+      );
+      const alertas = TestBed.inject(AlertService) as unknown as Record<string, jest.Mock>;
+      jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
+      component.guardarYContinuar();
+      await new Promise((resuelto) => setTimeout(resuelto));
+      expect(mid['postConsecutivo']).not.toHaveBeenCalled();
+      expect(crud['post']).not.toHaveBeenCalled();
+      expect(mid['postEstadoContrato']).not.toHaveBeenCalled();
+      expect(alertas['showErrorAlert']).toHaveBeenCalledWith(expect.stringContaining('No se pudo identificar su usuario'), 'Usuario no identificado');
+    });
+
+    it('al editar no envía usuario_id ni usuario_rol, para no cambiarlos ni borrarlos', async () => {
+      await montar(contrato, 42);
+      jest.spyOn(component.formInfoGeneral, 'invalid', 'get').mockReturnValue(false);
+      component.guardarYContinuar();
+      await new Promise((resuelto) => setTimeout(resuelto));
+      expect(crud['put'].mock.calls[0][1]).not.toHaveProperty('usuario_id');
+      expect(crud['put'].mock.calls[0][1]).not.toHaveProperty('usuario_rol');
+      expect(personaId).not.toHaveBeenCalled();
+    });
+
     it('en edición un campo que ya no aplica se limpia con null', async () => {
       await montar({ ...contrato, perfil_contratista_id: 7 }, 42);
       component.formInfoGeneral.get('perfilContratistaId')?.disable();
@@ -209,7 +251,10 @@ describe('Guardado de los pasos con el CRUD', () => {
             provide: OrdenadoresSupervisoresContratacionMidService,
             useValue: {
               getRolOrdenadores: jest.fn().mockReturnValue(of({ Status: 200, Data: [] })),
-              getOrdenadorActuales: jest.fn().mockReturnValue(of({ Status: 200, Data: [{ nombre_ordenador: 'Ordenador' }] })),
+              getOrdenadorActuales: jest
+                .fn()
+                .mockReturnValue(of({ Status: 200, Data: [{ id: '203', rol_id: '3', nombre_ordenador: 'Ordenador' }] })),
+              getOrdenadorPorId: jest.fn().mockReturnValue(throwError(() => ({ status: 404 }))),
             },
           },
         ],
@@ -245,7 +290,7 @@ describe('Guardado de los pasos con el CRUD', () => {
       await component.guardarYContinuar();
       expect(crud['putOrdenadorContrato']).toHaveBeenCalledWith(
         7,
-        expect.objectContaining({ ordenador_argo_id: 3, contrato_general_id: { id: 42 } })
+        expect.objectContaining({ ordenador_argo_id: 203, contrato_general_id: { id: 42 } })
       );
       expect(crud['postOrdenadorContrato']).not.toHaveBeenCalled();
       expect(crud['put']).toHaveBeenCalledWith(42, expect.any(Object));
@@ -270,7 +315,7 @@ describe('Guardado de los pasos con el CRUD', () => {
       await montar([]);
       await component.guardarYContinuar();
       expect(crud['postOrdenadorContrato']).toHaveBeenCalledWith(
-        expect.objectContaining({ ordenador_argo_id: 3, contrato_general_id: { id: 42 } })
+        expect.objectContaining({ ordenador_argo_id: 203, contrato_general_id: { id: 42 } })
       );
       expect(crud['putOrdenadorContrato']).not.toHaveBeenCalled();
     });

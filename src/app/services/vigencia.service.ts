@@ -32,6 +32,26 @@ export class VigenciaService {
       );
   }
 
+  /** Años del tipo Vigencia de Parámetros, del más reciente al más antiguo. */
+  vigencias(): Observable<string[]> {
+    return this.parametrosService
+      .get<any>(`parametro?query=TipoParametroId:${environment.VIGENCIA_ID},Activo:true&fields=Id,Nombre&limit=0`)
+      .pipe(
+        map((res) => {
+          const datos: Array<{ Id?: number; Nombre?: string }> = Array.isArray(res?.Data) ? res.Data : [];
+          const anios = new Set<string>();
+          for (const parametro of datos) {
+            const anio = String(parametro?.Nombre ?? '').trim();
+            if (!/^\d{4}$/.test(anio)) continue;
+            anios.add(anio);
+            const id = Number(parametro?.Id);
+            if (Number.isInteger(id) && id > 0) this.vigenciasId.set(anio, id);
+          }
+          return Array.from(anios).sort((a, b) => b.localeCompare(a));
+        })
+      );
+  }
+
   // Provisional: la vigencia del contrato es el año actual (#397, pregunta 2).
   vigenciaActualId(): Observable<number | null> {
     return this.vigenciaId(String(new Date().getFullYear()));
