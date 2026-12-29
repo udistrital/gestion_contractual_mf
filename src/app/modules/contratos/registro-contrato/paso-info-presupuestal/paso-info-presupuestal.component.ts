@@ -491,6 +491,17 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       return;
     }
 
+    const sinAsociar = this.cdpsSinAsociar();
+    if (sinAsociar.length > 0) {
+      const numeros = sinAsociar.map((cdp) => cdp.numero_disponibilidad).join(', ');
+      this.alertService.showErrorAlert(
+        `${sinAsociar.length === 1 ? 'El CDP ' + numeros + ' no está asociado' : 'Los CDP ' + numeros + ' no están asociados'} al contrato. ` +
+          'Use «Asociar CDP» para asociarlo o quítelo de la tabla antes de continuar.',
+        'CDP sin asociar'
+      );
+      return;
+    }
+
     try {
       this.isLoading = true;
 
@@ -768,6 +779,18 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** CDP de la tabla que aún no están guardados en el CRUD para este contrato. */
+  cdpsSinAsociar(): CDP[] {
+    return this.selectedCDP.filter(
+      (cdp) =>
+        !this.cdpsContrato.some(
+          (guardado) =>
+            Number(guardado.numero_cdp_id) === parseInt(cdp.numero_disponibilidad, 10) &&
+            (guardado.vigencia_cdp_id == null || Number(guardado.vigencia_cdp_id) === Number(cdp.vigencia))
+        )
+    );
+  }
+
   removeSelectedCDPsFromList() {
     this.cdps = this.cdps.filter(
       (cdp) =>
@@ -793,14 +816,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       this.cdpsService.updateLocalCDP(this.selectedCDP);
 
       // Filtrar solo los CDPs que aún no han sido persistidos en el CRUD para este contrato
-      const cdpsNuevos = this.selectedCDP.filter(
-        (cdp) =>
-          !this.cdpsContrato.some(
-            (guardado) =>
-              Number(guardado.numero_cdp_id) ===
-              parseInt(cdp.numero_disponibilidad, 10)
-          )
-      );
+      const cdpsNuevos = this.cdpsSinAsociar();
 
       if (cdpsNuevos.length > 0) {
         const cdpsGuardarCrud: CDPContratoCRUD[] = cdpsNuevos.map((cdp) => ({
