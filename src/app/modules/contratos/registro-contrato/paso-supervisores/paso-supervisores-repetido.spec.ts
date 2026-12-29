@@ -32,6 +32,7 @@ describe('PasoSupervisoresComponent — validación de supervisor repetido (#450
       postSupervisor: jest.fn().mockImplementation((data) => of({ Data: { ...data, id: Math.floor(Math.random() * 1000) + 1 } })),
       putSupervisor: jest.fn().mockImplementation((id, data) => of({ Data: { ...data, id } })),
       put: jest.fn().mockReturnValue(of({ Success: true, Status: '200', Data: { id: 42 } })),
+      deleteSupervisor: jest.fn().mockReturnValue(of({ Success: true })),
     };
     ordenadoresMid = {
       getSupervisoresDependencia: jest.fn().mockImplementation((depId: string) => {
@@ -206,4 +207,42 @@ describe('PasoSupervisoresComponent — validación de supervisor repetido (#450
     expect(arr.at(1).get('nombre')?.value).toBe('');
   });
 
+  it('eliminar el 1 guardado: el nuevo no puede ser la persona del 2; con otra, actualiza el 2, crea el nuevo y desactiva el 1', async () => {
+    await montar(
+      [
+        { id: 1, documento: 1000000001, dependencia_id: 21, digito_verificacion: 1 },
+        { id: 2, documento: 1000000002, dependencia_id: 22, digito_verificacion: 1 },
+      ],
+      {
+        '21': respSupervisor('1000000001', 'Ana Uno'),
+        '22': respSupervisor('1000000002', 'Luis Dos'),
+        '23': respSupervisor('1000000003', 'Eva Tres'),
+      }
+    );
+
+    const arr = component.getSupervisoresFormArray();
+    component.eliminarSupervisor(0);
+    component.agregarSupervisor();
+    arr.at(1).get('tipoControl')?.setValue(6611);
+    arr.at(1).get('dependencia')?.setValue(22);
+
+    expect(arr.at(1).get('dependencia')?.value).toBeNull();
+    expect(alertas.showErrorAlert).toHaveBeenCalledWith(MENSAJE_SUPERVISOR_REPETIDO, 'Supervisor repetido');
+
+    alertas.showErrorAlert.mockClear();
+    arr.at(1).get('dependencia')?.setValue(23);
+    expect(component.supervisoresRepetidos()).toBe(false);
+
+    await component.guardarSupervisores();
+
+    expect(alertas.showErrorAlert).not.toHaveBeenCalled();
+    expect(crud['putSupervisor']).toHaveBeenCalledWith(2, expect.objectContaining({ documento: 1000000002, dependencia_id: 22 }));
+    expect(crud['postSupervisor']).toHaveBeenCalledTimes(1);
+    expect(crud['postSupervisor']).toHaveBeenCalledWith(expect.objectContaining({ documento: 1000000003, dependencia_id: 23 }));
+    expect(crud['deleteSupervisor']).toHaveBeenCalledWith(1);
+    const orden = [crud['putSupervisor'], crud['postSupervisor'], crud['deleteSupervisor']].map(
+      (llamada) => llamada.mock.invocationCallOrder[0]
+    );
+    expect(orden).toEqual([...orden].sort((a, b) => a - b));
+  });
 });
