@@ -1,4 +1,4 @@
-import { Component, OnInit, ViewChild } from '@angular/core';
+import { Component, OnInit, ViewChild, inject } from '@angular/core';
 import { FormBuilder } from '@angular/forms';
 import { ParametrosService } from 'src/app/services/parametros.service';
 import { environment } from 'src/environments/environment';
@@ -70,6 +70,7 @@ import {
   MAT_DATE_LOCALE,
 } from '@angular/material/core';
 import { AlertService } from 'src/app/services/alert.service';
+import { AmparosRequeridosService } from 'src/app/services/amparos-requeridos.service';
 
 export const FORMATO_LOCAL_FECHA = {
   parse: {
@@ -116,6 +117,7 @@ export class ConsultaContratoComponent implements OnInit {
   paginaActual = 0;
   roles: string[] = [];
   usuarioId: number = 1;
+  private readonly amparosRequeridos = inject(AmparosRequeridosService);
   documentoUsuario: string = '';
 
   // Control de Rol y Modo Pruebas
@@ -1238,26 +1240,30 @@ export class ConsultaContratoComponent implements OnInit {
         ? 'Envío a revisión del supervisor'
         : 'Envío a revisión y aprobación de Jefatura');
 
-    return this.minutaDocumentoService
-      .registrarMinutaVigente(contratoId, usuarioId, rolUsuario)
-      .pipe(
-        catchError((error: unknown) =>
-          throwError(() => ({
-            mensaje: `${MENSAJES_MINUTA.envioBloqueado} ${mensajeDeErrorMinuta(error)}`,
-          }))
-        ),
-        switchMap(() =>
-          this.registrarTransiciones(contratoId, rolUsuario, [transicion], motivo).pipe(
-            catchError((err: unknown) => {
-              console.error('Error al persistir estado en backend:', err);
-              return throwError(() => ({
-                mensaje: motivoDelMid(err, 'No fue posible enviar el contrato para aprobación.'),
-              }));
-            })
-          )
-        ),
-        map(() => undefined)
-      );
+    return this.amparosRequeridos.motivoBloqueo(contratoId).pipe(
+      switchMap((bloqueo) =>
+        bloqueo
+          ? throwError(() => ({ mensaje: bloqueo }))
+          : this.minutaDocumentoService.registrarMinutaVigente(contratoId, usuarioId, rolUsuario).pipe(
+              catchError((error: unknown) =>
+                throwError(() => ({
+                  mensaje: `${MENSAJES_MINUTA.envioBloqueado} ${mensajeDeErrorMinuta(error)}`,
+                }))
+              )
+            )
+      ),
+      switchMap(() =>
+        this.registrarTransiciones(contratoId, rolUsuario, [transicion], motivo).pipe(
+          catchError((err: unknown) => {
+            console.error('Error al persistir estado en backend:', err);
+            return throwError(() => ({
+              mensaje: motivoDelMid(err, 'No fue posible enviar el contrato para aprobación.'),
+            }));
+          })
+        )
+      ),
+      map(() => undefined)
+    );
   }
 
   abrirModalAprobacionMasiva(): void {

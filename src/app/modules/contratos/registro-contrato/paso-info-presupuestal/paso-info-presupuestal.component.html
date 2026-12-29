@@ -40,6 +40,12 @@
                     [control]="form.get('cdp')"
                   >
                   </app-searchable-select>
+                  @if (cdpsSinResultados) {
+                    <small class="text-muted d-block">Sin resultados para la vigencia {{ form.get('vigencia')?.value }}.</small>
+                  }
+                  @if (errorCdps) {
+                    <small class="text-danger d-block">No se pudieron consultar los CDP. Intente de nuevo.</small>
+                  }
                 </div>
                 <div class="col-12 col-sm-3 d-flex align-items-center">
                   <button

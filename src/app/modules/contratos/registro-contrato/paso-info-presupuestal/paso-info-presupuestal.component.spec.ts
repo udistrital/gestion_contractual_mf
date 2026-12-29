@@ -9,6 +9,7 @@ import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-cr
 import { CdpsService } from 'src/app/services/cdps.service';
 import { OrdenadoresSupervisoresContratacionMidService } from 'src/app/services/ordenadores-supervisores-contratacion-mid.service';
 import { environment } from 'src/environments/environment';
+import { VigenciaService } from 'src/app/services/vigencia.service';
 
 describe('PasoInfoPresupuestalComponent', () => {
   let component: PasoInfoPresupuestalComponent;
@@ -32,6 +33,7 @@ describe('PasoInfoPresupuestalComponent', () => {
             showSuccessAlert: jest.fn().mockResolvedValue(true),
           },
         },
+        { provide: VigenciaService, useValue: { vigencias: jest.fn().mockReturnValue(of(['2026', '2025', '2024'])) } },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     });
@@ -82,6 +84,54 @@ describe('PasoInfoPresupuestalComponent', () => {
 
       expect(component.cdps).toEqual([]);
       expect(component.selectedCDP).toEqual([]);
+    });
+  });
+
+  describe('vigencia fiscal del CDP', () => {
+    const cdps = () => TestBed.inject(CdpsService);
+    const cdp = (numero: string, vigencia: string): CDP =>
+      ({ numero_disponibilidad: numero, vigencia, valor_contratacion: '100', valor_a_tomar: 100 }) as unknown as CDP;
+
+    beforeEach(() => jest.spyOn(cdps(), 'get').mockReturnValue(of({ Status: 200, Data: [] })));
+
+    it('lista todas las vigencias de Parámetros, de la más reciente a la más antigua', () => {
+      expect(component.vigencias.map((v) => v.value)).toEqual(['2026', '2025', '2024']);
+    });
+
+    it('al cambiar la vigencia quita los CDP elegidos sin asociar y conserva los asociados', () => {
+      component.cdpsContrato = [{ id: 1, numero_cdp_id: 328, vigencia_cdp_id: 2024 } as unknown as CDPContratoCRUD];
+      component.selectedCDP = [cdp('328', '2024'), cdp('14', '2024')];
+
+      component.form.get('vigencia')?.setValue('2025');
+
+      expect(component.selectedCDP.map((c) => c.numero_disponibilidad)).toEqual(['328']);
+      expect(cdps().getLocalCDP().map((c: CDP) => c.numero_disponibilidad)).toEqual(['328']);
+    });
+
+    it('un año sin CDP muestra «sin resultados», no un error', () => {
+      component.obtenerNumeroDisponibilidad('2031');
+      expect(component.cdpsSinResultados).toBe(true);
+      expect(component.errorCdps).toBe(false);
+    });
+
+    it('un año con solo CDP agotados también es «sin resultados»', () => {
+      jest.spyOn(cdps(), 'get').mockReturnValue(
+        of({ Status: 200, Data: [{ numero_disponibilidad: '1', estadocdp: 'AGOTADO' }] })
+      );
+      component.obtenerNumeroDisponibilidad('2010');
+      expect(component.cdpsSinResultados).toBe(true);
+    });
+
+    it('un 404 es «sin resultados»; otra falla del servicio es un error', () => {
+      jest.spyOn(cdps(), 'get').mockReturnValue(throwError(() => ({ status: 404 })));
+      component.obtenerNumeroDisponibilidad('2031');
+      expect(component.cdpsSinResultados).toBe(true);
+      expect(component.errorCdps).toBe(false);
+
+      jest.spyOn(cdps(), 'get').mockReturnValue(throwError(() => ({ status: 502 })));
+      component.obtenerNumeroDisponibilidad('2026');
+      expect(component.cdpsSinResultados).toBe(false);
+      expect(component.errorCdps).toBe(true);
     });
   });
 
