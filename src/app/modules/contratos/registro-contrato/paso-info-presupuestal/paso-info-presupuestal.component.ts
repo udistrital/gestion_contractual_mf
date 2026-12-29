@@ -2,6 +2,7 @@ import {
   ChangeDetectorRef,
   Component,
   effect,
+  inject,
   input,
   OnDestroy,
   OnInit,
@@ -9,10 +10,11 @@ import {
   signal,
 } from '@angular/core';
 import { AbstractControl, FormBuilder, ValidationErrors, Validators } from '@angular/forms';
-import { finalize, firstValueFrom, Subject } from 'rxjs';
+import { defer, finalize, firstValueFrom, Subject } from 'rxjs';
 import { takeUntil, distinctUntilChanged } from 'rxjs/operators';
 import { CdpsService } from 'src/app/services/cdps.service';
 import { ParametrosService } from 'src/app/services/parametros.service';
+import { VigenciaService } from 'src/app/services/vigencia.service';
 import { environment } from 'src/environments/environment';
 import { aFechaCrud } from 'src/app/utils/fechas-crud';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
@@ -117,7 +119,10 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
 
   showCambioMonedaFields = false;
 
-  vigencias: any[] = [{ value: '2024', viewValue: '2024' }];
+  vigencias: { value: string; viewValue: string }[] = [];
+  cdpsSinResultados = false;
+  errorCdps = false;
+  private readonly vigenciaService = inject(VigenciaService);
 
   cdps: CDPItem[] = [];
 
@@ -138,6 +143,13 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   cargoIdOrdenador: number | null = null;
   idSicapitalOrdenador: number | null = null;
   ordenadorGastoId: number | null = null;
+  ordenadorArgoId: number | null = null;
+  private nombreOrdenadorGuardado: string | null = null;
+  ordenadorCambio = false;
+  ordenadorPorCargoLegado = false;
+  ordenadorVigente: { id: number; nombre: string } | null = null;
+  private secuenciaOrdenador = 0;
+  private rolesListos: Promise<boolean> = Promise.resolve(false);
   loadedData = signal<boolean>(false);
   private contratoCargadoId: number = 0;
   private cargandoPresupuestal: boolean = false;
@@ -165,10 +177,11 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    this.cargarVigencias();
     this.cargarCDPs();
     this.setupVigenciaListener();
     this.setupCdpListener();
-    this.CargarRolOrdenadores();
+    this.rolesListos = this.CargarRolOrdenadores().catch(() => false);
     this.loadInitialData();
 
     this.form.get('tipoMoneda')?.valueChanges.subscribe((id_moneda) => {
@@ -178,8 +191,14 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     });
 
     this.form.get('ordenadorGasto')?.valueChanges.subscribe((rol) => {
+      // La carga del contrato fija el cargo con emitEvent: false.
+      this.secuenciaOrdenador++;
+      this.ordenadorArgoId = null;
+      this.nombreOrdenadorGuardado = null;
+      this.ordenadorCambio = false;
+      this.ordenadorPorCargoLegado = false;
+      this.ordenadorVigente = null;
       if (rol) {
-        console.log('Si se llama a la función con el rol' + Number(rol));
         this.CargarOrdenadorActuales(Number(rol));
       }
     });
@@ -350,8 +369,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
             next: (response: any) => {
               const data = response?.Data?.[0];
               if (data && data.ordenador_argo_id) {
-                this.ordenadorGastoId = Number(data.ordenador_argo_id);
-                this.setOrdenadorGuardado();
+                this.cargarOrdenadorGuardado(data);
               }
             },
             error: () => {
@@ -377,7 +395,93 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   }
 
   private setOrdenadorGuardado() {
-    this.form.get('ordenadorGasto')?.setValue(this.ordenadorGastoId)
+    if (this.ordenadorGastoId == null) return;
+    this.form.get('ordenadorGasto')?.setValue(this.ordenadorGastoId, { emitEvent: false });
+    if (this.nombreOrdenadorGuardado) {
+      this.form.get('nombreOrdenador')?.setValue(this.nombreOrdenadorGuardado);
+    }
+  }
+
+  private async cargarOrdenadorGuardado(fila: { ordenador_argo_id?: number | null; fecha_creacion?: string }): Promise<void> {
+    const secuencia = ++this.secuenciaOrdenador;
+    const valor = Number(fila.ordenador_argo_id);
+    const [ordenador, rolesCargados] = await Promise.all([
+      Promise.resolve()
+        .then(() => firstValueFrom(this.ordenadoresSupervisoresMidService.getOrdenadorPorId(valor)))
+        .then((r: any) => (r?.Data && !Array.isArray(r.Data) ? r.Data : r?.Data?.[0]) ?? null)
+        .catch(() => null),
+      this.rolesListos,
+    ]);
+    if (secuencia !== this.secuenciaOrdenador) return;
+    const dia = (fecha: unknown) => String(fecha ?? '').slice(0, 10);
+    const registradoEl = dia(fila.fecha_creacion);
+    const vigenteAlRegistrar =
+      ordenador?.rol_id != null &&
+      !!registradoEl &&
+      dia(ordenador.fecha_inicio) <= registradoEl &&
+      registradoEl <= (dia(ordenador.fecha_fin) || '9999-12-31');
+    const esCargo = this.ordenadores.some((o) => Number(o.Id) === valor);
+    const esOrdenador = ordenador?.rol_id != null && (vigenteAlRegistrar || (rolesCargados && !esCargo));
+    if (!esOrdenador && !esCargo) return;
+    const cargo = esOrdenador ? Number(ordenador.rol_id) : valor;
+
+    this.ordenadorGastoId = cargo;
+    this.ordenadorArgoId = esOrdenador ? valor : null;
+    this.nombreOrdenadorGuardado = esOrdenador ? (ordenador?.nombre_ordenador ?? null) : null;
+    this.ordenadorCambio = false;
+    this.ordenadorPorCargoLegado = !esOrdenador;
+    this.ordenadorVigente = null;
+    this.setOrdenadorGuardado();
+
+    if (!esOrdenador) {
+      await this.usarOrdenadorVigente(cargo, secuencia);
+    } else if (!this.viewMode()) {
+      await this.avisarOrdenadorVigente(cargo, secuencia);
+    }
+    this.cdRef.detectChanges();
+  }
+
+  private async vigenteDelCargo(cargo: number): Promise<{ id: number; nombre: string } | null> {
+    const respuesta: any = await firstValueFrom(this.ordenadoresSupervisoresMidService.getOrdenadorActuales(cargo)).catch(
+      () => null
+    );
+    const vigente = respuesta?.Status === 200 ? respuesta?.Data?.[0] : null;
+    const id = Number(vigente?.id);
+    return Number.isFinite(id) && id > 0 ? { id, nombre: vigente.nombre_ordenador ?? '' } : null;
+  }
+
+  private async usarOrdenadorVigente(cargo: number, secuencia: number): Promise<void> {
+    const vigente = await this.vigenteDelCargo(cargo);
+    if (secuencia !== this.secuenciaOrdenador || !vigente) return;
+    if (vigente.id !== this.ordenadorArgoId) {
+      this.ordenadorCambio = !this.viewMode();
+      this.ordenadorArgoId = vigente.id;
+      this.form.get('nombreOrdenador')?.setValue(vigente.nombre);
+    }
+  }
+
+  private async avisarOrdenadorVigente(cargo: number, secuencia: number): Promise<void> {
+    const vigente = await this.vigenteDelCargo(cargo);
+    if (secuencia !== this.secuenciaOrdenador || !vigente) return;
+    this.ordenadorVigente = vigente.id !== this.ordenadorArgoId ? vigente : null;
+  }
+
+  actualizarOrdenador(): void {
+    if (!this.ordenadorVigente || this.viewMode()) return;
+    this.ordenadorArgoId = this.ordenadorVigente.id;
+    this.form.get('nombreOrdenador')?.setValue(this.ordenadorVigente.nombre);
+    this.ordenadorVigente = null;
+    this.cdRef.detectChanges();
+  }
+
+  private async llaveOrdenador(rol: number | null): Promise<number | null> {
+    if (this.ordenadorArgoId) return this.ordenadorArgoId;
+    if (!rol) return null;
+    const respuesta: any = await firstValueFrom(this.ordenadoresSupervisoresMidService.getOrdenadorActuales(rol)).catch(
+      () => null
+    );
+    const id = Number(respuesta?.Status === 200 ? respuesta?.Data?.[0]?.id : NaN);
+    return Number.isFinite(id) && id > 0 ? id : null;
   }
 
   /** En modo visualización el formulario queda en solo lectura. */
@@ -390,6 +494,17 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   async guardarYContinuar() {
     if (!this.form.valid) {
       this.form.markAllAsTouched();
+      return;
+    }
+
+    const sinAsociar = this.cdpsSinAsociar();
+    if (sinAsociar.length > 0) {
+      const numeros = sinAsociar.map((cdp) => cdp.numero_disponibilidad).join(', ');
+      this.alertService.showErrorAlert(
+        `${sinAsociar.length === 1 ? 'El CDP ' + numeros + ' no está asociado' : 'Los CDP ' + numeros + ' no están asociados'} al contrato. ` +
+          'Use «Asociar CDP» para asociarlo o quítelo de la tabla antes de continuar.',
+        'CDP sin asociar'
+      );
       return;
     }
 
@@ -414,10 +529,18 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       const contratoId = this.contratoGeneral()?.id as number;
 
       this.ordenadorGastoId = raw.ordenadorGasto as number;
+      const llaveOrdenador = await this.llaveOrdenador(this.ordenadorGastoId ? Number(this.ordenadorGastoId) : null);
+      if (!llaveOrdenador) {
+        this.alertService.showErrorAlert(
+          'No se pudo identificar el ordenador del gasto del cargo seleccionado. Vuelva a elegir el cargo.',
+          'Ordenador del gasto'
+        );
+        return;
+      }
 
       // Preparar datos para el POST de OrdenadorContrato
       const ordenadorContratoData: OrdenadorContratoData = {
-        ordenador_argo_id: this.ordenadorGastoId ? Number(this.ordenadorGastoId) : null,
+        ordenador_argo_id: llaveOrdenador,
         // No vienen del formulario: sin valor no se envían, un null en el PUT borra lo guardado.
         ...(this.idSicapitalOrdenador ? { ordenador_sicapital_id: Number(this.idSicapitalOrdenador) } : {}),
         ...(this.documentoIdentidadOrdenador ? { documento_identidad: this.documentoIdentidadOrdenador } : {}),
@@ -447,6 +570,9 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       await firstValueFrom(
         this.contratoGeneralCrudService.put(contratoId, formData)
       );
+      this.ordenadorArgoId = llaveOrdenador;
+      this.ordenadorCambio = false;
+      this.ordenadorPorCargoLegado = false;
 
       await this.actualizarValoresATomar();
 
@@ -559,10 +685,39 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       .get('vigencia')
       ?.valueChanges.pipe(takeUntil(this.destroy$), distinctUntilChanged())
       .subscribe((vigencia) => {
+        this.descartarCdpsSinAsociar();
         if (vigencia) {
           this.obtenerNumeroDisponibilidad(vigencia);
         }
       });
+  }
+
+  private cargarVigencias() {
+    defer(() => this.vigenciaService.vigencias())
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (anios) => {
+          this.vigencias = anios.map((anio) => ({ value: anio, viewValue: anio }));
+          this.cdRef.detectChanges();
+        },
+        error: (error) => console.error('Error loading vigencias:', error),
+      });
+  }
+
+  private estaAsociado(cdp: CDP): boolean {
+    return this.cdpsContrato.some(
+      (guardado) =>
+        Number(guardado.numero_cdp_id) === parseInt(cdp.numero_disponibilidad, 10) &&
+        (guardado.vigencia_cdp_id == null || Number(guardado.vigencia_cdp_id) === Number(cdp.vigencia))
+    );
+  }
+
+  private descartarCdpsSinAsociar() {
+    const asociados = this.selectedCDP.filter((cdp) => this.estaAsociado(cdp));
+    if (asociados.length === this.selectedCDP.length) return;
+    this.selectedCDP = asociados;
+    this.cdpsService.updateLocalCDP(this.selectedCDP);
+    this.updateValorAcumulado();
   }
 
   setupCdpListener() {
@@ -580,6 +735,8 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   obtenerNumeroDisponibilidad(vigencia: string) {
     this.isLoading = true;
     this.cdps = [];
+    this.cdpsSinResultados = false;
+    this.errorCdps = false;
     this.form.get('cdp')?.reset();
 
     this.cdpsService
@@ -598,7 +755,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
           if (response.Status === 200) {
             const uniqueCDPs = new Map<string, CDPData>();
 
-            response.Data.forEach((cdp: CDPData) => {
+            (response.Data || []).forEach((cdp: CDPData) => {
               if (
                 cdp.estadocdp !== 'AGOTADO' &&
                 !uniqueCDPs.has(cdp.numero_disponibilidad)
@@ -613,13 +770,19 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
             }));
 
             this.sortCDPs();
-
+            this.cdpsSinResultados = uniqueCDPs.size === 0;
           } else {
+            this.errorCdps = true;
             console.error('Error loading CDPs:', response.Message);
           }
         },
         error: (error) => {
-          console.error('Error loading CDPs:', error);
+          if (error?.status === 404) {
+            this.cdpsSinResultados = true;
+          } else {
+            this.errorCdps = true;
+            console.error('Error loading CDPs:', error);
+          }
         },
       });
   }
@@ -659,6 +822,18 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       });
   }
 
+  /** CDP de la tabla que aún no están guardados en el CRUD para este contrato. */
+  cdpsSinAsociar(): CDP[] {
+    return this.selectedCDP.filter(
+      (cdp) =>
+        !this.cdpsContrato.some(
+          (guardado) =>
+            Number(guardado.numero_cdp_id) === parseInt(cdp.numero_disponibilidad, 10) &&
+            (guardado.vigencia_cdp_id == null || Number(guardado.vigencia_cdp_id) === Number(cdp.vigencia))
+        )
+    );
+  }
+
   removeSelectedCDPsFromList() {
     this.cdps = this.cdps.filter(
       (cdp) =>
@@ -684,14 +859,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       this.cdpsService.updateLocalCDP(this.selectedCDP);
 
       // Filtrar solo los CDPs que aún no han sido persistidos en el CRUD para este contrato
-      const cdpsNuevos = this.selectedCDP.filter(
-        (cdp) =>
-          !this.cdpsContrato.some(
-            (guardado) =>
-              Number(guardado.numero_cdp_id) ===
-              parseInt(cdp.numero_disponibilidad, 10)
-          )
-      );
+      const cdpsNuevos = this.cdpsSinAsociar();
 
       if (cdpsNuevos.length > 0) {
         const cdpsGuardarCrud: CDPContratoCRUD[] = cdpsNuevos.map((cdp) => ({
@@ -841,12 +1009,14 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     this.ordenadoresSupervisoresMidService
       .getOrdenadorActuales(rol)
       .subscribe(async (response: any) => {
-        console.log('Respuesta de ordenadores', response);
-        if (response.Status === 200) {
+        if (response.Status === 200 && response.Data?.[0]) {
+          const id = Number(response.Data[0].id);
+          this.ordenadorArgoId = Number.isFinite(id) && id > 0 ? id : null;
           this.form
             .get('nombreOrdenador')
             ?.setValue(response.Data[0].nombre_ordenador);
         } else {
+          this.ordenadorArgoId = null;
           this.form.get('ordenadorGasto')?.reset();
           this.form.get('nombreOrdenador')?.reset();
           this.alertService.showErrorAlert(

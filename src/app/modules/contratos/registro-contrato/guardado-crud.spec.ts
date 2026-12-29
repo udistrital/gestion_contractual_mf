@@ -251,7 +251,10 @@ describe('Guardado de los pasos con el CRUD', () => {
             provide: OrdenadoresSupervisoresContratacionMidService,
             useValue: {
               getRolOrdenadores: jest.fn().mockReturnValue(of({ Status: 200, Data: [] })),
-              getOrdenadorActuales: jest.fn().mockReturnValue(of({ Status: 200, Data: [{ nombre_ordenador: 'Ordenador' }] })),
+              getOrdenadorActuales: jest
+                .fn()
+                .mockReturnValue(of({ Status: 200, Data: [{ id: '203', rol_id: '3', nombre_ordenador: 'Ordenador' }] })),
+              getOrdenadorPorId: jest.fn().mockReturnValue(throwError(() => ({ status: 404 }))),
             },
           },
         ],
@@ -287,7 +290,7 @@ describe('Guardado de los pasos con el CRUD', () => {
       await component.guardarYContinuar();
       expect(crud['putOrdenadorContrato']).toHaveBeenCalledWith(
         7,
-        expect.objectContaining({ ordenador_argo_id: 3, contrato_general_id: { id: 42 } })
+        expect.objectContaining({ ordenador_argo_id: 203, contrato_general_id: { id: 42 } })
       );
       expect(crud['postOrdenadorContrato']).not.toHaveBeenCalled();
       expect(crud['put']).toHaveBeenCalledWith(42, expect.any(Object));
@@ -312,7 +315,7 @@ describe('Guardado de los pasos con el CRUD', () => {
       await montar([]);
       await component.guardarYContinuar();
       expect(crud['postOrdenadorContrato']).toHaveBeenCalledWith(
-        expect.objectContaining({ ordenador_argo_id: 3, contrato_general_id: { id: 42 } })
+        expect.objectContaining({ ordenador_argo_id: 203, contrato_general_id: { id: 42 } })
       );
       expect(crud['putOrdenadorContrato']).not.toHaveBeenCalled();
     });

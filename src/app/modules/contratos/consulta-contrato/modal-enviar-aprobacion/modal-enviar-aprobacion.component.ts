@@ -5,6 +5,8 @@ import { ContratoGeneral } from 'src/app/types/types';
 
 export interface ModalEnviarAprobacionData {
   contrato: ContratoGeneral;
+  /** Quién revisa a continuación: el jefe (Rectoría) o el supervisor (IDEXUD). Por defecto, el jefe. */
+  destino?: 'jefe' | 'supervisor';
   /**
    * Envío del contrato (minuta vigente y cambio de estado). Si viene, el modal
    * sigue abierto mientras se ejecuta y solo se cierra si termina bien. Si falla,
@@ -38,6 +40,10 @@ export class ModalEnviarAprobacionComponent {
     public dialogRef: MatDialogRef<ModalEnviarAprobacionComponent>,
     @Inject(MAT_DIALOG_DATA) public data: ModalEnviarAprobacionData
   ) {}
+
+  get paraSupervisor(): boolean {
+    return this.data?.destino === 'supervisor';
+  }
 
   get numeroContrato(): string {
     const c = this.data?.contrato;

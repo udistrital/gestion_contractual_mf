@@ -31,6 +31,7 @@ import {
   EVENTOS,
   Evento,
   TransicionEstado,
+  esFirmaDelJefe,
   eventosDisponibles,
   pasosDeAprobacion,
   rolEnTurno,
@@ -40,6 +41,7 @@ import {
   ModalMotivosRechazoComponent,
   ResultadoModalMotivos,
 } from '../revision-contrato/modal-motivos-rechazo/modal-motivos-rechazo.component';
+import { textosMensaje } from 'src/app/utils/rolesEstados';
 import { UserService } from 'src/app/services/user.service';
 import {
   Observable,
@@ -74,6 +76,7 @@ import {
   PermisoEdicionService,
   puedeEditarContrato,
 } from 'src/app/services/permiso-edicion.service';
+import { AmparosRequeridosService } from 'src/app/services/amparos-requeridos.service';
 
 export const FORMATO_LOCAL_FECHA = {
   parse: {
@@ -93,7 +96,7 @@ export interface PestanaEstado {
   count: number;
 }
 
-export type RolConsulta = 'JEFE' | 'ABOGADO' | 'ORDENADOR' | 'PROVEEDOR';
+export type RolConsulta = 'JEFE' | 'ABOGADO' | 'ORDENADOR' | 'PROVEEDOR' | 'SUPERVISOR';
 
 @Component({
   selector: 'app-consulta-contrato',
@@ -124,6 +127,7 @@ export class ConsultaContratoComponent implements OnInit {
   private readonly creadores = new Map<number, number | null>();
   private readonly permisoEdicion = inject(PermisoEdicionService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly amparosRequeridos = inject(AmparosRequeridosService);
   documentoUsuario: string = '';
 
   // Control de Rol y Modo Pruebas
@@ -306,6 +310,8 @@ export class ConsultaContratoComponent implements OnInit {
       this.rolActivo = 'ORDENADOR';
     } else if (algun('ABOGADO_CONTRATACION_RECTOR', 'ABOGADO_CONTRATACION_IDEXUD')) {
       this.rolActivo = 'ABOGADO';
+    } else if (algun('SUPERVISOR')) {
+      this.rolActivo = 'SUPERVISOR';
     } else if (algun('PROVEEDOR', 'CONTRATISTA')) {
       this.rolActivo = 'PROVEEDOR';
     } else {
@@ -514,7 +520,7 @@ export class ConsultaContratoComponent implements OnInit {
       return 'VoBo Jefatura';
     }
     if (estadoInternoId === environment.ESTADOS_INTERNOS.EN_REVISION_JEFE) {
-      return 'Por aprobar';
+      return this.esContratoDeFirmaDelJefe(contrato) ? 'Por firmar' : 'Por aprobar';
     }
     if (estadoInternoId === environment.ESTADOS_INTERNOS.RECHAZADO) {
       return 'Rechazado';
@@ -523,9 +529,11 @@ export class ConsultaContratoComponent implements OnInit {
       return 'Borrador';
     }
 
+    // `estado_parametro` es el nombre del estado general que el MID entrega junto a su id.
     const rawNombre =
       contrato?.estados?.nombre_estado ||
       contrato?.estados?.estado_nombre ||
+      contrato?.estados?.estado_parametro ||
       (contrato as any)?.estado_nombre;
 
     if (rawNombre && isNaN(Number(rawNombre))) {
@@ -564,6 +572,21 @@ export class ConsultaContratoComponent implements OnInit {
 
   esContratoPorAprobar(contrato: ContratoGeneral): boolean {
     return this.getEstadoInternoId(contrato) === environment.ESTADOS_INTERNOS.EN_REVISION_JEFE;
+  }
+
+  /** El paso del jefe en el estado del contrato es firmar la minuta (IDEXUD), no darle el VoBo. */
+  esContratoDeFirmaDelJefe(contrato: ContratoGeneral): boolean {
+    return esFirmaDelJefe(Number(contrato.unidad_ejecutora_id), this.estadoParaFlujo(contrato));
+  }
+
+  /** Hay al menos un contrato seleccionado al que el VoBo masivo puede aplicarse. */
+  get haySeleccionAprobable(): boolean {
+    return this.seleccionContratos.selected.some((c) => !this.esContratoDeFirmaDelJefe(c));
+  }
+
+  /** Hay contratos seleccionados cuya firma del jefe solo se registra desde «Revisar Contrato». */
+  get haySeleccionDeFirma(): boolean {
+    return this.seleccionContratos.selected.some((c) => this.esContratoDeFirmaDelJefe(c));
   }
 
   get contratosPorAprobarVisibles(): ContratoGeneral[] {
@@ -793,6 +816,8 @@ export class ConsultaContratoComponent implements OnInit {
       rolesAEvaluar = ['ORDENADOR_DEL_GASTO'];
     } else if (this.rolActivo === 'PROVEEDOR') {
       rolesAEvaluar = ['PROVEEDOR', 'CONTRATISTA'];
+    } else if (this.rolActivo === 'SUPERVISOR') {
+      rolesAEvaluar = ['SUPERVISOR'];
     } else if (this.rolActivo === 'JEFE') {
       const rolesJefe = (this.roles || []).filter((r) =>
         ['JEFE_CONTRATACION_RECTOR', 'JEFE_CONTRATACION_IDEXUD'].includes(r)
@@ -904,6 +929,7 @@ export class ConsultaContratoComponent implements OnInit {
   /** Eventos de la máquina de estados que habilitan cada acción del listado. */
   private static readonly EVENTOS_POR_ACCION: { [accion: string]: Evento[] } = {
     'Enviar Aprobación Jefe OC': [EVENTOS.ENVIAR_A_JEFE],
+    'Enviar Revisión Supervisor': [EVENTOS.ENVIAR_A_SUPERVISOR],
     Declinar: [EVENTOS.DECLINAR],
     'Continuar sin Aprobación': [EVENTOS.CONTINUAR_SIN_APROBACION],
     'Tomar para Firma': [EVENTOS.TOMAR_PARA_FIRMA],
@@ -916,6 +942,8 @@ export class ConsultaContratoComponent implements OnInit {
       EVENTOS.RECHAZAR,
       EVENTOS.ENVIAR_A_ORDENADOR,
       EVENTOS.ENVIAR_A_CONTRATISTA,
+      EVENTOS.ENVIAR_A_ABOGADO,
+      EVENTOS.ENVIAR_A_FIRMA_JEFE,
     ],
   };
 
@@ -983,6 +1011,7 @@ export class ConsultaContratoComponent implements OnInit {
       'Ver Detalle': 'article',
       'Editar Contrato': 'edit',
       'Enviar Aprobación Jefe OC': 'send',
+      'Enviar Revisión Supervisor': 'send',
       'Ver Historial': 'info',
       Declinar: 'cancel',
       'Revisar Contrato': 'find_in_page',
@@ -1019,6 +1048,7 @@ export class ConsultaContratoComponent implements OnInit {
         break;
       }
       case 'Enviar Aprobación Jefe OC':
+      case 'Enviar Revisión Supervisor':
         this.abrirModalEnviarAprobacion(contrato);
         break;
       case 'Ver Historial':
@@ -1046,7 +1076,7 @@ export class ConsultaContratoComponent implements OnInit {
     const permitida = this.transicionContrato(contrato, EVENTOS.DECLINAR);
     if (!permitida) {
       this.alertService.showErrorAlert(
-        'Solo el abogado(a) de la unidad ejecutora puede declinar un contrato en Borrador o Rechazado.'
+        'No puede declinar este contrato: su rol o el estado del contrato no lo permiten.'
       );
       return;
     }
@@ -1198,23 +1228,34 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   /**
-   * Único camino a "En revisión del jefe": el abogado envía un contrato en
-   * Borrador o Rechazado. El modal sigue abierto mientras se genera y registra
-   * la minuta vigente y se registra el estado (enviarAprobacionJefe).
+   * El abogado(a) envía un contrato en Borrador o Rechazado: en Rectoría a revisión del jefe y en
+   * IDEXUD a revisión del supervisor. El modal sigue abierto mientras se genera y registra la
+   * minuta vigente y se registra el estado (enviarAprobacionJefe).
    */
   abrirModalEnviarAprobacion(contrato: ContratoGeneral): void {
+    // IDEXUD (E2, E19): el abogado(a) envía la minuta a revisión del supervisor.
+    const envioSupervisor = this.transicionContrato(contrato, EVENTOS.ENVIAR_A_SUPERVISOR);
     const dialogRef = this.dialog.open(ModalEnviarAprobacionComponent, {
       width: '640px',
       maxWidth: '92vw',
       disableClose: false,
       data: {
         contrato,
+        destino: envioSupervisor ? 'supervisor' : 'jefe',
         enviar: (observacion: string) => this.enviarAprobacionJefe(contrato, observacion),
       },
     });
 
     dialogRef.afterClosed().subscribe((res: ModalEnviarAprobacionResultado) => {
       if (!res?.confirmado || !res.enviado) return;
+      if (envioSupervisor) {
+        this.marcarEstado(contrato, envioSupervisor.transicion, res.observacion);
+        this.actualizarMetricasYAlertas();
+        this.alertService.showSuccessAlert(
+          'El contrato fue enviado para revisión del supervisor con éxito.'
+        );
+        return;
+      }
       if (!contrato.estados) {
         contrato.estados = {};
       }
@@ -1232,11 +1273,11 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   /**
-   * Envía el contrato al jefe: primero la minuta vigente (se genera, se sube,
-   * se registra y se desactivan las anteriores; decisión del líder técnico,
-   * #405) y solo entonces el cambio de estado. Si la minuta falla, el contrato
-   * no se envía. Los errores llegan al modal con el `mensaje` para el usuario;
-   * aquí no se lanzan alertas porque quedarían detrás del diálogo.
+   * Envía el contrato a revisión (Rectoría: al jefe; IDEXUD: al supervisor): primero la
+   * minuta vigente (se genera, se sube, se registra y se desactivan las anteriores;
+   * decisión del líder técnico, #405) y solo entonces el cambio de estado. Si la minuta
+   * falla, el contrato no se envía. Los errores llegan al modal con el `mensaje` para el
+   * usuario; aquí no se lanzan alertas porque quedarían detrás del diálogo.
    */
   enviarAprobacionJefe(contrato: ContratoGeneral, observacion: string): Observable<void> {
     const contratoId = contrato.id as number;
@@ -1244,36 +1285,46 @@ export class ConsultaContratoComponent implements OnInit {
 
     // El rol y el estado destino salen de la máquina de estados de la unidad del contrato.
     // Se valida antes de generar la minuta para no registrar documentos de un envío no permitido.
-    const permitida = this.transicionContrato(contrato, EVENTOS.ENVIAR_A_JEFE);
+    const permitida =
+      this.transicionContrato(contrato, EVENTOS.ENVIAR_A_JEFE) ??
+      this.transicionContrato(contrato, EVENTOS.ENVIAR_A_SUPERVISOR);
     if (!permitida) {
       return throwError(() => ({
         mensaje:
-          'Solo el abogado(a) de la unidad ejecutora puede enviar el contrato a aprobación desde Borrador o Rechazado.',
+          'No puede enviar este contrato a revisión: su rol o el estado del contrato no lo permiten.',
       }));
     }
     const { rol: rolUsuario, transicion } = permitida;
-    const motivo = observacion || 'Envío a revisión y aprobación de Jefatura';
+    const motivo =
+      observacion ||
+      (transicion.evento === EVENTOS.ENVIAR_A_SUPERVISOR
+        ? 'Envío a revisión del supervisor'
+        : 'Envío a revisión y aprobación de Jefatura');
 
-    return this.minutaDocumentoService
-      .registrarMinutaVigente(contratoId, usuarioId, rolUsuario)
-      .pipe(
-        catchError((error: unknown) =>
-          throwError(() => ({
-            mensaje: `${MENSAJES_MINUTA.envioBloqueado} ${mensajeDeErrorMinuta(error)}`,
-          }))
-        ),
-        switchMap(() =>
-          this.registrarTransiciones(contratoId, rolUsuario, [transicion], motivo).pipe(
-            catchError((err: unknown) => {
-              console.error('Error al persistir estado en backend:', err);
-              return throwError(() => ({
-                mensaje: motivoDelMid(err, 'No fue posible enviar el contrato para aprobación.'),
-              }));
-            })
-          )
-        ),
-        map(() => undefined)
-      );
+    return this.amparosRequeridos.motivoBloqueo(contratoId).pipe(
+      switchMap((bloqueo) =>
+        bloqueo
+          ? throwError(() => ({ mensaje: bloqueo }))
+          : this.minutaDocumentoService.registrarMinutaVigente(contratoId, usuarioId, rolUsuario).pipe(
+              catchError((error: unknown) =>
+                throwError(() => ({
+                  mensaje: `${MENSAJES_MINUTA.envioBloqueado} ${mensajeDeErrorMinuta(error)}`,
+                }))
+              )
+            )
+      ),
+      switchMap(() =>
+        this.registrarTransiciones(contratoId, rolUsuario, [transicion], motivo).pipe(
+          catchError((err: unknown) => {
+            console.error('Error al persistir estado en backend:', err);
+            return throwError(() => ({
+              mensaje: motivoDelMid(err, 'No fue posible enviar el contrato para aprobación.'),
+            }));
+          })
+        )
+      ),
+      map(() => undefined)
+    );
   }
 
   abrirModalAprobacionMasiva(): void {
@@ -1294,10 +1345,22 @@ export class ConsultaContratoComponent implements OnInit {
       // Por contrato, la aprobación del jefe y el envío encadenado (C4+C6 / E4+E6).
       const plan = seleccionados.map((c) => {
         const rol = this.rolEnTurnoContrato(c);
-        const pasos = rol
-          ? pasosDeAprobacion(Number(c.unidad_ejecutora_id), this.estadoParaFlujo(c), rol)
-          : [];
-        return { contrato: c, rol, transiciones: pasos, motivo, observacion: res.observacion };
+        const unidad = Number(c.unidad_ejecutora_id);
+        const estado = this.estadoParaFlujo(c);
+        // Si el paso exige cargar un archivo (la firma del jefe de IDEXUD, E16), no se registra
+        // en bloque: sin la minuta firmada el contrato quedaría cerrado sin su firma.
+        const exigeArchivo = Boolean(textosMensaje[unidad]?.[rol]?.[estado]?.requiereArchivo);
+        const pasos = rol && !exigeArchivo ? pasosDeAprobacion(unidad, estado, rol) : [];
+        return {
+          contrato: c,
+          rol,
+          transiciones: pasos,
+          motivo,
+          observacion: res.observacion,
+          exclusion: exigeArchivo
+            ? 'requiere cargar la minuta firmada; apruébelo desde «Revisar Contrato»'
+            : undefined,
+        };
       });
       this.ejecutarMasiva(plan, {
         exito: (n) => `Se ha registrado el VoBo oficial para ${n} contrato(s) satisfactoriamente.`,
@@ -1354,6 +1417,8 @@ export class ConsultaContratoComponent implements OnInit {
     if (!contrato.estados) contrato.estados = {};
     contrato.estados.estado_interno_parametro_id = transicion.destino;
     contrato.estados.estado_parametro_id = transicion.estadoGeneral;
+    // Los nombres que trajo la consulta son del estado anterior: se vuelven a calcular.
+    contrato.estados.estado_parametro = undefined;
     contrato.estados.nombre_estado = undefined;
     contrato.estados.nombre_estado = this.getEstadoNombre(contrato);
     if (observacion) contrato.observaciones = observacion;
@@ -1370,6 +1435,8 @@ export class ConsultaContratoComponent implements OnInit {
       transiciones: TransicionEstado[];
       motivo: string;
       observacion?: string;
+      /** Por qué se excluye el contrato, si no es porque la máquina de estados no lo permite. */
+      exclusion?: string;
     }>,
     textos: { exito: (n: number) => string; error: string }
   ): void {
@@ -1423,7 +1490,10 @@ export class ConsultaContratoComponent implements OnInit {
         const lineas = [
           ...fallidos.map((r) => `${etiqueta(r.contrato)}: ${r.motivo}`),
           ...excluidos.map(
-            (p) => `${etiqueta(p.contrato)}: la acción no está permitida en su estado o unidad ejecutora`
+            (p) =>
+              `${etiqueta(p.contrato)}: ${
+                p.exclusion ?? 'la acción no está permitida en su estado o unidad ejecutora'
+              }`
           ),
         ];
         this.alertService.showErrorAlert(

@@ -29,6 +29,9 @@ import {
 } from "src/app/services/ordenadores-supervisores-contratacion-mid.service";
 import {firstValueFrom} from "rxjs";
 
+export const MENSAJE_SUPERVISOR_REPETIDO =
+  'No se puede asignar la misma persona como supervisor 1 y supervisor 2. Seleccione otro supervisor o remueva el duplicado.';
+
 @Component({
     selector: 'app-paso-supervisores',
     templateUrl: './paso-supervisores.component.html',
@@ -160,7 +163,7 @@ export class PasoSupervisoresComponent implements OnInit {
 
               if (depId) {
                 this.dependenciasGuardadasSupervisor[index] = dependenciaGuardada(depId, supervisor.dependencia_legado);
-                this.cargarSupervisor(String(depId), index);
+                this.cargarSupervisor(String(depId), index, true);
                 this.cargarNombreDependencia(depId, 'supervisor', index);
               }
 
@@ -246,6 +249,11 @@ export class PasoSupervisoresComponent implements OnInit {
       return;
     }
 
+    if (this.supervisoresRepetidos()) {
+      this.alertService.showErrorAlert(MENSAJE_SUPERVISOR_REPETIDO, 'Supervisor repetido');
+      return;
+    }
+
     this.guardando.set(true);
     try {
       const supervisoresArray = this.getSupervisoresFormArray();
@@ -257,7 +265,7 @@ export class PasoSupervisoresComponent implements OnInit {
         // Las columnas numéricas del CRUD se envían como enteros (null si no hay valor).
         const entero = (valor: unknown): number | null =>
           valor === null || valor === undefined || valor === '' ? null : Number(valor);
-        const documento = entero(this.supervisorLegacy[i].documento);
+        const documento = entero(this.supervisorLegacy[i]?.documento);
         // cargo_id y el documento no vienen del formulario: sin valor no se envían,
         // porque un null en el PUT borra lo guardado.
         const supervisorData: SupervisorToSave = {
@@ -335,6 +343,11 @@ export class PasoSupervisoresComponent implements OnInit {
       return;
     }
 
+    if (this.supervisoresRepetidos()) {
+      this.alertService.showErrorAlert(MENSAJE_SUPERVISOR_REPETIDO, 'Supervisor repetido');
+      return;
+    }
+
     this.nextStep.emit();
   }
 
@@ -391,7 +404,7 @@ export class PasoSupervisoresComponent implements OnInit {
     });
   }
 
-  private cargarSupervisor(dependenciaId: string, index: number): void {
+  private cargarSupervisor(dependenciaId: string, index: number, enCargaGuardada = false): void {
     if (!dependenciaId) return;
 
     const supervisor = this.getSupervisoresFormArray().at(index);
@@ -407,7 +420,15 @@ export class PasoSupervisoresComponent implements OnInit {
           if (response.Success && response.Data && response.Data.length > 0) {
             const supervisorData = response.Data[0];
 
-            this.supervisorLegacy[index] = { documento: supervisorData.documento };
+            if (!enCargaGuardada && this.esMismaPersonaQueOtro(index, supervisorData.documento, dependenciaId)) {
+              this.limpiarCamposSupervisor(supervisor, index);
+              supervisor.get('dependencia')?.setValue(null, { emitEvent: false });
+              this.alertService.showErrorAlert(MENSAJE_SUPERVISOR_REPETIDO, 'Supervisor repetido');
+              this.cdRef.detectChanges();
+              return;
+            }
+
+            this.supervisorLegacy[index] = { documento: String(supervisorData.documento ?? '') };
             supervisor.patchValue({
               nombre: supervisorData.nombre,
               cargo: supervisorData.cargo,
@@ -417,7 +438,7 @@ export class PasoSupervisoresComponent implements OnInit {
             }, { emitEvent: false });
           } else {
             // Limpiar campos si no hay respuesta
-            this.limpiarCamposSupervisor(supervisor);
+            this.limpiarCamposSupervisor(supervisor, index);
             this.alertService.showAlert(
               'No se encontró información del supervisor para la dependencia seleccionada',
               'Sin datos'
@@ -431,13 +452,13 @@ export class PasoSupervisoresComponent implements OnInit {
             'Ocurrió un error al cargar la información del supervisor',
             'Error'
           );
-          this.limpiarCamposSupervisor(supervisor);
+          this.limpiarCamposSupervisor(supervisor, index);
           this.cdRef.detectChanges();
         }
       });
   }
 
-  private limpiarCamposSupervisor(supervisorGroup: AbstractControl) {
+  private limpiarCamposSupervisor(supervisorGroup: AbstractControl, index: number) {
     supervisorGroup.patchValue({
       nombre: '',
       cargo: '',
@@ -446,7 +467,49 @@ export class PasoSupervisoresComponent implements OnInit {
       documento: ''
     }, { emitEvent: false });
 
-    this.supervisorLegacy = []
+    this.supervisorLegacy[index] = { documento: '' };
+  }
+
+  private documentoSupervisor(index: number): string {
+    return String(this.supervisorLegacy[index]?.documento ?? '').trim();
+  }
+
+  private dependenciaSupervisor(index: number): number | null {
+    const dep = Number(this.getSupervisoresFormArray().at(index)?.get('dependencia')?.value);
+    return Number.isInteger(dep) && dep > 0 ? dep : null;
+  }
+
+  private esMismaPersonaQueOtro(index: number, documento: unknown, dependenciaId?: unknown): boolean {
+    const doc = String(documento ?? '').trim();
+    const dep = Number(dependenciaId);
+    const total = this.getSupervisoresFormArray().length;
+    for (let j = 0; j < total; j++) {
+      if (j === index) continue;
+      const docOtro = this.documentoSupervisor(j);
+      if (doc && docOtro && doc === docOtro) return true;
+      if ((!doc || !docOtro) && Number.isInteger(dep) && dep > 0 && dep === this.dependenciaSupervisor(j)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  supervisoresRepetidos(): boolean {
+    const total = this.getSupervisoresFormArray().length;
+    for (let i = 0; i < total; i++) {
+      const docI = this.documentoSupervisor(i);
+      const depI = this.dependenciaSupervisor(i);
+      for (let j = i + 1; j < total; j++) {
+        const docJ = this.documentoSupervisor(j);
+        if (docI && docJ) {
+          if (docI === docJ) return true;
+        } else {
+          const depJ = this.dependenciaSupervisor(j);
+          if (depI !== null && depJ !== null && depI === depJ) return true;
+        }
+      }
+    }
+    return false;
   }
 
   /** Todas las dependencias activas (MID, Oikos); el selector tiene búsqueda. */
@@ -486,6 +549,7 @@ export class PasoSupervisoresComponent implements OnInit {
     }
     const supervisorGroup = this.crearSupervisorFormGroup();
     this.getSupervisoresFormArray().push(supervisorGroup);
+    this.supervisorLegacy.push({ documento: '' });
     const newIndex = this.getSupervisoresFormArray().length - 1;
     this.setupSupervisorListeners(newIndex);
   }
@@ -493,6 +557,9 @@ export class PasoSupervisoresComponent implements OnInit {
   eliminarSupervisor(index: number) {
     if (this.getSupervisoresFormArray().length > 1) {
       this.getSupervisoresFormArray().removeAt(index);
+      this.supervisorLegacy.splice(index, 1);
+      this.dependenciasGuardadasSupervisor.splice(index, 1);
+      this.cdRef.detectChanges();
     }
   }
 

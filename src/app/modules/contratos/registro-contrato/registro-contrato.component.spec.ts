@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { Location } from '@angular/common';
 import { Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
 import { ParametrosService } from 'src/app/services/parametros.service';
@@ -10,6 +10,7 @@ import { RolService } from 'src/app/services/rol.service';
 import { AlertService } from 'src/app/services/alert.service';
 import { PasoInfoGeneralComponent } from './paso-info-general/paso-info-general.component';
 import { RegistroContratoComponent } from './registro-contrato.component';
+import { AmparosRequeridosService, MENSAJE_FALTAN_AMPAROS } from 'src/app/services/amparos-requeridos.service';
 
 describe('RegistroContratoComponent', () => {
   let component: RegistroContratoComponent;
@@ -31,6 +32,46 @@ describe('RegistroContratoComponent', () => {
     fixture = TestBed.createComponent(RegistroContratoComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
+  });
+
+  describe('finalizar con póliza', () => {
+    const conContrato = (motivo: string | null) => {
+      const amparos = TestBed.inject(AmparosRequeridosService);
+      jest.spyOn(amparos, 'motivoBloqueo').mockReturnValue(of(motivo));
+      (component as any).contratoGeneral = { id: 9 };
+      return amparos;
+    };
+
+    it('sin amparos cuando aplica póliza no finaliza y muestra el motivo', async () => {
+      const amparos = conContrato(MENSAJE_FALTAN_AMPAROS);
+      const alerta = jest.spyOn(TestBed.inject(AlertService), 'showErrorAlert').mockImplementation(() => Promise.resolve() as any);
+      await component.finalizarRegistroContrato();
+      expect(amparos.motivoBloqueo).toHaveBeenCalledWith(9);
+      expect(alerta).toHaveBeenCalledWith(MENSAJE_FALTAN_AMPAROS, 'No se puede finalizar');
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
+    });
+
+    it('con amparos, o sin póliza, finaliza y vuelve a la consulta', async () => {
+      conContrato(null);
+      await component.finalizarRegistroContrato();
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/gestion-contractual/contratos/consultar']);
+    });
+
+    it('un doble clic mientras valida amparos no repite la consulta ni la navegación', async () => {
+      const amparos = TestBed.inject(AmparosRequeridosService);
+      const pendiente = new Subject<string | null>();
+      const spy = jest.spyOn(amparos, 'motivoBloqueo').mockReturnValue(pendiente.asObservable());
+      (component as any).contratoGeneral = { id: 9 };
+
+      const primero = component.finalizarRegistroContrato();
+      const segundo = component.finalizarRegistroContrato();
+      pendiente.next(null);
+      pendiente.complete();
+      await Promise.all([primero, segundo]);
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(mockRouter.navigate).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('should create', () => {

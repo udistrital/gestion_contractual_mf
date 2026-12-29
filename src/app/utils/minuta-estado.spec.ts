@@ -23,17 +23,21 @@ describe('minutaEditable (regla del 18/11 y revisión del PR)', () => {
     ['Firmado por el ordenador', E.FIRMADO_ORDENADOR],
     ['En firma del contratista', E.EN_FIRMA_CONTRATISTA],
     ['Firmado por el contratista', E.FIRMADO_CONTRATISTA],
-    ['Firmas completas', E.FIRMAS_COMPLETAS],
+    ['Minuta aprobada', E.MINUTA_APROBADA],
+    ['En validación de firma del supervisor (IDEXUD)', E.EN_VALIDACION_FIRMA_SUPERVISOR],
+    ['Validada por el supervisor (IDEXUD)', E.VALIDADA_SUPERVISOR],
   ])('%s → se muestra la minuta cargada', (_caso, estado) => {
     expect(minutaEditable(estado)).toBe(false);
   });
 
   it('cubre todos los estados internos del environment', () => {
     const cubiertos = [
-      E.BORRADOR, E.RECHAZADO, E.DECLINADO, E.EN_REVISION_JEFE, E.APROBADO_JEFE, E.EN_REVISION_ORDENADOR,
-      E.REVISADO_ORDENADOR, E.EN_FIRMA_ORDENADOR, E.FIRMADO_ORDENADOR, E.EN_FIRMA_CONTRATISTA,
-      E.FIRMADO_CONTRATISTA, E.FIRMAS_COMPLETAS,
+      E.BORRADOR, E.RECHAZADO, E.DECLINADO, E.EN_REVISION_JEFE, E.APROBADO_JEFE,
+      E.EN_FIRMA_ORDENADOR, E.FIRMADO_ORDENADOR, E.EN_FIRMA_CONTRATISTA,
+      E.FIRMADO_CONTRATISTA,
       E.ENVIADO_SIN_APROBACION, E.EN_REVISION_CONTRAPARTES, E.MINUTA_APROBADA,
+      E.EN_REVISION_SUPERVISOR, E.APROBADO_SUPERVISOR, E.EN_REVISION_ABOGADO, E.APROBADO_ABOGADO, E.FIRMADO_JEFE,
+      E.EN_VALIDACION_FIRMA_SUPERVISOR, E.VALIDADA_SUPERVISOR,
     ];
     expect(new Set(Object.values(E))).toEqual(new Set(cubiertos));
   });

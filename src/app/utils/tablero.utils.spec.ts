@@ -1,6 +1,26 @@
 import { contratoPrueba } from '../testing/contratos-prueba';
 import { environment } from 'src/environments/environment';
-import { DIAS_ALERTA_POR_ESTADO } from '../types/tablero.models';
+import { DIAS_ALERTA_POR_ESTADO, idEstadoInterno } from '../types/tablero.models';
+
+// Los estados nuevos de IDEXUD aún no existen en Parámetros (id 0): se simulan sus ids.
+jest.mock('src/environments/environment', () => {
+  const real = jest.requireActual('src/environments/environment').environment;
+  return {
+    environment: {
+      ...real,
+      ESTADOS_INTERNOS: {
+        ...real.ESTADOS_INTERNOS,
+        EN_REVISION_SUPERVISOR: 99001,
+        APROBADO_SUPERVISOR: 99002,
+        EN_REVISION_ABOGADO: 99003,
+        APROBADO_ABOGADO: 99004,
+        FIRMADO_JEFE: 99005,
+        EN_VALIDACION_FIRMA_SUPERVISOR: 99006,
+        VALIDADA_SUPERVISOR: 99007,
+      },
+    },
+  };
+});
 import {
   agruparPor,
   alertaDe,
@@ -182,8 +202,8 @@ describe('tablero.utils: estados internos', () => {
   });
 
   it('alerta por los días en el estado interno con un texto breve de la etapa y el estado general', () => {
-    const c = contratoPrueba({ estado: 'suscrito', diasEnEstado: 10, estadoInternoId: EI.FIRMAS_COMPLETAS, diasEnEstadoInterno: 4 });
-    expect(alertaDe(c, hoy)).toMatchObject({ dias: 4, prioridad: 'media', texto: 'Lleva 4 días en Firmas completas · Suscrito' });
+    const c = contratoPrueba({ estado: 'suscrito', diasEnEstado: 10, estadoInternoId: EI.MINUTA_APROBADA, diasEnEstadoInterno: 4 });
+    expect(alertaDe(c, hoy)).toMatchObject({ dias: 4, prioridad: 'media', texto: 'Lleva 4 días en Minuta aprobada · Suscrito' });
   });
 
   it('no alerta si la etapa interna es reciente aunque el estado general sea antiguo', () => {
@@ -201,23 +221,38 @@ describe('tablero.utils: estados internos', () => {
     expect(alertaDe(c, hoy)?.texto).toBe('Legalizado hace 4 días, sin acta de inicio');
   });
 
+  it('un contrato legalizado que conserva Minuta aprobada alerta por los días desde que se legalizó', () => {
+    const c = contratoPrueba({ estado: 'legalizado', diasEnEstado: 11, estadoInternoId: EI.MINUTA_APROBADA, diasEnEstadoInterno: 775 });
+    expect(alertaDe(c, hoy)).toMatchObject({ dias: 11, prioridad: 'alta', texto: 'Legalizado hace 11 días, sin acta de inicio' });
+    const reciente = contratoPrueba({ estado: 'legalizado', diasEnEstado: 2, estadoInternoId: EI.MINUTA_APROBADA, diasEnEstadoInterno: 775 });
+    expect(alertaDe(reciente, hoy)).toBeNull();
+  });
+
   it('arma las etapas de cada estado general según el flujo de la unidad', () => {
     expect(etapasDelEstado(RECTORIA, 'porSuscribir')).toEqual([EI.BORRADOR, EI.EN_REVISION_JEFE, EI.APROBADO_JEFE]);
     expect(etapasDelEstado(RECTORIA, 'suscrito')).toEqual([
+      idEstadoInterno('EN_REVISION_CONTRAPARTES'),
       EI.EN_FIRMA_ORDENADOR,
       EI.FIRMADO_ORDENADOR,
       EI.EN_FIRMA_CONTRATISTA,
       EI.FIRMADO_CONTRATISTA,
-      EI.FIRMAS_COMPLETAS,
+      idEstadoInterno('MINUTA_APROBADA'),
+    ]);
+    expect(etapasDelEstado(IDEXUD, 'porSuscribir')).toEqual([
+      EI.BORRADOR,
+      EI.EN_REVISION_SUPERVISOR,
+      EI.APROBADO_SUPERVISOR,
+      EI.EN_FIRMA_CONTRATISTA,
     ]);
     expect(etapasDelEstado(IDEXUD, 'suscrito')).toEqual([
-      EI.EN_REVISION_ORDENADOR,
-      EI.REVISADO_ORDENADOR,
-      EI.EN_FIRMA_CONTRATISTA,
       EI.FIRMADO_CONTRATISTA,
-      EI.EN_FIRMA_ORDENADOR,
-      EI.FIRMADO_ORDENADOR,
-      EI.FIRMAS_COMPLETAS,
+      EI.EN_VALIDACION_FIRMA_SUPERVISOR,
+      EI.VALIDADA_SUPERVISOR,
+      EI.EN_REVISION_ABOGADO,
+      EI.APROBADO_ABOGADO,
+      EI.EN_REVISION_JEFE,
+      EI.FIRMADO_JEFE,
+      EI.MINUTA_APROBADA,
     ]);
     expect(etapasDelEstado(RECTORIA, 'legalizado')).toEqual([]);
     expect(etapasDelEstado(undefined, 'suscrito')).toEqual([]);
@@ -235,11 +270,46 @@ describe('tablero.utils: estados internos', () => {
     ];
     const c = contratoPrueba({ estado: 'suscrito', unidadId: RECTORIA, estadoInternoId: EI.EN_FIRMA_CONTRATISTA });
     expect(etapasInternas(c, historial)).toEqual([
+      { id: idEstadoInterno('EN_REVISION_CONTRAPARTES'), nombre: 'En revisión de las partes', situacion: 'completada', fecha: null },
       { id: EI.EN_FIRMA_ORDENADOR, nombre: 'En firma del ordenador', situacion: 'completada', fecha: '03/10/2026' },
       { id: EI.FIRMADO_ORDENADOR, nombre: 'Firmado por el ordenador', situacion: 'completada', fecha: '06/10/2026' },
       { id: EI.EN_FIRMA_CONTRATISTA, nombre: 'En firma del contratista', situacion: 'actual', fecha: '06/10/2026' },
       { id: EI.FIRMADO_CONTRATISTA, nombre: 'Firmado por el contratista', situacion: 'pendiente', fecha: null },
-      { id: EI.FIRMAS_COMPLETAS, nombre: 'Firmas completas', situacion: 'pendiente', fecha: null },
+      { id: idEstadoInterno('MINUTA_APROBADA'), nombre: 'Minuta aprobada', situacion: 'pendiente', fecha: null },
+    ]);
+  });
+
+  it('Rectoría: si el contratista firma primero, sus etapas van antes que las del ordenador', () => {
+    const { SUSCRITO } = environment.ESTADOS_GENERALES;
+    const historial = [
+      reg(SUSCRITO, EI.EN_FIRMA_CONTRATISTA, '2026-10-04T09:00:00Z'),
+      reg(SUSCRITO, EI.FIRMADO_CONTRATISTA, '2026-10-05T09:00:00Z'),
+      reg(SUSCRITO, EI.EN_FIRMA_ORDENADOR, '2026-10-06T09:00:00Z', true),
+    ];
+    const c = contratoPrueba({ estado: 'suscrito', unidadId: RECTORIA, estadoInternoId: EI.EN_FIRMA_ORDENADOR });
+    expect(etapasInternas(c, historial).map((e) => [e.nombre, e.situacion, e.fecha])).toEqual([
+      ['En revisión de las partes', 'completada', null],
+      ['En firma del contratista', 'completada', '04/10/2026'],
+      ['Firmado por el contratista', 'completada', '05/10/2026'],
+      ['En firma del ordenador', 'actual', '06/10/2026'],
+      ['Firmado por el ordenador', 'pendiente', null],
+      ['Minuta aprobada', 'pendiente', null],
+    ]);
+    // Sin historial se decide por el estado actual
+    const sinHistorial = contratoPrueba({ estado: 'suscrito', unidadId: RECTORIA, estadoInternoId: EI.FIRMADO_CONTRATISTA });
+    expect(etapasInternas(sinHistorial, []).map((e) => e.situacion)).toEqual([
+      'completada', 'completada', 'actual', 'pendiente', 'pendiente', 'pendiente',
+    ]);
+  });
+
+  it('Minuta aprobada (6817) es la última etapa en Rectoría e IDEXUD', () => {
+    const c = contratoPrueba({ estado: 'suscrito', unidadId: RECTORIA, estadoInternoId: EI.MINUTA_APROBADA });
+    const etapas = etapasInternas(c, []);
+    expect(etapas.map((e) => e.situacion)).toEqual(['completada', 'completada', 'completada', 'completada', 'completada', 'actual']);
+    expect(etapas[5].nombre).toBe('Minuta aprobada');
+    const idexud = contratoPrueba({ estado: 'suscrito', unidadId: IDEXUD, estadoInternoId: EI.MINUTA_APROBADA });
+    expect(etapasInternas(idexud, []).map((e) => e.situacion)).toEqual([
+      'completada', 'completada', 'completada', 'completada', 'completada', 'completada', 'completada', 'actual',
     ]);
   });
 
