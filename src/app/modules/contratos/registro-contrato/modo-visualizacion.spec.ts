@@ -207,7 +207,7 @@ describe('Modo visualización de los pasos del registro de contrato', () => {
           {
             provide: ContratoGeneralCrudService,
             useValue: {
-              getOrdenadores: jest.fn().mockReturnValue(of({ Success: true, Status: '200', Data: [{ id: 5, ordenador_argo_id: 3 }] })),
+              getOrdenadores: jest.fn().mockReturnValue(of({ Success: true, Status: '200', Data: [{ id: 5, ordenador_argo_id: 203, fecha_creacion: '2025-03-10T09:00:00Z' }] })),
               getCdps: jest.fn().mockReturnValue(of({ Success: true, Status: '200', Data: [] })),
             },
           },
@@ -218,6 +218,12 @@ describe('Modo visualización de los pasos del registro de contrato', () => {
               getOrdenadorActuales: jest
                 .fn()
                 .mockReturnValue(of({ Status: 200, Data: [{ nombre_ordenador: 'Ordenador' }] })),
+              getOrdenadorPorId: jest.fn().mockReturnValue(
+                of({
+                  Status: 200,
+                  Data: { id: '203', rol_id: '3', nombre_ordenador: 'Ordenador', fecha_inicio: '2024-10-26', fecha_fin: '2026-12-31' },
+                })
+              ),
             },
           },
         ],
