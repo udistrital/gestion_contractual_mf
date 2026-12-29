@@ -24,7 +24,7 @@ import { minutaEditable } from 'src/app/utils/minuta-estado';
 import { MENSAJES_MINUTA } from 'src/app/core/constants/mensajes-minuta';
 import { EstadosSinAlerta } from 'src/app/managers/errorManager';
 import { UserService } from 'src/app/services/user.service';
-import { finalize, lastValueFrom } from 'rxjs';
+import { lastValueFrom } from 'rxjs';
 import { ApiResponse, AmparoPoliza, ContratoGeneral, EspecificacionTecnica, ParametroResponse } from 'src/app/types/types';
 import { PolizasService } from 'src/app/services/polizas.service';
 import { numeroALetras } from '../paso-info-presupuestal/paso-info-presupuestal.utilidades';
@@ -414,6 +414,7 @@ export class PasoClausulasParagrafosComponent implements OnInit {
     if (!this.contratoId || this.contratoId <= 0) {
       return;
     }
+    const contratoId = this.contratoId;
 
     // Resiliencia: verificar si ya existen cláusulas persistidas localmente
     const cachedClausulas = this.obtenerClausulasCache(this.contratoId);
@@ -424,7 +425,8 @@ export class PasoClausulasParagrafosComponent implements OnInit {
         this.contratoCargadoId = this.contratoId;
         this.cargarContratoExistente(cachedClausulas);
       } else {
-        this.cargarPlantillaPorTipoContrato();
+        this.cargandoContrato = true;
+        this.cargarPlantillaPorTipoContrato(contratoId);
       }
       return;
     }
@@ -432,14 +434,13 @@ export class PasoClausulasParagrafosComponent implements OnInit {
     this.cargandoContrato = true;
 
     this.clausulasParagrafosService
-      .get(`contratos/${this.contratoId}`)
-      .pipe(
-        finalize(() => {
-          this.cargandoContrato = false;
-        })
-      )
+      .get(`contratos/${contratoId}`)
       .subscribe({
         next: (response: any) => {
+          if (this.contratoId !== contratoId) {
+            this.terminarCarga();
+            return;
+          }
           const rawData = response?.Data ?? response?.Body ?? response;
           let clausulas: Clausula[] = [];
           if (Array.isArray(rawData)) {
@@ -463,22 +464,39 @@ export class PasoClausulasParagrafosComponent implements OnInit {
             this.contratoCargadoId = this.contratoId;
             this.cargarContratoExistente(cachedClausulas);
           } else if (!this.viewMode()) {
-            this.cargarPlantillaPorTipoContrato();
+            this.cargarPlantillaPorTipoContrato(contratoId);
+            return;
           }
+          this.terminarCarga();
         },
         error: (err) => {
           console.warn('Error al obtener contrato existente de backend, consultando plantilla o respaldo:', err);
+          if (this.contratoId !== contratoId) {
+            this.terminarCarga();
+            return;
+          }
           if (cachedClausulas && cachedClausulas.length > 0) {
             this.contratoCargadoId = this.contratoId;
             this.cargarContratoExistente(cachedClausulas);
           } else if (!this.viewMode()) {
-            this.cargarPlantillaPorTipoContrato();
+            this.cargarPlantillaPorTipoContrato(contratoId);
+            return;
           }
+          this.terminarCarga();
         },
       });
   }
 
-  private cargarPlantillaPorTipoContrato() {
+  /** Libera la carga en curso y, si el contrato cambió durante ella, carga el actual. */
+  private terminarCarga(): void {
+    this.cargandoContrato = false;
+    if (this.contratoId > 0 && this.contratoCargadoId !== this.contratoId) {
+      this.contratoCargadoId = this.contratoId;
+      this.cargarContrato();
+    }
+  }
+
+  private cargarPlantillaPorTipoContrato(contratoId: number) {
     const ueActual = this.undadEjecutora || environment.UNIDADES_EJECUTORAS.RECTORIA;
     const ueAlterna =
       ueActual === environment.UNIDADES_EJECUTORAS.RECTORIA
@@ -503,19 +521,28 @@ export class PasoClausulasParagrafosComponent implements OnInit {
       `clausulas?query=predeterminado:true&limit=25`,
     ];
 
-    this.ejecutarCascadePlantillas(candidatas, 0);
+    this.ejecutarCascadePlantillas(candidatas, 0, contratoId);
   }
 
-  private ejecutarCascadePlantillas(urls: string[], index: number) {
+  private ejecutarCascadePlantillas(urls: string[], index: number, contratoId: number) {
+    if (this.contratoId !== contratoId) {
+      this.terminarCarga();
+      return;
+    }
     if (index >= urls.length) {
       console.warn('Ningún endpoint de plantilla respondió con cláusulas. Cargando cláusulas predeterminadas oficiales de respaldo.');
-      this.cargarClausulasPredeterminadasFallback();
+      this.cargarClausulasPredeterminadasFallback(contratoId);
+      this.terminarCarga();
       return;
     }
 
     const url = urls[index];
     this.clausulasParagrafosService.get(url).subscribe({
       next: (response: any) => {
+        if (this.contratoId !== contratoId) {
+          this.terminarCarga();
+          return;
+        }
         const rawData = response?.Data ?? response?.Body ?? response;
         let clausulas: Clausula[] = [];
         if (Array.isArray(rawData)) {
@@ -533,23 +560,24 @@ export class PasoClausulasParagrafosComponent implements OnInit {
           this.contratoCargadoId = this.contratoId;
           this.cargarContratoExistente(clausulas);
           this.guardarEnCacheLocal();
-          this.crearContratoDesdePlantilla(clausulas);
+          this.crearContratoDesdePlantilla(clausulas, contratoId);
+          this.terminarCarga();
         } else {
-          this.ejecutarCascadePlantillas(urls, index + 1);
+          this.ejecutarCascadePlantillas(urls, index + 1, contratoId);
         }
       },
       error: () => {
-        this.ejecutarCascadePlantillas(urls, index + 1);
+        this.ejecutarCascadePlantillas(urls, index + 1, contratoId);
       },
     });
   }
 
-  private cargarClausulasPredeterminadasFallback() {
+  private cargarClausulasPredeterminadasFallback(contratoId: number) {
     const clausulasDefault = this.obtenerClausulasPredeterminadasInstitucionales();
     this.contratoCargadoId = this.contratoId;
     this.cargarContratoExistente(clausulasDefault);
     this.guardarEnCacheLocal();
-    this.crearContratoDesdePlantilla(clausulasDefault);
+    this.crearContratoDesdePlantilla(clausulasDefault, contratoId);
   }
 
   private obtenerClausulasPredeterminadasInstitucionales(): Clausula[] {
@@ -730,8 +758,8 @@ export class PasoClausulasParagrafosComponent implements OnInit {
     return null;
   }
 
-  private crearContratoDesdePlantilla(clausulas: Clausula[]) {
-    if (!this.contratoId || this.contratoId <= 0) return;
+  private crearContratoDesdePlantilla(clausulas: Clausula[], contratoId: number) {
+    if (!contratoId || contratoId <= 0) return;
 
     const clausulaIds = clausulas
       .map((c) => c._id)
@@ -754,11 +782,12 @@ export class PasoClausulasParagrafosComponent implements OnInit {
       actualizado_por: this.usuarioId,
     };
 
+    // 409: la lista ya existe; el PUT de guardarYContinuar la actualiza.
     this.clausulasParagrafosService
-      .post(`contratos/${this.contratoId}`, nuevoContrato)
+      .post(`contratos/${contratoId}`, nuevoContrato, [409])
       .subscribe({
         next: (response: any) => {
-          if (response?.Success && response?.Data) {
+          if (response?.Success && response?.Data && this.contratoId === contratoId) {
             this.clausulasPersistidasEnBackend = true;
             console.log('Contrato registrado en backend desde plantilla');
           }
