@@ -10,6 +10,7 @@ import { CdpsService } from 'src/app/services/cdps.service';
 import { OrdenadoresSupervisoresContratacionMidService } from 'src/app/services/ordenadores-supervisores-contratacion-mid.service';
 import { environment } from 'src/environments/environment';
 import { VigenciaService } from 'src/app/services/vigencia.service';
+import { MatTableModule } from '@angular/material/table';
 
 describe('PasoInfoPresupuestalComponent', () => {
   let component: PasoInfoPresupuestalComponent;
@@ -1118,5 +1119,98 @@ describe('PasoInfoPresupuestalComponent', () => {
       expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Rector');
       expect(localComponent.ordenadorArgoId).toBe(17);
     });
+  });
+});
+
+describe('PasoInfoPresupuestalComponent — CDP elegidos sin asociar en la tabla', () => {
+  let component: PasoInfoPresupuestalComponent;
+  let fixture: ComponentFixture<PasoInfoPresupuestalComponent>;
+
+  const cdp = (numero: string, vigencia: string, valor: number): CDP =>
+    ({
+      numero_disponibilidad: numero,
+      vigencia,
+      numero_necesidad: '1',
+      valor_contratacion: String(valor),
+      valor_a_tomar: valor,
+      estadocdp: 'VIGENTE',
+    }) as unknown as CDP;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [MatTableModule],
+      declarations: [PasoInfoPresupuestalComponent],
+      providers: [
+        {
+          provide: ParametrosService,
+          useValue: {
+            getParametrosPorTipo: jest.fn().mockResolvedValue({}),
+            getParametroPorPadreIdyTipoId: jest.fn().mockReturnValue([]),
+          },
+        },
+        {
+          provide: AlertService,
+          useValue: {
+            showErrorAlert: jest.fn().mockResolvedValue(true),
+            showSuccessAlert: jest.fn().mockResolvedValue(true),
+          },
+        },
+        { provide: VigenciaService, useValue: { vigencias: jest.fn().mockReturnValue(of(['2026', '2024'])) } },
+      ],
+      schemas: [NO_ERRORS_SCHEMA],
+    });
+    fixture = TestBed.createComponent(PasoInfoPresupuestalComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    component.cdpConstructorTabla = [
+      { columnDef: 'numero', header: 'Número de Disponibilidad', cell: (e: CDP) => e.numero_disponibilidad },
+      { columnDef: 'estado', header: 'Estado', cell: () => '' },
+    ] as any;
+    component.tablaCdpColumnas = ['numero', 'estado'];
+    component.cdpsContrato = [{ id: 1, numero_cdp_id: 328, vigencia_cdp_id: 2024 } as unknown as CDPContratoCRUD];
+    component.selectedCDP = [cdp('328', '2024', 12000000), cdp('1455', '2026', 5800000)];
+    component.form.get('valorContrato')?.setValue('12000000');
+    component.isLoading = false;
+    fixture.detectChanges();
+  });
+
+  const texto = () => (fixture.nativeElement as HTMLElement).textContent?.replace(/\s+/g, ' ') ?? '';
+
+  it('«CDP vinculados» cuenta solo los asociados', () => {
+    expect(component.cdpsAsociados.map((c) => c.numero_disponibilidad)).toEqual(['328']);
+    expect(texto()).toContain('1 CDP VINCULADOS');
+  });
+
+  it('el total acumulado y el porcentaje de cobertura cuentan solo los asociados', () => {
+    expect(component.valorTotalAcumulado).toBe(12000000);
+    expect(component.porcentajeCobertura).toBe('100.0');
+    expect(component.coberturaSuficiente).toBe(true);
+    expect(texto()).toContain('Cobertura Presupuestal Suficiente (100.0%)');
+  });
+
+  it('la fila del CDP sin asociar se distingue de la asociada', () => {
+    const filas = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tr.mat-mdc-row'));
+    expect(filas).toHaveLength(2);
+    const [asociada, sinAsociar] = filas;
+    expect(asociada.textContent).toContain('328');
+    expect(asociada.classList).not.toContain('fila-sin-asociar');
+    expect(asociada.textContent).toContain('Aprobado');
+    expect(sinAsociar.textContent).toContain('1455');
+    expect(sinAsociar.classList).toContain('fila-sin-asociar');
+    expect(sinAsociar.textContent).toContain('Sin asociar');
+    expect(sinAsociar.textContent).not.toContain('Aprobado');
+  });
+
+  it('al asociarlo pasa a contarse y deja de marcarse', () => {
+    component.cdpsContrato = [
+      ...component.cdpsContrato,
+      { id: 2, numero_cdp_id: 1455, vigencia_cdp_id: 2026 } as unknown as CDPContratoCRUD,
+    ];
+    fixture.detectChanges();
+
+    expect(texto()).toContain('2 CDP VINCULADOS');
+    expect(component.valorTotalAcumulado).toBe(17800000);
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('tr.fila-sin-asociar')).toHaveLength(0);
   });
 });

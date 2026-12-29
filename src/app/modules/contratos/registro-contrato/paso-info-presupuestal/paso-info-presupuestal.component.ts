@@ -72,8 +72,13 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     formaPago: ['', Validators.required],
   });
 
+  /** CDP de la tabla ya guardados en el CRUD para este contrato. */
+  get cdpsAsociados(): CDP[] {
+    return this.selectedCDP.filter((cdp) => this.estaAsociado(cdp));
+  }
+
   get valorTotalAcumulado(): number {
-    return this.selectedCDP.reduce((sum, row) => {
+    return this.cdpsAsociados.reduce((sum, row) => {
       const valor =
         row.valor_a_tomar !== undefined && row.valor_a_tomar !== null && row.valor_a_tomar !== ''
           ? this.parseNumero(row.valor_a_tomar)
@@ -709,7 +714,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       });
   }
 
-  private estaAsociado(cdp: CDP): boolean {
+  estaAsociado(cdp: CDP): boolean {
     return this.cdpsContrato.some(
       (guardado) =>
         Number(guardado.numero_cdp_id) === parseInt(cdp.numero_disponibilidad, 10) &&

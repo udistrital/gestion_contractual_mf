@@ -222,6 +222,31 @@ mat-form-field {
   color: #801313;
 }
 
+.badge-sin-asociar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background-color: #fff4e5;
+  color: #8a4b00;
+  border: 1px dashed #c77700;
+  padding: 3px 8px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge-sin-asociar .icon-pendiente {
+  font-size: 14px;
+  width: 14px;
+  height: 14px;
+}
+
+.fila-sin-asociar td {
+  background-color: #fffaf2 !important;
+  font-style: italic;
+}
+
 /* Cinta de Resumen Presupuestal (Summary Ribbon) */
 .summary-ribbon {
   background-color: #f7f9fb;
