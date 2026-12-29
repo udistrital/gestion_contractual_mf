@@ -56,6 +56,47 @@ describe('PasoInfoPresupuestalComponent', () => {
       expect(environment.CDPS_SERVICE).toMatch(/\/presupuesto_contractual_mid\/v1\/$/);
     });
 
+    it('el buscador solo ofrece CDP vigentes: omite anulados, agotados y vigente-agotados', () => {
+      jest.spyOn(cdps(), 'get').mockReturnValue(
+        of({
+          Status: 200,
+          Data: [
+            { numero_disponibilidad: '1455', estadocdp: 'VIGENTE' },
+            { numero_disponibilidad: '1456', estadocdp: 'ANULADO' },
+            { numero_disponibilidad: '1457', estadocdp: 'VIGENTE-AGOTADO' },
+            { numero_disponibilidad: '1458', estadocdp: 'AGOTADO' },
+            { numero_disponibilidad: '1459', estadocdp: 'ANULADO' },
+            { numero_disponibilidad: '1459', estadocdp: 'VIGENTE' },
+          ],
+        })
+      );
+
+      component.obtenerNumeroDisponibilidad('2026');
+
+      expect(component.cdps).toEqual([
+        { Id: '1455', Nombre: '1455' },
+        { Id: '1459', Nombre: '1459' },
+      ]);
+      expect(component.cdpsSinResultados).toBe(false);
+    });
+
+    it('un año con CDP anulados o vigente-agotados y ninguno vigente es «sin resultados»', () => {
+      jest.spyOn(cdps(), 'get').mockReturnValue(
+        of({
+          Status: 200,
+          Data: [
+            { numero_disponibilidad: '14', estadocdp: 'ANULADO' },
+            { numero_disponibilidad: '22', estadocdp: 'VIGENTE-AGOTADO' },
+          ],
+        })
+      );
+
+      component.obtenerNumeroDisponibilidad('2024');
+
+      expect(component.cdps).toEqual([]);
+      expect(component.cdpsSinResultados).toBe(true);
+    });
+
     it('lista los números de disponibilidad con los parámetros en snake_case y omite los agotados', () => {
       const get = jest.spyOn(cdps(), 'get').mockReturnValue(
         of({ Status: 200, Data: [CDP_14, CDP_14, { numero_disponibilidad: '1', estadocdp: 'AGOTADO' }] })
@@ -230,6 +271,28 @@ describe('PasoInfoPresupuestalComponent', () => {
       expect(component.selectedCDP[0].valor_a_tomar).toBe(1200000.5);
       expect(cdps().getLocalCDP()[0].valor_a_tomar).toBe(1200000.5);
       expect(component.form.get('valorAcumulado')?.value).toBe(1200000.5);
+    });
+
+    it('un CDP asociado al contrato se sigue mostrando aunque hoy esté anulado o agotado', async () => {
+      jest
+        .spyOn(crud(), 'getCdps')
+        .mockReturnValue(of({ Data: [guardadoCrud(10, 28, 1200000), guardadoCrud(11, 29, 500000)] }));
+      jest.spyOn(cdps(), 'get').mockImplementation((ruta: string) =>
+        of({
+          Status: 200,
+          Data: [
+            ruta.endsWith('=28')
+              ? { ...cdpFinanciera('28', '2500000'), estadocdp: 'ANULADO' }
+              : { ...cdpFinanciera('29', '800000'), estadocdp: 'AGOTADO' },
+          ],
+        })
+      );
+
+      component['cargarCDPsContrato'](31);
+      await esperarPromesas();
+
+      expect(component.selectedCDP.map((c) => c.numero_disponibilidad)).toEqual(['28', '29']);
+      expect(component.cdpsSinAsociar()).toEqual([]);
     });
 
     it('al cargar un CDP con valor a tomar null conserva el total del CDP', async () => {

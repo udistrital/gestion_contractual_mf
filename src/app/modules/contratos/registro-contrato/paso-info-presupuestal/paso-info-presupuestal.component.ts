@@ -30,6 +30,11 @@ import {
   resolverTemaGastoDefectoId,
 } from '../selectores-registro.utils';
 
+/** true si `estadocdp` es VIGENTE, sin distinguir mayúsculas ni espacios. */
+export function esCdpVigente(cdp: { estadocdp?: string | null }): boolean {
+  return String(cdp?.estadocdp ?? '').trim().toUpperCase() === 'VIGENTE';
+}
+
 @Component({
     selector: 'app-paso-info-presupuestal',
     templateUrl: './paso-info-presupuestal.component.html',
@@ -757,7 +762,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
 
             (response.Data || []).forEach((cdp: CDPData) => {
               if (
-                cdp.estadocdp !== 'AGOTADO' &&
+                esCdpVigente(cdp) &&
                 !uniqueCDPs.has(cdp.numero_disponibilidad)
               ) {
                 uniqueCDPs.set(cdp.numero_disponibilidad, cdp);
