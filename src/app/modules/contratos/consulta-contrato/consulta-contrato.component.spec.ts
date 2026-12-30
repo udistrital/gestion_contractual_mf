@@ -234,6 +234,41 @@ describe('ConsultaContratoComponent', () => {
     expect(mockContratoMidService.getContratos).toHaveBeenCalledTimes(4);
   });
 
+  describe('consulta del ordenador', () => {
+    it('en los contratos de otro ordenador solo ofrece acciones de consulta', () => {
+      component.roles = ['ORDENADOR_DEL_GASTO'];
+      component.rolActivo = 'ORDENADOR';
+      const acciones = (ordenador_propio: boolean) =>
+        component.getAccionesPorRolYEstado({
+          id: 1,
+          unidad_ejecutora_id: 6818,
+          estados: { estado_interno_parametro_id: environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR },
+          ordenador_propio,
+        } as any);
+      expect(acciones(true)).toContain('Revisar Contrato');
+      expect(acciones(false)).toEqual(['Ver Contrato', 'Ver Detalle', 'Ver Historial']);
+    });
+
+    it('muestra en las pestañas los conteos del MID y no los de la página', () => {
+      mockContratoMidService.getContratos.mockReturnValue(
+        of({
+          Success: true,
+          Status: 200,
+          Data: [{ id: 1, estados: { estado_parametro_id: 6774 } }],
+          Metadata: { total: 12, conteo_estados: { total: 30, estados: { 6773: 18, 6774: 12 } } },
+        })
+      );
+      component.cambiarRolPruebas('ORDENADOR');
+      const conteos = Object.fromEntries(component.pestanasEstados.map((p) => [p.nombre, p.count]));
+      expect(conteos).toMatchObject({ Todos: 30, 'Por suscribir': 18, Suscrito: 12, Declinado: 0 });
+      expect(component.totalRegistros).toBe(12);
+
+      mockContratoMidService.getContratos.mockReturnValue(throwError(() => new Error('403')));
+      component.consultar();
+      expect(component.pestanasEstados.every((p) => p.count === 0)).toBe(true);
+    });
+  });
+
   it('debe reaccionar al cambio de vigencia y consultar nuevamente', () => {
     const spyConsultar = jest.spyOn(component, 'consultar');
     component.onVigenciaChange('2025');

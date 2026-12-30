@@ -225,7 +225,7 @@ describe('Guardado de los pasos con el CRUD', () => {
     let component: PasoInfoPresupuestalComponent;
     let crud: Record<string, jest.Mock>;
 
-    async function montar(ordenadoresGuardados: unknown[]) {
+    async function montar(ordenadoresGuardados: unknown[], terceroId?: number) {
       crud = {
         getOrdenadores: jest.fn().mockReturnValue(of(ok(ordenadoresGuardados))),
         getCdps: jest.fn().mockReturnValue(of(ok([]))),
@@ -253,7 +253,9 @@ describe('Guardado de los pasos con el CRUD', () => {
               getRolOrdenadores: jest.fn().mockReturnValue(of({ Status: 200, Data: [] })),
               getOrdenadorActuales: jest
                 .fn()
-                .mockReturnValue(of({ Status: 200, Data: [{ id: '203', rol_id: '3', nombre_ordenador: 'Ordenador' }] })),
+                .mockReturnValue(
+                  of({ Status: 200, Data: [{ id: '203', rol_id: '3', nombre_ordenador: 'Ordenador', tercero_id: terceroId }] })
+                ),
               getOrdenadorPorId: jest.fn().mockReturnValue(throwError(() => ({ status: 404 }))),
             },
           },
@@ -309,6 +311,52 @@ describe('Guardado de los pasos con el CRUD', () => {
       await montar([]);
       await component.guardarYContinuar();
       expect(crud['put']).toHaveBeenCalledWith(42, expect.objectContaining({ valor_pesos: 1000000 }));
+    });
+
+    it('guarda el tercero del ordenador al crear y al actualizar', async () => {
+      await montar([], 99);
+      await component.guardarYContinuar();
+      expect(crud['postOrdenadorContrato'].mock.calls[0][0]).toHaveProperty('tercero_id', 99);
+
+      TestBed.resetTestingModule();
+      await montar([{ id: 7, ordenador_argo_id: 1, tercero_id: 50 }], 99);
+      await component.guardarYContinuar();
+      expect(crud['putOrdenadorContrato'].mock.calls[0][1]).toHaveProperty('tercero_id', 99);
+    });
+
+    it('sin tercero identificado borra el del ordenador anterior y avisa', async () => {
+      await montar([{ id: 7, ordenador_argo_id: 3, tercero_id: 50 }]);
+      const aviso = jest.spyOn((component as any).alertService, 'showSuccessAlert');
+      await component.guardarYContinuar();
+      expect(crud['putOrdenadorContrato'].mock.calls[0][1]).toHaveProperty('tercero_id', null);
+      expect(aviso.mock.calls[0][0]).toContain('no se identificó el tercero');
+    });
+
+    it('si se conserva el ordenador guardado, conserva su tercero y no toma el del actual', async () => {
+      await montar([{ id: 7, ordenador_argo_id: 150, tercero_id: 50 }], 99);
+      component.ordenadorArgoId = 150;
+      await component.guardarYContinuar();
+      const cuerpo = crud['putOrdenadorContrato'].mock.calls[0][1];
+      expect(cuerpo).toHaveProperty('ordenador_argo_id', 150);
+      expect(cuerpo).toHaveProperty('tercero_id', 50);
+    });
+
+    it('si el ordenador conservado no tiene tercero, no le asigna el del actual', async () => {
+      await montar([{ id: 7, ordenador_argo_id: 150, tercero_id: null }], 99);
+      component.ordenadorArgoId = 150;
+      await component.guardarYContinuar();
+      expect(crud['putOrdenadorContrato'].mock.calls[0][1]).toHaveProperty('tercero_id', null);
+    });
+
+    it('si falla la consulta del ordenador guarda sin tercero y avisa', async () => {
+      await montar([{ id: 7, ordenador_argo_id: 3, tercero_id: 50 }], 99);
+      jest
+        .spyOn((component as any).ordenadoresSupervisoresMidService, 'getOrdenadorActuales')
+        .mockReturnValue(throwError(() => new Error('500')));
+      const aviso = jest.spyOn((component as any).alertService, 'showSuccessAlert');
+      await component.guardarYContinuar();
+      expect(crud['putOrdenadorContrato'].mock.calls[0][1]).toHaveProperty('tercero_id', null);
+      expect(aviso.mock.calls[0][0]).toContain('no se identificó el tercero');
     });
 
     it('si no hay ordenador activo lo crea con POST', async () => {

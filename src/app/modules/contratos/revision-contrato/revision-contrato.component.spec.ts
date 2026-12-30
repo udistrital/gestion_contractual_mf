@@ -153,6 +153,28 @@ describe('RevisionContratoComponent', () => {
   });
 });
 
+describe('RevisionContratoComponent: contratos de otro ordenador', () => {
+  it.each([
+    [true, true],
+    [false, false],
+    [undefined, false],
+  ])('con ordenador_propio %p muestra los botones: %p', (ordenador_propio, esperado) => {
+    const getContratos = jest.fn().mockReturnValue(of({ Data: [{ id: 42, ordenador_propio }] }));
+    const component: any = Object.create(RevisionContratoComponent.prototype);
+    Object.assign(component, {
+      contratoGeneralMidService: { getContratos },
+      contrato_general_id: 42,
+      unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA,
+      estadoInternoActual: environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR,
+      historialEstados: [],
+      roles: ['ORDENADOR_DEL_GASTO'],
+    });
+    component.getTextosMensajes();
+    expect(getContratos).toHaveBeenCalledWith({ id: 42 });
+    expect(component.mostrarBotones).toBe(esperado);
+  });
+});
+
 describe('RevisionContratoComponent: estados y número de contrato desde el MID', () => {
   const { RECTORIA } = environment.UNIDADES_EJECUTORAS;
   const { EN_REVISION_JEFE, APROBADO_JEFE } = environment.ESTADOS_INTERNOS;
@@ -176,7 +198,7 @@ describe('RevisionContratoComponent: estados y número de contrato desde el MID'
       put: jest.fn(),
       postEstadoContrato: jest.fn(),
     };
-    mid = { postEstadoContrato: jest.fn().mockReturnValue(respuesta('7')) };
+    mid = { getContratos: jest.fn().mockReturnValue(of({ Data: [{ ordenador_propio: true }] })), postEstadoContrato: jest.fn().mockReturnValue(respuesta('7')) };
     alertas = {
       showErrorAlert: jest.fn(),
       showSuccessAlert: jest.fn(),
@@ -807,7 +829,7 @@ describe('RevisionContratoComponent: transiciones desde la máquina de estados (
 
   /** `anteriores`: estados previos al actual, del más antiguo al más reciente. */
   async function montar(unidad: number, estado: number, roles: string[], anteriores: number[] = []) {
-    mid = { postEstadoContrato: jest.fn().mockReturnValue(of({ Data: { estado: { id: 1 }, numero_contrato: '7' } })) };
+    mid = { getContratos: jest.fn().mockReturnValue(of({ Data: [{ ordenador_propio: true }] })), postEstadoContrato: jest.fn().mockReturnValue(of({ Data: { estado: { id: 1 }, numero_contrato: '7' } })) };
     dialogo = { open: jest.fn().mockReturnValue({ afterClosed: () => of(undefined) }) };
     const estados = [...anteriores, estado].reverse().map((id) => ({ estado_interno_parametro_id: id }));
     TestBed.configureTestingModule({

@@ -119,6 +119,8 @@ export class ConsultaContratoComponent implements OnInit {
   dataSource = new MatTableDataSource<ContratoGeneral>();
   isLoading = false;
   totalRegistros = 0;
+  /** Conteo por estado que entrega el MID en la consulta del ordenador. */
+  private conteoEstados: { total: number; estados: Record<string, number> } | null = null;
   tamanioPagina = 10;
   paginaActual = 0;
   roles: string[] = [];
@@ -174,27 +176,27 @@ export class ConsultaContratoComponent implements OnInit {
     { nombre: 'Todos', valor: '', count: 0 },
     {
       nombre: 'Por suscribir',
-      valor: String(environment.ESTADOS_GENERALES?.POR_SUSCRIBIR || 6773),
+      valor: String(environment.ESTADOS_GENERALES.POR_SUSCRIBIR),
       count: 0,
     },
     {
       nombre: 'Suscrito',
-      valor: String(environment.ESTADOS_GENERALES?.SUSCRITO || 6774),
+      valor: String(environment.ESTADOS_GENERALES.SUSCRITO),
       count: 0,
     },
     {
       nombre: 'Declinado',
-      valor: String(environment.ESTADOS_GENERALES?.DECLINADO || 6775),
+      valor: String(environment.ESTADOS_GENERALES.DECLINADO),
       count: 0,
     },
     {
       nombre: 'Legalizado',
-      valor: String(environment.ESTADOS_GENERALES?.LEGALIZADO || 6776),
+      valor: String(environment.ESTADOS_GENERALES.LEGALIZADO),
       count: 0,
     },
     {
       nombre: 'En ejecución',
-      valor: String(environment.ESTADOS_GENERALES?.EN_EJECUCION || 6777),
+      valor: String(environment.ESTADOS_GENERALES.EN_EJECUCION),
       count: 0,
     },
   ];
@@ -458,19 +460,19 @@ export class ConsultaContratoComponent implements OnInit {
       (contrato as any)?.estado_id;
 
     const idStr = String(estadoParamId);
-    if (idStr === String(environment.ESTADOS_GENERALES?.EN_EJECUCION || 6777)) {
+    if (idStr === String(environment.ESTADOS_GENERALES.EN_EJECUCION)) {
       return 'status-ejecucion';
     }
-    if (idStr === String(environment.ESTADOS_GENERALES?.POR_SUSCRIBIR || 6773)) {
+    if (idStr === String(environment.ESTADOS_GENERALES.POR_SUSCRIBIR)) {
       return 'status-suscribir';
     }
-    if (idStr === String(environment.ESTADOS_GENERALES?.SUSCRITO || 6774)) {
+    if (idStr === String(environment.ESTADOS_GENERALES.SUSCRITO)) {
       return 'status-suscrito';
     }
-    if (idStr === String(environment.ESTADOS_GENERALES?.LEGALIZADO || 6776)) {
+    if (idStr === String(environment.ESTADOS_GENERALES.LEGALIZADO)) {
       return 'status-legalizado';
     }
-    if (idStr === String(environment.ESTADOS_GENERALES?.DECLINADO || 6775)) {
+    if (idStr === String(environment.ESTADOS_GENERALES.DECLINADO)) {
       return 'status-declinado';
     }
 
@@ -552,11 +554,11 @@ export class ConsultaContratoComponent implements OnInit {
       }
 
       const idStr = String(estadoParamId);
-      if (idStr === String(environment.ESTADOS_GENERALES?.POR_SUSCRIBIR || 6773)) return 'Por suscribir';
-      if (idStr === String(environment.ESTADOS_GENERALES?.SUSCRITO || 6774)) return 'Suscrito';
-      if (idStr === String(environment.ESTADOS_GENERALES?.DECLINADO || 6775)) return 'Declinado';
-      if (idStr === String(environment.ESTADOS_GENERALES?.LEGALIZADO || 6776)) return 'Legalizado';
-      if (idStr === String(environment.ESTADOS_GENERALES?.EN_EJECUCION || 6777)) return 'En ejecución';
+      if (idStr === String(environment.ESTADOS_GENERALES.POR_SUSCRIBIR)) return 'Por suscribir';
+      if (idStr === String(environment.ESTADOS_GENERALES.SUSCRITO)) return 'Suscrito';
+      if (idStr === String(environment.ESTADOS_GENERALES.DECLINADO)) return 'Declinado';
+      if (idStr === String(environment.ESTADOS_GENERALES.LEGALIZADO)) return 'Legalizado';
+      if (idStr === String(environment.ESTADOS_GENERALES.EN_EJECUCION)) return 'En ejecución';
     }
 
     return 'Sin estado';
@@ -801,6 +803,10 @@ export class ConsultaContratoComponent implements OnInit {
   getAccionesPorRolYEstado(contrato: ContratoGeneral): string[] {
     if (!this.rolActivo) {
       return [];
+    }
+    // Los contratos de otro ordenador son solo de consulta.
+    if (this.rolActivo === 'ORDENADOR' && contrato.ordenador_propio === false) {
+      return ['Ver Contrato', 'Ver Detalle', 'Ver Historial'];
     }
     const estado = this.getEstadoInternoId(contrato) ?? environment.ESTADOS_INTERNOS.BORRADOR;
     const accionesSet = new Set<string>();
@@ -1520,6 +1526,7 @@ export class ConsultaContratoComponent implements OnInit {
 
   consultar(resetPage: boolean = true) {
     this.seleccionContratos.clear();
+    this.conteoEstados = null;
     if (!this.rolActivo || (this.rolActivo === 'PROVEEDOR' && !this.documentoUsuario)) {
       this.isLoading = false;
       this.dataSource.data = [];
@@ -1543,6 +1550,7 @@ export class ConsultaContratoComponent implements OnInit {
 
     this.contratoMidService.getContratos(params).subscribe({
       next: (response) => {
+        this.conteoEstados = response?.Metadata?.conteo_estados ?? null;
         if (response && response.Success && (response.Status === 200 || response.Status == '200')) {
           this.dataSource.data = response.Data || [];
           this.totalRegistros = response.Metadata?.total || (response.Data ? response.Data.length : 0);
@@ -1578,6 +1586,15 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   private actualizarMetricasYAlertas(): void {
+    // El ordenador ve los totales de todos los contratos que consulta, no los de la página.
+    const conteo = this.conteoEstados;
+    if (this.rolActivo === 'ORDENADOR' && conteo) {
+      this.pestanasEstados.forEach((p) => {
+        p.count = p.valor === '' ? conteo.total : (conteo.estados[p.valor] ?? 0);
+      });
+      return;
+    }
+
     const data = this.dataSource.data || [];
 
     let countPorSuscribir = 0;
@@ -1713,12 +1730,12 @@ export class ConsultaContratoComponent implements OnInit {
           estadoId = Number(encontrado.Id);
         } else {
           const mapaEstados: { [key: string]: number } = {
-            'por suscribir': environment.ESTADOS_GENERALES?.POR_SUSCRIBIR || 6773,
-            'suscrito': environment.ESTADOS_GENERALES?.SUSCRITO || 6774,
-            'declinado': environment.ESTADOS_GENERALES?.DECLINADO || 6775,
-            'legalizado': environment.ESTADOS_GENERALES?.LEGALIZADO || 6776,
-            'en ejecución': environment.ESTADOS_GENERALES?.EN_EJECUCION || 6777,
-            'en ejecucion': environment.ESTADOS_GENERALES?.EN_EJECUCION || 6777,
+            'por suscribir': environment.ESTADOS_GENERALES.POR_SUSCRIBIR,
+            'suscrito': environment.ESTADOS_GENERALES.SUSCRITO,
+            'declinado': environment.ESTADOS_GENERALES.DECLINADO,
+            'legalizado': environment.ESTADOS_GENERALES.LEGALIZADO,
+            'en ejecución': environment.ESTADOS_GENERALES.EN_EJECUCION,
+            'en ejecucion': environment.ESTADOS_GENERALES.EN_EJECUCION,
           };
           estadoId = mapaEstados[estadoParam.toLowerCase()] || null;
         }
