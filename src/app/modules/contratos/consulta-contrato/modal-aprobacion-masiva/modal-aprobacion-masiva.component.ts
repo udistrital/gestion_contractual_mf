@@ -1,6 +1,10 @@
-import { Component, Inject } from '@angular/core';
+import { Component, Inject, OnInit, inject } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { ContratoGeneral } from 'src/app/types/types';
+import {
+  ValidacionResponsablesContrato,
+  ValidacionResponsablesService,
+} from 'src/app/services/validacion-responsables.service';
 
 export interface ModalAprobacionMasivaData {
   contratos: ContratoGeneral[];
@@ -17,13 +21,38 @@ export interface ModalAprobacionMasivaResultado {
   styleUrls: ['./modal-aprobacion-masiva.component.css'],
   standalone: false,
 })
-export class ModalAprobacionMasivaComponent {
+export class ModalAprobacionMasivaComponent implements OnInit {
+  private readonly validacionService = inject(ValidacionResponsablesService);
+
   observacion: string = '';
+  cargandoResponsables = false;
+  validacionesPorContrato = new Map<number, ValidacionResponsablesContrato>();
+  verificados = new Set<number>();
 
   constructor(
     public dialogRef: MatDialogRef<ModalAprobacionMasivaComponent>,
     @Inject(MAT_DIALOG_DATA) public data: ModalAprobacionMasivaData
   ) {}
+
+  ngOnInit(): void {
+    this.cargarResponsables();
+  }
+
+  private cargarResponsables(): void {
+    if (this.contratos.length === 0) return;
+    this.cargandoResponsables = true;
+    this.validacionService.validarLote(this.contratos).subscribe({
+      next: (resultados) => {
+        const mapa = new Map<number, ValidacionResponsablesContrato>();
+        resultados.forEach((r) => mapa.set(r.contratoId, r));
+        this.validacionesPorContrato = mapa;
+        this.cargandoResponsables = false;
+      },
+      error: () => {
+        this.cargandoResponsables = false;
+      },
+    });
+  }
 
   get contratos(): ContratoGeneral[] {
     return this.data?.contratos || [];
@@ -31,6 +60,20 @@ export class ModalAprobacionMasivaComponent {
 
   get totalContratos(): number {
     return this.contratos.length;
+  }
+
+  get totalVerificados(): number {
+    return this.contratos.filter((c, i) =>
+      this.verificados.has(this.claveContrato(c, i))
+    ).length;
+  }
+
+  get todosVerificados(): boolean {
+    return (
+      !this.cargandoResponsables &&
+      this.contratos.length > 0 &&
+      this.contratos.every((c, i) => this.verificados.has(this.claveContrato(c, i)))
+    );
   }
 
   get valorTotalLote(): number {
@@ -46,6 +89,30 @@ export class ModalAprobacionMasivaComponent {
       }).format(this.valorTotalLote);
     } catch {
       return `$ ${this.valorTotalLote.toLocaleString('es-CO')}`;
+    }
+  }
+
+  claveContrato(c: ContratoGeneral, index: number): number {
+    return Number(c.id) > 0 ? Number(c.id) : -(index + 1);
+  }
+
+  obtenerValidacion(c: ContratoGeneral): ValidacionResponsablesContrato | undefined {
+    const id = Number(c.id);
+    return Number.isFinite(id) && id > 0
+      ? this.validacionesPorContrato.get(id)
+      : undefined;
+  }
+
+  estaVerificado(c: ContratoGeneral, index: number): boolean {
+    return this.verificados.has(this.claveContrato(c, index));
+  }
+
+  toggleVerificacion(c: ContratoGeneral, index: number): void {
+    const clave = this.claveContrato(c, index);
+    if (this.verificados.has(clave)) {
+      this.verificados.delete(clave);
+    } else {
+      this.verificados.add(clave);
     }
   }
 
@@ -83,6 +150,7 @@ export class ModalAprobacionMasivaComponent {
   }
 
   confirmar(): void {
+    if (!this.todosVerificados) return;
     this.dialogRef.close({
       confirmado: true,
       observacion: this.observacion.trim(),

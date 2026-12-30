@@ -286,3 +286,105 @@
   width: 20px;
   height: 20px;
 }
+
+.btn-aprobar[disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.estado-carga {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 0.84rem;
+}
+
+.tabla-scroll-wrap {
+  max-height: 260px;
+  overflow-x: auto;
+}
+
+.sub-vigencia {
+  font-size: 0.72rem;
+  font-weight: 400;
+  color: #64748b;
+}
+
+.resp-nombre {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.sup-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label-vigencia-roja {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: var(--danger-accent, #b22222);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.badge-cambio {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: #fef3c7;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.texto-muted {
+  font-size: 0.76rem;
+  color: #94a3b8;
+  font-style: italic;
+}
+
+.text-center {
+  text-align: center;
+}
+
+.fila-verificada td {
+  background-color: #f0fdf4;
+}
+
+.btn-check-ok {
+  min-width: 72px;
+  height: 32px;
+  padding: 0 10px !important;
+  font-size: 0.76rem;
+  font-weight: 700;
+  border-color: #cbd5e1 !important;
+  color: #475569 !important;
+}
+
+.btn-check-ok mat-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  margin-right: 4px;
+}
+
+.btn-check-ok.verificado {
+  background-color: var(--success-base, #2e7d32) !important;
+  border-color: var(--success-base, #2e7d32) !important;
+  color: #ffffff !important;
+}

@@ -5,7 +5,9 @@
     </div>
     <div class="header-text">
       <h2 mat-dialog-title class="dialog-title">Aprobación Masiva con VoBo</h2>
-      <p class="dialog-subtitle">Jefatura de Contratación · Aplicación de visto bueno por lotes</p>
+      <p class="dialog-subtitle">
+        Jefatura de Contratación · Verifique ordenador y supervisor de cada contrato antes de aprobar
+      </p>
     </div>
     <button mat-icon-button (click)="cancelar()" class="btn-close" aria-label="Cerrar modal">
       <mat-icon>close</mat-icon>
@@ -17,7 +19,7 @@
     <div class="banner-vobo">
       <div class="vobo-badge">
         <mat-icon>check_circle</mat-icon>
-        <span>VoBo Oficial</span>
+        <span>Verificados: {{ totalVerificados }} / {{ totalContratos }}</span>
       </div>
       <div class="vobo-info">
         <div class="metric">
@@ -32,6 +34,13 @@
       </div>
     </div>
 
+    @if (cargandoResponsables) {
+      <div class="estado-carga" role="status">
+        <mat-spinner diameter="30"></mat-spinner>
+        <span>Consultando ordenador del gasto y supervisores vigentes...</span>
+      </div>
+    }
+
     <!-- Lista Resumida de Contratos Afectados -->
     <div class="seccion-lista">
       <h3 class="lista-titulo">
@@ -43,18 +52,76 @@
           <thead>
             <tr>
               <th>No. Contrato</th>
-              <th>Vigencia</th>
               <th>Contratista</th>
+              <th>Ordenador del Gasto</th>
+              <th>Supervisor(es)</th>
               <th class="text-right">Valor</th>
+              <th class="text-center">OK</th>
             </tr>
           </thead>
           <tbody>
-            @for (contrato of contratos; track contrato.id || $index) {
-              <tr>
-                <td class="font-bold">{{ getNumeroContrato(contrato) }}</td>
-                <td>{{ contrato.vigencia || '—' }}</td>
+            @for (contrato of contratos; track contrato.id || $index; let i = $index) {
+              @let val = obtenerValidacion(contrato);
+              <tr [class.fila-verificada]="estaVerificado(contrato, i)">
+                <td class="font-bold">
+                  {{ getNumeroContrato(contrato) }}
+                  <div class="sub-vigencia">{{ contrato.vigencia || '—' }}</div>
+                </td>
                 <td class="truncate" [title]="getNombreContratista(contrato)">{{ getNombreContratista(contrato) }}</td>
+                <td>
+                  @if (val?.ordenador?.registrado || val?.ordenador?.vigente) {
+                    @let ord = val!.ordenador.registrado || val!.ordenador.vigente!;
+                    <div class="resp-nombre">{{ ord.nombre }}</div>
+                    <span class="label-vigencia-roja">
+                      Fin: {{ ord.fechaFinTexto }}
+                      @if (val!.ordenador.vencido) { (Vencido) }
+                    </span>
+                    @if (val!.ordenador.cambioDetectado) {
+                      <span class="badge-cambio">Cambió</span>
+                    }
+                  } @else if (cargandoResponsables) {
+                    <span class="texto-muted">Cargando...</span>
+                  } @else {
+                    <span class="texto-muted">No registrado</span>
+                  }
+                </td>
+                <td>
+                  @if (val && val.supervisores.length > 0) {
+                    <div class="sup-stack">
+                      @for (sup of val.supervisores; track $index) {
+                        <div class="sup-entry">
+                          <div class="resp-nombre">{{ sup.registrado.nombre }}</div>
+                          <span class="label-vigencia-roja">
+                            @if (sup.cambioDetectado) {
+                              Cambió
+                            } @else {
+                              Fin: {{ sup.registrado.fechaFinTexto }}
+                              @if (sup.vencido) { (Vencido) }
+                            }
+                          </span>
+                        </div>
+                      }
+                    </div>
+                  } @else if (cargandoResponsables) {
+                    <span class="texto-muted">Cargando...</span>
+                  } @else {
+                    <span class="texto-muted">No registrado</span>
+                  }
+                </td>
                 <td class="text-right valor-celda">{{ formatearValor(contrato.valor_pesos) }}</td>
+                <td class="text-center">
+                  <button
+                    type="button"
+                    mat-stroked-button
+                    class="btn-check-ok"
+                    [class.verificado]="estaVerificado(contrato, i)"
+                    [disabled]="cargandoResponsables"
+                    (click)="toggleVerificacion(contrato, i)"
+                  >
+                    <mat-icon>{{ estaVerificado(contrato, i) ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                    <span>OK</span>
+                  </button>
+                </td>
               </tr>
             }
           </tbody>
@@ -68,7 +135,7 @@
         <mat-label>Observaciones o nota de aprobación (opcional)</mat-label>
         <textarea
           matInput
-          rows="3"
+          rows="2"
           [(ngModel)]="observacion"
           placeholder="Ej: VoBo favorable de la Jefatura. Cumple con los requisitos y disponibilidad presupuestal..."
           maxlength="500"
@@ -80,8 +147,8 @@
     <div class="aviso-info">
       <mat-icon class="aviso-icon">info</mat-icon>
       <div class="aviso-texto">
-        Al confirmar, los contratos seleccionados cambiarán a estado <strong>"Aprobado Jefatura"</strong>
-        y avanzarán a la siguiente etapa de firmas y formalización.
+        Marque <strong>OK</strong> en cada contrato tras confirmar la vigencia de su ordenador del gasto y supervisor(es).
+        El botón de aprobación se habilitará cuando todos los contratos estén en OK.
       </div>
     </div>
   </mat-dialog-content>
@@ -94,6 +161,7 @@
       mat-flat-button
       color="primary"
       type="button"
+      [disabled]="!todosVerificados"
       (click)="confirmar()"
       class="btn-aprobar"
     >

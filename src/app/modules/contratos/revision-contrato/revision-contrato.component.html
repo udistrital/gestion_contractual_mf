@@ -87,7 +87,7 @@
               ></app-pdf-visualizador>
             </div>
           }
-          @if (mostrarBotones) {
+          @if (mostrarBotones || mostrarBotonRechazo()) {
             <mat-dialog-actions class="footer-buttons" align="center">
               @if (mostrarBotonRechazo()) {
                 <button
@@ -99,7 +99,7 @@
                   Rechazar Contrato
                 </button>
               }
-              @if (mostrarBotonSinAprobacion()) {
+              @if (mostrarBotones && mostrarBotonSinAprobacion()) {
                 <button
                   mat-raised-button
                   color="primary"
@@ -109,14 +109,16 @@
                   Continuar sin aprobación
                 </button>
               }
-              <button
-                mat-raised-button
-                color="primary"
-                [disabled]="guardando"
-                (click)="ejecutarAccionAprobacion()"
-                >
-                {{ textos.accion }}
-              </button>
+              @if (mostrarBotones && textos) {
+                <button
+                  mat-raised-button
+                  color="primary"
+                  [disabled]="guardando"
+                  (click)="ejecutarAccionAprobacion()"
+                  >
+                  {{ textos.accion }}
+                </button>
+              }
             </mat-dialog-actions>
           }
         </div>
