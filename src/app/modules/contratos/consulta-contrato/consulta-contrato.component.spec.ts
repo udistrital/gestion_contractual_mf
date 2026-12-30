@@ -234,6 +234,60 @@ describe('ConsultaContratoComponent', () => {
     expect(mockContratoMidService.getContratos).toHaveBeenCalledTimes(4);
   });
 
+  describe('consulta del supervisor de la dependencia', () => {
+    const ACCIONES_CONSULTA = ['Ver Contrato', 'Ver Detalle', 'Ver Historial'];
+
+    describe.each(['JEFE_DEPENDENCIA', 'ASISTENTE_DEPENDENCIA'])('%s', (rol) => {
+      beforeEach(() => {
+        component.roles = [rol];
+        component.determinarRolInicial();
+      });
+
+      it('consulta como SUPERVISOR', () => {
+        expect(component.rolActivo).toBe('SUPERVISOR');
+        expect(component.esRolGestion).toBe(false);
+      });
+
+      it('solo tiene acciones de consulta en cualquier estado de las dos unidades', () => {
+        for (const unidad of [RECTORIA, IDEXUD]) {
+          for (const estado of Object.values(environment.ESTADOS_INTERNOS)) {
+            const contrato: any = {
+              id: 1,
+              unidad_ejecutora_id: unidad,
+              estados: { estado_interno_parametro_id: estado },
+            };
+            expect(component.getAccionesPorRolYEstado(contrato)).toEqual(ACCIONES_CONSULTA);
+          }
+        }
+      });
+
+      it('no abre la creación de contratos', () => {
+        component.abrirModalCrearContrato();
+        component.abrirModalValidarContratista();
+        expect(mockMatDialog.open).not.toHaveBeenCalled();
+      });
+
+      it('muestra el motivo del MID cuando rechaza la consulta', () => {
+        mockContratoMidService.getContratos.mockReturnValue(
+          throwError(() => ({ status: 403, error: { Message: 'Motivo del MID' } }))
+        );
+        component.consultar();
+        expect(mockAlertService.showErrorAlert).toHaveBeenCalledWith('Motivo del MID');
+        expect(component.dataSource.data).toEqual([]);
+      });
+    });
+
+    it.each([
+      ['JEFE_CONTRATACION_RECTOR', 'JEFE'],
+      ['ORDENADOR_DEL_GASTO', 'ORDENADOR'],
+      ['ABOGADO_CONTRATACION_IDEXUD', 'ABOGADO'],
+    ])('con %s además, conserva la vista %s', (rol, vista) => {
+      component.roles = [rol, 'JEFE_DEPENDENCIA'];
+      component.determinarRolInicial();
+      expect(component.rolActivo).toBe(vista);
+    });
+  });
+
   describe('consulta del ordenador', () => {
     it('en los contratos de otro ordenador solo ofrece acciones de consulta', () => {
       component.roles = ['ORDENADOR_DEL_GASTO'];
