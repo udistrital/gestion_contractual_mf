@@ -145,7 +145,7 @@ export class DatosBasicosComponent implements OnDestroy {
       return;
     }
 
-    if (this.polizaId && this.estado === 'REGISTRADA') {
+    if (this.polizaId && this.estado === 'ACTA_REGISTRADA') {
       const confirmacion = await Swal.fire({
         icon: 'warning',
         title: '¿Actualizar la póliza?',

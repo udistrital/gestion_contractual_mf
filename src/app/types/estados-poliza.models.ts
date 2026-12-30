@@ -1,6 +1,6 @@
 export type CodigoEstadoPoliza =
   | 'POR_REGISTRAR_ACTA'
-  | 'REGISTRADA'
+  | 'ACTA_REGISTRADA'
   | 'EN_REVISION_JEFE'
   | 'ACTA_APROBADA_JEFE'
   | 'EN_REVISION_SUPERVISOR'
@@ -84,7 +84,7 @@ export const MAXIMO_MOTIVO_POLIZA = 250;
 
 export const NOMBRE_ESTADO_POLIZA: Record<CodigoEstadoPoliza, string> = {
   POR_REGISTRAR_ACTA: 'Por registrar acta',
-  REGISTRADA: 'Acta registrada',
+  ACTA_REGISTRADA: 'Acta registrada',
   EN_REVISION_JEFE: 'En revisión del jefe',
   ACTA_APROBADA_JEFE: 'Aprobada por el jefe',
   EN_REVISION_SUPERVISOR: 'En revisión del supervisor',
@@ -94,7 +94,7 @@ export const NOMBRE_ESTADO_POLIZA: Record<CodigoEstadoPoliza, string> = {
 
 export const ESTADOS_POLIZA_EDITABLES: ReadonlyArray<CodigoEstadoPoliza> = [
   'POR_REGISTRAR_ACTA',
-  'REGISTRADA',
+  'ACTA_REGISTRADA',
   'RECHAZADA',
 ];
 
