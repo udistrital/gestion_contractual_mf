@@ -537,11 +537,32 @@ mat-form-field {
   border-radius: 4px;
 }
 
+.label-vigencia-roja {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+  margin-bottom: 6px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: var(--danger-accent, #b22222);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.label-vigencia-roja mat-icon {
+  font-size: 15px;
+  width: 15px;
+  height: 15px;
+}
+
 .aviso-ordenador-vigente {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: -8px;
+  margin-top: 4px;
   font-size: 0.85rem;
   color: var(--md-primary-700, #1f3b70);
 }

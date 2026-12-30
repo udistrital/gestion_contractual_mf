@@ -253,3 +253,43 @@
     min-width: 140px;
   }
 }
+
+.banner-alerta-responsables {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  border-left: 4px solid var(--danger-accent, #b22222);
+  color: #7f1d1d;
+  flex-wrap: wrap;
+}
+
+.banner-alerta-icono mat-icon {
+  color: var(--danger-accent, #b22222);
+  font-size: 24px;
+  width: 24px;
+  height: 24px;
+}
+
+.banner-alerta-contenido {
+  flex: 1;
+  min-width: 220px;
+  font-size: 0.86rem;
+}
+
+.banner-alerta-detalles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+  font-size: 0.82rem;
+}
+
+.banner-alerta-acciones {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
