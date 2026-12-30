@@ -742,3 +742,72 @@ describe('ActaPolizaComponent', () => {
     capa.remove();
   });
 });
+
+describe('ActaPolizaComponent: supervisor de la dependencia', () => {
+  const DEVOLVER = accion({
+    evento: 'rechazar',
+    actor: 'supervisor',
+    rol: 'ASISTENTE_DEPENDENCIA',
+    destino: 'RECHAZADA',
+    requiere_motivo: true,
+    requiere_documento: false,
+  });
+  let registrarEvento: jest.Mock;
+
+  const crear = async (acciones: AccionPoliza[]) => {
+    registrarEvento = jest.fn().mockReturnValue(of({ Data: { estado: { codigo: 'RECHAZADA' } } }));
+    await TestBed.configureTestingModule({
+      declarations: [ActaPolizaComponent],
+      imports: [...commonPolizasTestImports],
+      schemas: [...commonPolizasTestSchemas],
+      providers: [
+        {
+          provide: EstadosPolizaService,
+          useValue: {
+            consultar: jest
+              .fn()
+              .mockReturnValue(of({ Data: consulta('EN_REVISION_SUPERVISOR', acciones) })),
+            registrarEvento,
+          },
+        },
+        { provide: PolizasService, useValue: {} },
+        { provide: UserService, useValue: { getPersonaId: jest.fn().mockResolvedValue(77) } },
+        {
+          provide: AlertService,
+          useValue: {
+            showConfirmAlert: jest.fn().mockResolvedValue({ isConfirmed: true }),
+            showSuccessAlert: jest.fn().mockResolvedValue(undefined),
+            showErrorAlert: jest.fn(),
+          },
+        },
+      ],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ActaPolizaComponent);
+    fixture.componentInstance.polizaId = 9;
+    await fixture.componentInstance.cargar();
+    fixture.detectChanges();
+    return fixture;
+  };
+
+  it('no muestra acciones si el MID no las ofrece', async () => {
+    const fixture = await crear([]);
+    expect(fixture.nativeElement.querySelector('.acciones')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-nota="en-revision-supervisor"]')).not.toBeNull();
+  });
+
+  it('devuelve con el rol real que indica el MID y la persona de la sesión', async () => {
+    const fixture = await crear([DEVOLVER]);
+    expect(fixture.nativeElement.querySelectorAll('.acciones button')).toHaveLength(1);
+
+    await fixture.componentInstance.elegir(DEVOLVER);
+    fixture.componentInstance.motivo.setValue('Falta la firma');
+    await fixture.componentInstance.enviarFormulario();
+
+    expect(registrarEvento).toHaveBeenCalledWith(9, {
+      evento: 'rechazar',
+      usuario_id: 77,
+      usuario_rol: 'ASISTENTE_DEPENDENCIA',
+      motivo: 'Falta la firma',
+    });
+  });
+});
