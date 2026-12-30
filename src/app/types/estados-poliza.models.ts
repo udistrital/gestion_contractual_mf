@@ -4,7 +4,6 @@ export type CodigoEstadoPoliza =
   | 'EN_REVISION_JEFE'
   | 'ACTA_APROBADA_JEFE'
   | 'EN_REVISION_SUPERVISOR'
-  | 'ACTA_APROBADA_SUPERVISOR'
   | 'RECHAZADA';
 
 export type EventoPoliza = 'registrar-acta' | 'enviar-a-jefe' | 'aprobar' | 'rechazar';
@@ -88,7 +87,6 @@ export const NOMBRE_ESTADO_POLIZA: Record<CodigoEstadoPoliza, string> = {
   EN_REVISION_JEFE: 'En revisión del jefe',
   ACTA_APROBADA_JEFE: 'Aprobada por el jefe',
   EN_REVISION_SUPERVISOR: 'En revisión del supervisor',
-  ACTA_APROBADA_SUPERVISOR: 'Aprobada por el supervisor',
   RECHAZADA: 'Rechazada',
 };
 
@@ -127,12 +125,9 @@ export function etiquetaAccionPoliza(accion: AccionPoliza): string {
     case 'rechazar':
       return 'Rechazar';
     case 'aprobar':
-      if (accion.actor === 'jefe') {
-        return accion.requiere_documento
-          ? 'Aprobar y cargar acta firmada'
-          : 'Reintentar aprobación';
-      }
-      return 'Aprobar acta';
+      return accion.requiere_documento
+        ? 'Aprobar y cargar acta firmada'
+        : 'Reintentar aprobación';
     default:
       return accion.actividad;
   }

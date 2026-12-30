@@ -29,7 +29,7 @@
   background-color: #ffebee;
 }
 
-.chip-estado[data-estado='ACTA_APROBADA_SUPERVISOR'] {
+.chip-estado[data-estado='EN_REVISION_SUPERVISOR'] {
   border-color: #2e7d32;
   background-color: #e8f5e9;
 }
