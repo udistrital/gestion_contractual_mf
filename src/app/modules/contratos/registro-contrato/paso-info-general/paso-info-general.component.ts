@@ -244,6 +244,7 @@ export class PasoInfoGeneralComponent implements OnInit {
     this.setupUnidadEjecutoraChange();
     this.setuptipoCompromisoId();
     this.setuptipoContratoId();
+    this.cargarOpcionesDependientes();
     if (!this.viewMode()) {
       this.setupAplicaPoliza();
 
@@ -297,7 +298,7 @@ export class PasoInfoGeneralComponent implements OnInit {
           this.CargartipoContratoIds(id_compromiso);
           this.showFieldsBasedOnCompromiso(id_compromiso);
           if (id_compromiso) {
-            this.CargartipologiaEspecificaId(id_compromiso);
+            this.CargartipologiaEspecificaId(this.formInfoGeneral.get('tipoContratoId')?.value ?? null);
 
             const idCompromisoStr = id_compromiso.toString();
             const perfilCompromisoIdStr = environment.ORDEN_ID.toString();
@@ -546,11 +547,40 @@ export class PasoInfoGeneralComponent implements OnInit {
     }
   }
 
-  CargartipologiaEspecificaId(id_contrato: number) {
-    this.tipologiasEspecificas = this.parametrosService.getParametroPorPadreIdyTipoId(
-      id_contrato,
-      environment.TIPOLOGIA_ESPECIFICA_ID
-    );
+  CargartipologiaEspecificaId(id_contrato: number | null) {
+    if (!id_contrato) {
+      this.tipologiasEspecificas = [];
+      return;
+    }
+    const esOrden = Number(this.formInfoGeneral.get('tipoCompromisoId')?.value) === environment.ORDEN_ID;
+    const padres = esOrden
+      ? this.parametrosService
+          .getParametroPorPadreIdyTipoId(environment.CONTRATO_ID, environment.TIPO_CONTRATO_ID)
+          .map((tipo) => Number(tipo.Id))
+      : [Number(id_contrato)];
+    const vistas = new Set<number>();
+    this.tipologiasEspecificas = padres
+      .flatMap((padre) =>
+        this.parametrosService.getParametroPorPadreIdyTipoId(padre, environment.TIPOLOGIA_ESPECIFICA_ID)
+      )
+      .filter((tipologia) => {
+        const id = Number(tipologia.Id);
+        if (vistas.has(id)) return false;
+        vistas.add(id);
+        return true;
+      });
+  }
+
+  /** Recarga las opciones que dependen de valores ya asignados en el formulario. */
+  private cargarOpcionesDependientes(): void {
+    const { tipoCompromisoId, tipoContratoId } = this.formInfoGeneral.getRawValue();
+    if (tipoCompromisoId) {
+      this.CargartipoContratoIds(tipoCompromisoId);
+    }
+    this.CargartipologiaEspecificaId(tipoContratoId ?? null);
+    if (Number(tipoContratoId) === environment.CONTRATO_PSPAG_ID) {
+      this.CargarPerfilContratista(environment.CONTRATO_PSPAG_ID);
+    }
   }
 
   CargarPerfilContratista(id_contrato: number) {
@@ -621,6 +651,7 @@ export class PasoInfoGeneralComponent implements OnInit {
     } finally {
       this.cargandoContrato = false;
     }
+    this.cargarOpcionesDependientes();
     this.unidadEjecutoraChange.emit(
       data.unidad_ejecutora_id ? Number(data.unidad_ejecutora_id) : null
     );
