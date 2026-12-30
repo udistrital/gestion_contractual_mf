@@ -136,7 +136,6 @@ describe('AsociarContratoComponent', () => {
         ['EN_REVISION_JEFE', false, false],
         ['ACTA_APROBADA_JEFE', false, false],
         ['EN_REVISION_SUPERVISOR', false, false],
-        ['ACTA_APROBADA_SUPERVISOR', false, false],
       ];
       for (const [codigo, poliza, amparos] of casos) {
         component.onConsultaActa(consulta(codigo));
@@ -146,7 +145,7 @@ describe('AsociarContratoComponent', () => {
           amparos,
         ]);
       }
-      expect(component.estadoPoliza).toBe('ACTA_APROBADA_SUPERVISOR');
+      expect(component.estadoPoliza).toBe('EN_REVISION_SUPERVISOR');
     });
 
     it('Rectoría: póliza sin estado (contrato fuera de 6817) es de solo lectura', () => {

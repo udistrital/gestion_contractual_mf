@@ -657,15 +657,19 @@ describe('ActaPolizaComponent', () => {
     });
   });
 
-  it('EN_REVISION_SUPERVISOR sin acciones (paso deshabilitado): pendiente del supervisor, sin botones', async () => {
+  it('EN_REVISION_SUPERVISOR sin acciones (paso deshabilitado): no dice que falte una aprobación, sin botones', async () => {
     estados.consultar.mockReturnValue(
       of({ Data: consulta('EN_REVISION_SUPERVISOR', []) }),
     );
     await cargar();
     const nota = (fixture.nativeElement as HTMLElement).querySelector(
-      '[data-nota="pendiente-supervisor"]',
+      '[data-nota="en-revision-supervisor"]',
     );
-    expect(nota?.textContent).toContain('Pendiente la revisión del supervisor');
+    expect(nota?.textContent).toContain('El supervisor continúa con el acta de inicio');
+    expect(nota?.textContent?.toLowerCase()).not.toContain('pendiente');
+    expect((fixture.nativeElement as HTMLElement).textContent?.toLowerCase()).not.toContain(
+      'aprobación del supervisor'
+    );
     expect(botones()).toEqual([]);
   });
 
@@ -697,25 +701,30 @@ describe('ActaPolizaComponent', () => {
     expect(estados.registrarEvento).toHaveBeenCalledTimes(1);
   });
 
-  it('supervisor: aprueba con su rol tal como lo indica el MID (sin inventarlo)', async () => {
-    const aprobarSupervisor = accion({
-      evento: 'aprobar',
+  it('supervisor: rechaza con su rol tal como lo indica el MID (sin inventarlo)', async () => {
+    const rechazarSupervisor = accion({
+      evento: 'rechazar',
       actor: 'supervisor',
       rol: 'ROL_DEL_SUPERVISOR_QUE_DEFINE_EL_MID',
-      destino: 'ACTA_APROBADA_SUPERVISOR',
+      destino: 'RECHAZADA',
+      requiere_motivo: true,
       requiere_documento: false,
     });
     estados.consultar.mockReturnValue(
-      of({ Data: consulta('EN_REVISION_SUPERVISOR', [aprobarSupervisor]) })
+      of({ Data: consulta('EN_REVISION_SUPERVISOR', [rechazarSupervisor]) })
     );
     await cargar();
 
-    expect(botones()).toEqual(['Aprobar acta']);
-    await component.elegir(aprobarSupervisor);
-    expect(estados.registrarEvento).toHaveBeenCalledWith(
-      9,
-      expect.objectContaining({ usuario_rol: 'ROL_DEL_SUPERVISOR_QUE_DEFINE_EL_MID' })
-    );
+    expect(botones()).toEqual(['Rechazar']);
+    await component.elegir(rechazarSupervisor);
+    component.motivo.setValue('Falta un amparo');
+    await component.enviarFormulario();
+    expect(estados.registrarEvento).toHaveBeenCalledWith(9, {
+      evento: 'rechazar',
+      usuario_id: 7,
+      usuario_rol: 'ROL_DEL_SUPERVISOR_QUE_DEFINE_EL_MID',
+      motivo: 'Falta un amparo',
+    });
   });
 
   it('dentro de un diálogo muestra las alertas en la capa del diálogo', async () => {

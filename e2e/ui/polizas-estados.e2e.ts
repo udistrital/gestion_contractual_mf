@@ -567,9 +567,11 @@ test('409: si la póliza cambió mientras tanto, avisa y vuelve a consultar', as
   test.skip(REAL, 'Requiere cambiar el estado por fuera de la pantalla');
   await entrarComo('supervisor');
   await abrirDetalle(CONTRATO);
-  await expect(botonesAcciones()).toHaveText(['Aprobar acta', 'Rechazar']);
+  await expect(botonesAcciones()).toHaveText(['Rechazar']);
   mid.forzarEstado(mid.polizaDeContrato(CONTRATO).id, 'EN_REVISION_JEFE');
-  await botonesAcciones().filter({ hasText: 'Aprobar acta' }).click();
+  await botonesAcciones().filter({ hasText: 'Rechazar' }).click();
+  await acta().locator('textarea').fill('Falta un amparo');
+  await acta().locator('.botones-formulario button').last().click();
   await confirmarSwal();
   await expect(page.locator('.swal2-popup')).toContainText('Se actualizó el estado de la póliza');
   await cerrarSwal();
@@ -578,7 +580,7 @@ test('409: si la póliza cambió mientras tanto, avisa y vuelve a consultar', as
   mid.forzarEstado(mid.polizaDeContrato(CONTRATO).id, 'EN_REVISION_SUPERVISOR');
 });
 
-test('supervisor deshabilitado: muestra que está pendiente su revisión, sin botones', async () => {
+test('supervisor deshabilitado: no dice que falte una aprobación, sin botones', async () => {
   test.skip(REAL, 'Requiere el MID sin POLIZA_ROL_SUPERVISOR');
   mid.supervisorHabilitado = false;
   try {
@@ -586,7 +588,8 @@ test('supervisor deshabilitado: muestra que está pendiente su revisión, sin bo
       await entrarComo(usuario);
       await abrirDetalle(CONTRATO);
       await expect(chipEstado()).toHaveText('En revisión del supervisor');
-      await expect(acta().locator('[data-nota="pendiente-supervisor"]')).toHaveText(/Pendiente la revisión del supervisor/);
+      await expect(acta().locator('[data-nota="en-revision-supervisor"]')).toHaveText(/El supervisor continúa con el acta de inicio/);
+      await expect(acta()).not.toContainText(/pendiente|aprobación del supervisor/i);
       await expect(botonesAcciones()).toHaveCount(0);
     }
     await capturar('supervisor-deshabilitado');
@@ -595,7 +598,7 @@ test('supervisor deshabilitado: muestra que está pendiente su revisión, sin bo
   }
 });
 
-test('supervisor: solo el principal (primer supervisor) ve las acciones', async () => {
+test('supervisor: solo el principal (primer supervisor) ve el rechazo; no hay aprobación', async () => {
   await entrarComo('supervisor-2');
   await abrirDetalle(CONTRATO);
   await expect(chipEstado()).toHaveText('En revisión del supervisor');
@@ -604,25 +607,19 @@ test('supervisor: solo el principal (primer supervisor) ve las acciones', async 
 
   await entrarComo('supervisor');
   await abrirDetalle(CONTRATO);
-  await expect(botonesAcciones()).toHaveText(['Aprobar acta', 'Rechazar']);
+  await expect(botonesAcciones()).toHaveText(['Rechazar']);
   await capturar('en-revision-supervisor-principal');
-  await botonesAcciones().filter({ hasText: 'Aprobar acta' }).click();
-  await confirmarSwal();
-  await cerrarSwal();
-  await expect(chipEstado()).toHaveText('Aprobada por el supervisor');
-  await expect(botonesAcciones()).toHaveCount(0);
-  await capturar('aprobada-supervisor');
 });
 
-test('aprobada: el abogado solo puede consultar (póliza y amparos de solo lectura)', async () => {
+test('en revisión del supervisor: el abogado solo puede consultar (póliza y amparos de solo lectura)', async () => {
   await entrarComo('abogado');
   await abrirRegistro(CONTRATO);
-  await expect(chipEstado()).toHaveText('Aprobada por el supervisor');
+  await expect(chipEstado()).toHaveText('En revisión del supervisor');
   await expect(page.locator('input[formcontrolname="numero_poliza"]')).toBeDisabled();
   await expect(page.getByRole('button', { name: /Actualizar póliza/ })).toBeDisabled();
   await expect(page.getByRole('button', { name: /Agregar Amparo/ })).toBeDisabled();
   await expect(botonesAcciones()).toHaveCount(0);
-  await capturar('aprobada-solo-lectura');
+  await capturar('en-revision-supervisor-solo-lectura');
 });
 
 test('IDEXUD conserva el comportamiento de hoy, enviando los campos nuevos', async () => {

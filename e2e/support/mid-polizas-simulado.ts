@@ -18,7 +18,6 @@ type Codigo =
   | 'EN_REVISION_JEFE'
   | 'ACTA_APROBADA_JEFE'
   | 'EN_REVISION_SUPERVISOR'
-  | 'ACTA_APROBADA_SUPERVISOR'
   | 'RECHAZADA';
 
 type Actor = 'abogado' | 'jefe' | 'supervisor';
@@ -39,7 +38,6 @@ const TRANSICIONES: Transicion[] = [
   { origen: ['ACTA_REGISTRADA'], evento: 'enviar-a-jefe', actividad: 'Enviar al jefe', actor: 'abogado', destino: 'EN_REVISION_JEFE' },
   { origen: ['RECHAZADA'], evento: 'enviar-a-jefe', actividad: 'Cargar acta corregida y enviar al jefe', actor: 'abogado', destino: 'EN_REVISION_JEFE', acta: true },
   { origen: ['EN_REVISION_JEFE', 'ACTA_APROBADA_JEFE'], evento: 'aprobar', actividad: 'Aprobar acta (jefe)', actor: 'jefe', destino: 'ACTA_APROBADA_JEFE', siguiente: 'EN_REVISION_SUPERVISOR', acta: true },
-  { origen: ['EN_REVISION_SUPERVISOR'], evento: 'aprobar', actividad: 'Aprobar acta (supervisor)', actor: 'supervisor', destino: 'ACTA_APROBADA_SUPERVISOR' },
   { origen: ['EN_REVISION_JEFE'], evento: 'rechazar', actividad: 'Rechazar (jefe)', actor: 'jefe', destino: 'RECHAZADA', motivo: true },
   { origen: ['EN_REVISION_SUPERVISOR'], evento: 'rechazar', actividad: 'Rechazar (supervisor)', actor: 'supervisor', destino: 'RECHAZADA', motivo: true },
 ];
@@ -306,7 +304,7 @@ export class MidPolizasSimulado {
       return fueraDeTurno();
     if (!t) return error(403, 'El rol no puede ejecutar este evento');
     if (t.actor === 'supervisor' && !this.supervisorHabilitado)
-      return error(403, 'La aprobación del supervisor aún no está habilitada');
+      return error(403, 'La revisión del supervisor aún no está habilitada');
     if (t.actor === 'supervisor' && !this.actoresDe(token, contrato).includes('supervisor'))
       return error(403, `Solo el supervisor principal del contrato ${poliza.contrato_general_id} puede revisar el acta de la póliza`);
     if (t.motivo && (!body.motivo || String(body.motivo).length > 250)) return error(400, 'motivo es obligatorio (máximo 250)');
