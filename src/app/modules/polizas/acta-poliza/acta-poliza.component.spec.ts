@@ -23,7 +23,7 @@ const accion = (parcial: Partial<AccionPoliza>): AccionPoliza => ({
   actividad: 'Registrar acta',
   actor: 'abogado',
   rol: 'ABOGADO_CONTRATACION_RECTOR',
-  destino: 'REGISTRADA',
+  destino: 'ACTA_REGISTRADA',
   requiere_motivo: false,
   requiere_documento: true,
   ...parcial,
@@ -112,7 +112,7 @@ describe('ActaPolizaComponent', () => {
       consultar: jest.fn().mockReturnValue(of({ Data: consulta('POR_REGISTRAR_ACTA', [REGISTRAR]) })),
       registrarEvento: jest
         .fn()
-        .mockReturnValue(of({ Data: { estado: { codigo: 'REGISTRADA' } } })),
+        .mockReturnValue(of({ Data: { estado: { codigo: 'ACTA_REGISTRADA' } } })),
     };
     polizas = {
       subirActaFirmada: jest
@@ -191,7 +191,7 @@ describe('ActaPolizaComponent', () => {
             {
               id: 1,
               estado_parametro_id: 1,
-              codigo: 'REGISTRADA',
+              codigo: 'ACTA_REGISTRADA',
               motivo: null,
               usuario_id: 7,
               usuario_rol: 'ABOGADO_CONTRATACION_RECTOR',
@@ -670,7 +670,7 @@ describe('ActaPolizaComponent', () => {
   });
 
   it('enviar al jefe pide confirmación, sin documento ni motivo', async () => {
-    estados.consultar.mockReturnValue(of({ Data: consulta('REGISTRADA', [ENVIAR]) }));
+    estados.consultar.mockReturnValue(of({ Data: consulta('ACTA_REGISTRADA', [ENVIAR]) }));
     await cargar();
     expect(botones()).toEqual(['Enviar al jefe']);
     expect(
@@ -689,7 +689,7 @@ describe('ActaPolizaComponent', () => {
   });
 
   it('bloquea el doble clic: un solo evento mientras se ejecuta', async () => {
-    estados.consultar.mockReturnValue(of({ Data: consulta('REGISTRADA', [ENVIAR]) }));
+    estados.consultar.mockReturnValue(of({ Data: consulta('ACTA_REGISTRADA', [ENVIAR]) }));
     await cargar();
 
     await Promise.all([component.ejecutar(ENVIAR), component.ejecutar(ENVIAR)]);
@@ -723,7 +723,7 @@ describe('ActaPolizaComponent', () => {
     capa.className = 'cdk-overlay-popover';
     capa.appendChild(fixture.nativeElement);
     document.body.appendChild(capa);
-    estados.consultar.mockReturnValue(of({ Data: consulta('REGISTRADA', [ENVIAR]) }));
+    estados.consultar.mockReturnValue(of({ Data: consulta('ACTA_REGISTRADA', [ENVIAR]) }));
     await cargar();
 
     await component.elegir(ENVIAR);

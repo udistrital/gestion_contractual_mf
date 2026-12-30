@@ -14,7 +14,7 @@ export interface UsuarioSimulado {
 
 type Codigo =
   | 'POR_REGISTRAR_ACTA'
-  | 'REGISTRADA'
+  | 'ACTA_REGISTRADA'
   | 'EN_REVISION_JEFE'
   | 'ACTA_APROBADA_JEFE'
   | 'EN_REVISION_SUPERVISOR'
@@ -35,8 +35,8 @@ interface Transicion {
 }
 
 const TRANSICIONES: Transicion[] = [
-  { origen: ['POR_REGISTRAR_ACTA'], evento: 'registrar-acta', actividad: 'Registrar acta firmada por el abogado', actor: 'abogado', destino: 'REGISTRADA', acta: true },
-  { origen: ['REGISTRADA'], evento: 'enviar-a-jefe', actividad: 'Enviar al jefe', actor: 'abogado', destino: 'EN_REVISION_JEFE' },
+  { origen: ['POR_REGISTRAR_ACTA'], evento: 'registrar-acta', actividad: 'Registrar acta firmada por el abogado', actor: 'abogado', destino: 'ACTA_REGISTRADA', acta: true },
+  { origen: ['ACTA_REGISTRADA'], evento: 'enviar-a-jefe', actividad: 'Enviar al jefe', actor: 'abogado', destino: 'EN_REVISION_JEFE' },
   { origen: ['RECHAZADA'], evento: 'enviar-a-jefe', actividad: 'Cargar acta corregida y enviar al jefe', actor: 'abogado', destino: 'EN_REVISION_JEFE', acta: true },
   { origen: ['EN_REVISION_JEFE', 'ACTA_APROBADA_JEFE'], evento: 'aprobar', actividad: 'Aprobar acta (jefe)', actor: 'jefe', destino: 'ACTA_APROBADA_JEFE', siguiente: 'EN_REVISION_SUPERVISOR', acta: true },
   { origen: ['EN_REVISION_SUPERVISOR'], evento: 'aprobar', actividad: 'Aprobar acta (supervisor)', actor: 'supervisor', destino: 'ACTA_APROBADA_SUPERVISOR' },
@@ -49,7 +49,7 @@ const ROLES: Record<number, Record<'abogado' | 'jefe', string>> = {
   [IDEXUD]: { abogado: 'ABOGADO_CONTRATACION_IDEXUD', jefe: 'JEFE_CONTRATACION_IDEXUD' },
 };
 
-const EDITABLES: Codigo[] = ['POR_REGISTRAR_ACTA', 'REGISTRADA', 'RECHAZADA'];
+const EDITABLES: Codigo[] = ['POR_REGISTRAR_ACTA', 'ACTA_REGISTRADA', 'RECHAZADA'];
 
 export interface FallaMid {
   /** 'POST polizas/estados', 'PUT polizas'… */
@@ -213,7 +213,7 @@ export class MidPolizasSimulado {
       const actual = this.estadoActual(id);
       if (!actual || !EDITABLES.includes(actual)) return error(409, `La póliza está en ${actual}: no se puede editar`);
       Object.assign(poliza, datos, { id, contrato_general_id: poliza.contrato_general_id });
-      if (actual === 'REGISTRADA') {
+      if (actual === 'ACTA_REGISTRADA') {
         this.agregarEstado(id, 'POR_REGISTRAR_ACTA', null, usuario_id, usuario_rol);
         this.actas.set(id, null);
         return json(200, ok({ ...poliza, acta_desactualizada: true, estado: 'POR_REGISTRAR_ACTA' }, 'Póliza actualizada: volvió a POR_REGISTRAR_ACTA y debe cargar el acta de nuevo'));

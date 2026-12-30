@@ -253,11 +253,11 @@ describe('DatosBasicosComponent', () => {
       );
     });
 
-    it('en REGISTRADA avisa antes y no actualiza si el usuario cancela', async () => {
+    it('en ACTA_REGISTRADA avisa antes y no actualiza si el usuario cancela', async () => {
       (Swal.fire as jest.Mock).mockResolvedValueOnce({ isConfirmed: false });
       component.contratoId = '5';
       component.polizaId = 42;
-      component.estado = 'REGISTRADA';
+      component.estado = 'ACTA_REGISTRADA';
       fillFormValido();
 
       await component.onSubmit();
@@ -268,14 +268,14 @@ describe('DatosBasicosComponent', () => {
       expect(polizasService.putPoliza).not.toHaveBeenCalled();
     });
 
-    it('en REGISTRADA, confirmado, informa que el acta quedó desactualizada', async () => {
+    it('en ACTA_REGISTRADA, confirmado, informa que el acta quedó desactualizada', async () => {
       (Swal.fire as jest.Mock).mockResolvedValueOnce({ isConfirmed: true });
       (polizasService.putPoliza as jest.Mock).mockReturnValue(
         of({ Data: { id: 42, acta_desactualizada: true } })
       );
       component.contratoId = '5';
       component.polizaId = 42;
-      component.estado = 'REGISTRADA';
+      component.estado = 'ACTA_REGISTRADA';
       fillFormValido();
       const emitted: number[] = [];
       component.polizaGuardada.subscribe((id) => emitted.push(id));

@@ -385,14 +385,14 @@ test('si falla el gestor documental no llama al MID; si falla el MID, reintenta 
   await expect(chipEstado()).toHaveText('Acta registrada');
 });
 
-test('abogado carga el acta firmada: REGISTRADA', async () => {
-  test.skip(!REAL, 'Con el MID simulado ya quedó REGISTRADA en la prueba anterior');
+test('abogado carga el acta firmada: ACTA_REGISTRADA', async () => {
+  test.skip(!REAL, 'Con el MID simulado ya quedó ACTA_REGISTRADA en la prueba anterior');
   await cargarActa(/Cargar acta firmada/);
   await cerrarSwal();
   await expect(chipEstado()).toHaveText('Acta registrada');
 });
 
-test('edición en REGISTRADA: avisa, la póliza vuelve a "Por registrar acta" y los amparos son de solo lectura', async () => {
+test('edición en ACTA_REGISTRADA: avisa, la póliza vuelve a "Por registrar acta" y los amparos son de solo lectura', async () => {
   await capturar('registrada');
   await expect(page.locator('app-amparo-contrato').getByText(/solo se modifican/)).toBeVisible();
   await expect(page.getByRole('button', { name: /Agregar Amparo/ })).toBeDisabled();

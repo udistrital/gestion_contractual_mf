@@ -131,7 +131,7 @@ describe('AsociarContratoComponent', () => {
 
       const casos: [string, boolean, boolean][] = [
         ['POR_REGISTRAR_ACTA', true, true],
-        ['REGISTRADA', true, false],
+        ['ACTA_REGISTRADA', true, false],
         ['RECHAZADA', true, true],
         ['EN_REVISION_JEFE', false, false],
         ['ACTA_APROBADA_JEFE', false, false],
