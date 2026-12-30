@@ -20,6 +20,10 @@ import { aFechaCrud } from 'src/app/utils/fechas-crud';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
 import { ApiResponse, CDP, CDPContratoCRUD, CDPData, CDPItem, ContratoGeneral, OrdenadorContratoData, ParametroResponse } from 'src/app/types/types';
 import { OrdenadoresSupervisoresContratacionMidService } from 'src/app/services/ordenadores-supervisores-contratacion-mid.service';
+import {
+  clasificarVigencia,
+  formatearFechaVigencia,
+} from 'src/app/services/validacion-responsables.service';
 import { cdpConstructorTabla, numeroALetras } from './paso-info-presupuestal.utilidades';
 import { AlertService } from 'src/app/services/alert.service';
 import {
@@ -157,7 +161,8 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   private nombreOrdenadorGuardado: string | null = null;
   ordenadorCambio = false;
   ordenadorPorCargoLegado = false;
-  ordenadorVigente: { id: number; nombre: string } | null = null;
+  ordenadorVigente: { id: number; nombre: string; fechaFin?: string | null } | null = null;
+  fechaFinOrdenador: string | null = null;
   private secuenciaOrdenador = 0;
   private rolesListos: Promise<boolean> = Promise.resolve(false);
   loadedData = signal<boolean>(false);
@@ -208,6 +213,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       this.ordenadorCambio = false;
       this.ordenadorPorCargoLegado = false;
       this.ordenadorVigente = null;
+      this.fechaFinOrdenador = null;
       if (rol) {
         this.CargarOrdenadorActuales(Number(rol));
       }
@@ -441,6 +447,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     this.ordenadorCambio = false;
     this.ordenadorPorCargoLegado = !esOrdenador;
     this.ordenadorVigente = null;
+    this.fechaFinOrdenador = esOrdenador ? (ordenador?.fecha_fin ?? null) : null;
     this.setOrdenadorGuardado();
 
     if (!esOrdenador) {
@@ -451,13 +458,15 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     this.cdRef.detectChanges();
   }
 
-  private async vigenteDelCargo(cargo: number): Promise<{ id: number; nombre: string } | null> {
+  private async vigenteDelCargo(cargo: number): Promise<{ id: number; nombre: string; fechaFin?: string | null } | null> {
     const respuesta: any = await firstValueFrom(this.ordenadoresSupervisoresMidService.getOrdenadorActuales(cargo)).catch(
       () => null
     );
     const vigente = respuesta?.Status === 200 ? respuesta?.Data?.[0] : null;
     const id = Number(vigente?.id);
-    return Number.isFinite(id) && id > 0 ? { id, nombre: vigente.nombre_ordenador ?? '' } : null;
+    return Number.isFinite(id) && id > 0
+      ? { id, nombre: vigente.nombre_ordenador ?? '', fechaFin: vigente.fecha_fin ?? null }
+      : null;
   }
 
   private async usarOrdenadorVigente(cargo: number, secuencia: number): Promise<void> {
@@ -466,6 +475,7 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
     if (vigente.id !== this.ordenadorArgoId) {
       this.ordenadorCambio = !this.viewMode();
       this.ordenadorArgoId = vigente.id;
+      this.fechaFinOrdenador = vigente.fechaFin ?? null;
       this.form.get('nombreOrdenador')?.setValue(vigente.nombre);
     }
   }
@@ -479,9 +489,18 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
   actualizarOrdenador(): void {
     if (!this.ordenadorVigente || this.viewMode()) return;
     this.ordenadorArgoId = this.ordenadorVigente.id;
+    this.fechaFinOrdenador = this.ordenadorVigente.fechaFin ?? null;
     this.form.get('nombreOrdenador')?.setValue(this.ordenadorVigente.nombre);
     this.ordenadorVigente = null;
     this.cdRef.detectChanges();
+  }
+
+  get fechaFinOrdenadorFormateada(): string {
+    return formatearFechaVigencia(this.fechaFinOrdenador);
+  }
+
+  get ordenadorVencido(): boolean {
+    return clasificarVigencia(this.fechaFinOrdenador) === 'vencido';
   }
 
   private async llaveOrdenador(rol: number | null): Promise<number | null> {
@@ -1022,11 +1041,13 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
         if (response.Status === 200 && response.Data?.[0]) {
           const id = Number(response.Data[0].id);
           this.ordenadorArgoId = Number.isFinite(id) && id > 0 ? id : null;
+          this.fechaFinOrdenador = response.Data[0].fecha_fin ?? null;
           this.form
             .get('nombreOrdenador')
             ?.setValue(response.Data[0].nombre_ordenador);
         } else {
           this.ordenadorArgoId = null;
+          this.fechaFinOrdenador = null;
           this.form.get('ordenadorGasto')?.reset();
           this.form.get('nombreOrdenador')?.reset();
           this.alertService.showErrorAlert(

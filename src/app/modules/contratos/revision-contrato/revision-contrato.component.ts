@@ -1,9 +1,15 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import {
   ModalMotivosRechazoComponent,
   TextosModalMotivos,
 } from './modal-motivos-rechazo/modal-motivos-rechazo.component';
+import {
+  ModalValidacionResponsablesComponent,
+  ModalValidacionResponsablesResultado,
+} from '../consulta-contrato/modal-validacion-responsables/modal-validacion-responsables.component';
+import { esFirmadoPorOrdenador } from 'src/app/services/validacion-responsables.service';
+import { firstValueFrom } from 'rxjs';
 import { AlertService } from 'src/app/services/alert.service';
 import { environment } from 'src/environments/environment';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
@@ -381,6 +387,27 @@ export class RevisionContratoComponent {
       return;
     }
 
+    // Punto 4 (#456): antes de aprobar, mostrar ordenador, supervisor y vigencia si aún no firmó el ordenador.
+    if (!esFirmadoPorOrdenador(this.estadoInternoActual, this.historialEstados)) {
+      const validacionRef = this.dialog.open(ModalValidacionResponsablesComponent, {
+        width: '720px',
+        maxWidth: '94vw',
+        data: {
+          modo: 'aprobacion',
+          contratoId: this.contrato_general_id,
+          numeroContrato: this.numero_contrato || `ID #${this.contrato_general_id}`,
+          estadoInternoActual: this.estadoInternoActual,
+          historialEstados: this.historialEstados,
+        },
+      });
+      const resValidacion = (await firstValueFrom(
+        validacionRef.afterClosed()
+      )) as ModalValidacionResponsablesResultado | undefined;
+      if (!resValidacion?.confirmado) {
+        return;
+      }
+    }
+
     const confirmacion = await this.alertService.showConfirmAlert(
       this.textos?.confirmacion || '¿Está seguro(a) de continuar con esta acción?',
       'Confirmar Acción'
@@ -425,13 +452,34 @@ export class RevisionContratoComponent {
    * El jefe continúa sin aprobación: el modal registra ENVIADO_SIN_APROBACION (C6) con el
    * motivo y luego se envía a firma de las partes (C8), sin pasar por APROBADO_JEFE.
    */
-  abrirModalSinAprobacion(): void {
+  async abrirModalSinAprobacion(): Promise<void> {
     const transicion = this.transicionSinAprobacion();
     const rol = this.getRolPorEstado();
     const envio = transicion
       ? transicionActiva(this.unidad_ejecutora_id, transicion.destino, EVENTOS.ENVIAR_A_ORDENADOR, rol)
       : null;
     if (!transicion || !envio) return;
+
+    if (!esFirmadoPorOrdenador(this.estadoInternoActual, this.historialEstados)) {
+      const validacionRef = this.dialog.open(ModalValidacionResponsablesComponent, {
+        width: '720px',
+        maxWidth: '94vw',
+        data: {
+          modo: 'aprobacion',
+          contratoId: this.contrato_general_id,
+          numeroContrato: this.numero_contrato || `ID #${this.contrato_general_id}`,
+          estadoInternoActual: this.estadoInternoActual,
+          historialEstados: this.historialEstados,
+        },
+      });
+      const resValidacion = (await firstValueFrom(
+        validacionRef.afterClosed()
+      )) as ModalValidacionResponsablesResultado | undefined;
+      if (!resValidacion?.confirmado) {
+        return;
+      }
+    }
+
     this.abrirModalMotivos(
       transicion,
       {

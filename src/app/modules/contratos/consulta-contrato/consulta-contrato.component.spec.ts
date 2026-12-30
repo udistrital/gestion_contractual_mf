@@ -17,6 +17,7 @@ import { ErrorMinuta } from 'src/app/types/types';
 import { ConsultaContratoComponent } from './consulta-contrato.component';
 import { PermisoEdicionService } from 'src/app/services/permiso-edicion.service';
 import { AmparosRequeridosService, MENSAJE_FALTAN_AMPAROS } from 'src/app/services/amparos-requeridos.service';
+import { ValidacionResponsablesService } from 'src/app/services/validacion-responsables.service';
 import { ModalSeleccionarUeComponent } from './modal-seleccionar-ue/modal-seleccionar-ue.component';
 import { ModalValidarContratistaComponent } from './modal-validar-contratista/modal-validar-contratista.component';
 
@@ -52,7 +53,7 @@ class StubPlantillaTarjetaComponent {
 describe('ConsultaContratoComponent', () => {
   let component: ConsultaContratoComponent;
   let fixture: ComponentFixture<ConsultaContratoComponent>;
-  let mockAlertService: { showErrorAlert: jest.Mock; showSuccessAlert: jest.Mock };
+  let mockAlertService: { showErrorAlert: jest.Mock; showSuccessAlert: jest.Mock; showConfirmAlert: jest.Mock };
   let mockMatDialog: { open: jest.Mock };
   let mockParametrosService: { get: jest.Mock; getParametrosPorTipo: jest.Mock; getParametroPorPadreIdyTipoId: jest.Mock; };
   let mockContratoMidService: { getContratos: jest.Mock; getEstados: jest.Mock; postEstadoContrato: jest.Mock };
@@ -72,6 +73,7 @@ describe('ConsultaContratoComponent', () => {
     mockAlertService = {
       showErrorAlert: jest.fn().mockResolvedValue(true),
       showSuccessAlert: jest.fn().mockResolvedValue(true),
+      showConfirmAlert: jest.fn().mockResolvedValue({ isConfirmed: false }),
     };
 
     mockMatDialog = {
@@ -533,14 +535,16 @@ describe('ConsultaContratoComponent', () => {
     /** Como el modal real: ejecuta data.enviar y se cierra con enviado solo si termina bien. */
     const modalQueEnvia = (observacion: string) => {
       errorEnModal = undefined;
-      mockMatDialog.open.mockImplementationOnce((_c: unknown, config: any) => {
-        let resultado: unknown;
-        config.data.enviar(observacion).subscribe({
-          next: () => (resultado = { confirmado: true, observacion, enviado: true }),
-          error: (e: unknown) => (errorEnModal = e),
+      mockMatDialog.open
+        .mockReturnValueOnce({ afterClosed: () => of({ confirmado: true }) })
+        .mockImplementationOnce((_c: unknown, config: any) => {
+          let resultado: unknown;
+          config.data.enviar(observacion).subscribe({
+            next: () => (resultado = { confirmado: true, observacion, enviado: true }),
+            error: (e: unknown) => (errorEnModal = e),
+          });
+          return { afterClosed: () => of(resultado) };
         });
-        return { afterClosed: () => of(resultado) };
-      });
     };
 
     it('debe abrir ModalEnviarAprobacionComponent y actualizar estado a EN_REVISION_JEFE', () => {
@@ -698,13 +702,48 @@ describe('ConsultaContratoComponent', () => {
 
       it('si el modal se cancela, no genera la minuta ni cambia el estado', () => {
         const contrato = borrador();
-        mockMatDialog.open.mockReturnValueOnce({ afterClosed: () => of({ confirmado: false }) });
+        mockMatDialog.open
+          .mockReturnValueOnce({ afterClosed: () => of({ confirmado: true }) })
+          .mockReturnValueOnce({ afterClosed: () => of({ confirmado: false }) });
 
         component.abrirModalEnviarAprobacion(contrato);
 
         expect(mockMinutaDocumento.registrarMinutaVigente).not.toHaveBeenCalled();
         expect(mockContratoMidService.postEstadoContrato).not.toHaveBeenCalled();
         expect(contrato.estados.estado_interno_parametro_id).toBe(6799);
+      });
+
+      it('si cancela el modal de vigencia al enviar a revisión y acepta editar, navega a edición (#456)', async () => {
+        const contrato = borrador();
+        mockMatDialog.open.mockReturnValueOnce({ afterClosed: () => of({ confirmado: false }) });
+        mockAlertService.showConfirmAlert.mockResolvedValueOnce({ isConfirmed: true });
+        const router = TestBed.inject(Router) as any;
+        router.url = '/gestion-contractual/contratos/consulta';
+        const navSpy = jest.spyOn(router, 'navigate').mockResolvedValue(true);
+
+        component.abrirModalEnviarAprobacion(contrato);
+        await new Promise((r) => setTimeout(r));
+
+        expect(mockAlertService.showConfirmAlert).toHaveBeenCalledWith(
+          expect.stringContaining('¿Desea editar el contrato'),
+          'Editar contrato'
+        );
+        expect(navSpy).toHaveBeenCalledWith(
+          ['/gestion-contractual/contratos/editar', 77]
+        );
+      });
+
+      it('si cancela el modal de vigencia y elige no editar, solo cierra (#456)', async () => {
+        const contrato = borrador();
+        mockMatDialog.open.mockReturnValueOnce({ afterClosed: () => of({ confirmado: false }) });
+        mockAlertService.showConfirmAlert.mockResolvedValueOnce({ isConfirmed: false });
+        const navSpy = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+        component.abrirModalEnviarAprobacion(contrato);
+        await new Promise((r) => setTimeout(r));
+
+        expect(navSpy).not.toHaveBeenCalled();
+        expect(mockMinutaDocumento.registrarMinutaVigente).not.toHaveBeenCalled();
       });
     });
 
@@ -1120,12 +1159,14 @@ describe('ConsultaContratoComponent', () => {
 
       it('registra ENVIADO_SIN_APROBACION con el motivo (modal) y encadena EN_REVISION_CONTRAPARTES, sin APROBADO_JEFE', () => {
         component.roles = ['JEFE_CONTRATACION_RECTOR'];
-        mockMatDialog.open.mockReturnValue({ afterClosed: () => of({ rechazado: true }) });
+        mockMatDialog.open
+          .mockReturnValueOnce({ afterClosed: () => of({ confirmado: true }) })
+          .mockReturnValueOnce({ afterClosed: () => of({ rechazado: true }) });
         const contrato = enRevision();
 
         component.realizarAccion(contrato, 'Continuar sin Aprobación');
 
-        const [, config] = mockMatDialog.open.mock.calls[0];
+        const [, config] = mockMatDialog.open.mock.calls[1];
         expect(config.data).toEqual(
           expect.objectContaining({
             contrato_general_id: 95,
@@ -1152,9 +1193,11 @@ describe('ConsultaContratoComponent', () => {
 
       it('si el MID no registra la decisión, muestra su motivo y no envía a firma', () => {
         component.roles = ['JEFE_CONTRATACION_RECTOR'];
-        mockMatDialog.open.mockReturnValue({
-          afterClosed: () => of({ rechazado: false, mensaje: 'El estado del contrato cambió' }),
-        });
+        mockMatDialog.open
+          .mockReturnValueOnce({ afterClosed: () => of({ confirmado: true }) })
+          .mockReturnValueOnce({
+            afterClosed: () => of({ rechazado: false, mensaje: 'El estado del contrato cambió' }),
+          });
         const contrato = enRevision();
         component.realizarAccion(contrato, 'Continuar sin Aprobación');
         expect(mockAlertService.showErrorAlert).toHaveBeenCalledWith('El estado del contrato cambió');
@@ -1164,7 +1207,9 @@ describe('ConsultaContratoComponent', () => {
 
       it('si falla el envío a firma, avisa que se completa desde «Revisar Contrato»', () => {
         component.roles = ['JEFE_CONTRATACION_RECTOR'];
-        mockMatDialog.open.mockReturnValue({ afterClosed: () => of({ rechazado: true }) });
+        mockMatDialog.open
+          .mockReturnValueOnce({ afterClosed: () => of({ confirmado: true }) })
+          .mockReturnValueOnce({ afterClosed: () => of({ rechazado: true }) });
         mockContratoMidService.postEstadoContrato.mockReturnValueOnce(
           throwError(() => ({ status: 500 }))
         );
@@ -1191,6 +1236,46 @@ describe('ConsultaContratoComponent', () => {
 
         component.roles = ['JEFE_CONTRATACION_IDEXUD'];
         expect(component.getAccionesPorRolYEstado(sinAprobacion)).not.toContain('Revisar Contrato');
+      });
+
+      it('permite rechazar desde consulta antes de la firma del ordenador y lo bloquea si ya firmó (#456)', () => {
+        const valService = TestBed.inject(ValidacionResponsablesService);
+        const contrato: any = {
+          id: 96,
+          unidad_ejecutora_id: RECTORIA,
+          estados: { estado_interno_parametro_id: EI.EN_REVISION_CONTRAPARTES },
+        };
+        component.roles = ['ABOGADO_CONTRATACION_RECTOR'];
+
+        jest.spyOn(valService, 'leerEstadosContrato').mockReturnValueOnce(
+          of({ actual: EI.EN_REVISION_CONTRAPARTES, historial: [EI.EN_REVISION_CONTRAPARTES] })
+        );
+        mockMatDialog.open.mockReturnValueOnce({ afterClosed: () => of({ rechazado: true }) });
+        component.abrirModalRechazarContrato(contrato);
+        expect(mockMatDialog.open).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            data: expect.objectContaining({
+              contrato_general_id: 96,
+              rol: 'ABOGADO_CONTRATACION_RECTOR',
+              transicion: expect.objectContaining({ destino: EI.RECHAZADO }),
+            }),
+          })
+        );
+        expect(contrato.estados.estado_interno_parametro_id).toBe(EI.RECHAZADO);
+
+        mockMatDialog.open.mockClear();
+        jest.spyOn(valService, 'leerEstadosContrato').mockReturnValueOnce(
+          of({
+            actual: EI.EN_FIRMA_CONTRATISTA,
+            historial: [EI.EN_REVISION_CONTRAPARTES, EI.EN_FIRMA_ORDENADOR, EI.FIRMADO_ORDENADOR, EI.EN_FIRMA_CONTRATISTA],
+          })
+        );
+        component.abrirModalRechazarContrato(contrato);
+        expect(mockMatDialog.open).not.toHaveBeenCalled();
+        expect(mockAlertService.showErrorAlert).toHaveBeenCalledWith(
+          expect.stringContaining('No es posible rechazar este contrato')
+        );
       });
 
       it('sin permiso (jefe de IDEXUD) no abre el modal', () => {

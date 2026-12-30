@@ -15,6 +15,45 @@
   } @else {
     <div class="row">
     <div class="col-12">
+      @if (editMode() && !viewMode() && validacionResponsables && (validacionResponsables.hayCambios || validacionResponsables.hayVencidos)) {
+        <div class="banner-alerta-responsables mb-3" role="alert">
+          <div class="banner-alerta-icono">
+            <mat-icon>warning_amber</mat-icon>
+          </div>
+          <div class="banner-alerta-contenido">
+            <strong>Atención: revisión de vigencia del ordenador y/o supervisores</strong>
+            <div class="banner-alerta-detalles">
+              @if (validacionResponsables.hayCambioOrdenador && validacionResponsables.ordenador.vigente) {
+                <span>
+                  El ordenador del gasto cambió frente al registrado (vigente: {{ validacionResponsables.ordenador.vigente.nombre }}).
+                </span>
+              } @else if (validacionResponsables.ordenador.vencido) {
+                <span>
+                  El periodo del ordenador del gasto venció el {{ validacionResponsables.ordenador.registrado?.fechaFinTexto }}.
+                </span>
+              }
+              @if (validacionResponsables.hayCambioSupervisor) {
+                <span>
+                  Uno o más supervisores cambiaron frente a los registrados en el contrato.
+                </span>
+              }
+              @if (haySupervisorVencido) {
+                <span>
+                  Uno o más supervisores tienen periodo o contrato vencido.
+                </span>
+              }
+            </div>
+          </div>
+          <div class="banner-alerta-acciones">
+            @if (validacionResponsables.hayCambioOrdenador || validacionResponsables.ordenador.vencido) {
+              <button type="button" mat-stroked-button (click)="irAlPaso(0)">Ir al Paso 1</button>
+            }
+            @if (validacionResponsables.hayCambioSupervisor || haySupervisorVencido) {
+              <button type="button" mat-stroked-button (click)="irAlPaso(1)">Ir al Paso 2</button>
+            }
+          </div>
+        </div>
+      }
       <!-- 1. Barra de Navegación del Stepper Institucional ARGO (4 Estados y Diseño Fluido) -->
       <div class="stepper-nav-card">
         <div class="stepper-nav-track">
@@ -97,6 +136,7 @@
               #pasoSupervisores
               [contratoGeneral]="contratoGeneral"
               (stepCompleted)="onPasoSupervisoresCompleted($event)"
+              (supervisoresGuardados)="onSupervisoresGuardados()"
               [viewMode]="viewMode()"
             />
             <app-paso-contratistas

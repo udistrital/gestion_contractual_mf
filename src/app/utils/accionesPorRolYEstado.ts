@@ -11,28 +11,45 @@ export const accionesPorRolYEstado: {
       'Declinar',
     ],
     [environment.ESTADOS_INTERNOS.EN_REVISION_JEFE]: [
+      'Rechazar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
+    [environment.ESTADOS_INTERNOS.APROBADO_JEFE]: [
+      'Rechazar Contrato',
+      'Ver Contrato',
+      'Ver Detalle',
+      'Ver Historial',
+    ],
+    [environment.ESTADOS_INTERNOS.ENVIADO_SIN_APROBACION]: [
+      'Rechazar Contrato',
       'Ver Contrato',
       'Ver Detalle',
       'Ver Historial',
     ],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: [
+      'Rechazar Contrato',
       'Ver Contrato',
       'Ver Detalle',
       'Ver Historial',
     ],
     // Prototipo: esperando que el ordenador o el contratista tome el contrato para firma.
     [environment.ESTADOS_INTERNOS.EN_REVISION_CONTRAPARTES]: [
+      'Rechazar Contrato',
       'Ver Contrato',
       'Ver Detalle',
       'Ver Historial',
     ],
     [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: [
+      'Rechazar Contrato',
       'Ver Contrato',
       'Ver Detalle',
       'Ver Historial',
     ],
-    // Rectoría: las partes firman (C11–C17); el abogado (a) solo consulta.
+    // Rectoría: las partes firman (C11–C17); antes de la firma del ordenador el abogado(a) puede rechazar (#456).
     [environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA]: [
+      'Rechazar Contrato',
       'Ver Contrato',
       'Ver Detalle',
       'Ver Historial',
@@ -113,9 +130,10 @@ export const accionesPorRolYEstado: {
     [environment.ESTADOS_INTERNOS.APROBADO_JEFE]: ['Revisar Contrato'],
     // Sin aprobación y sin envío a firma (falló C8): lo completa desde la revisión.
     [environment.ESTADOS_INTERNOS.ENVIADO_SIN_APROBACION]: ['Revisar Contrato'],
-    [environment.ESTADOS_INTERNOS.EN_REVISION_CONTRAPARTES]: ['Ver Documentos'],
-    [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: ['Ver Documentos'],
-    [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: ['Ver Documentos'],
+    [environment.ESTADOS_INTERNOS.EN_REVISION_CONTRAPARTES]: ['Rechazar Contrato', 'Ver Documentos'],
+    [environment.ESTADOS_INTERNOS.EN_FIRMA_ORDENADOR]: ['Rechazar Contrato', 'Ver Documentos'],
+    [environment.ESTADOS_INTERNOS.EN_FIRMA_CONTRATISTA]: ['Rechazar Contrato', 'Ver Documentos'],
+    [environment.ESTADOS_INTERNOS.FIRMADO_CONTRATISTA]: ['Rechazar Contrato', 'Ver Documentos'],
     [environment.ESTADOS_INTERNOS.MINUTA_APROBADA]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.RECHAZADO]: ['Ver Documentos'],
     [environment.ESTADOS_INTERNOS.DECLINADO]: ['Ver Documentos'],

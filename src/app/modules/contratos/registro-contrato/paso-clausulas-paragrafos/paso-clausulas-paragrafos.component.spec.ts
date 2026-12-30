@@ -1060,6 +1060,8 @@ describe('PasoClausulasParagrafosComponent', () => {
           tipo_contrato_id: 6546,
           unidad_ejecutora_id: 6818,
         });
+        const dialog = TestBed.inject(MatDialog);
+        (dialog.open as jest.Mock).mockReturnValue({ afterClosed: () => of({ confirmado: true }) });
         fixture.detectChanges();
       });
 
@@ -1071,7 +1073,7 @@ describe('PasoClausulasParagrafosComponent', () => {
         const finalizarSpy = jest.fn();
         component.finalizarEdicion.subscribe(finalizarSpy);
 
-        component.guardarYContinuar();
+        await component.guardarYContinuar();
         await new Promise((r) => setTimeout(r));
 
         expect(mockAlertService.showSuccessChoiceAlert).toHaveBeenCalledWith(
@@ -1083,6 +1085,22 @@ describe('PasoClausulasParagrafosComponent', () => {
         expect(finalizarSpy).toHaveBeenCalledTimes(1);
       });
 
+      it('si el usuario cancela el modal de vigencia en cláusulas, no guarda ni emite finalizarEdicion (#456)', async () => {
+        const dialog = TestBed.inject(MatDialog);
+        (dialog.open as jest.Mock).mockReturnValue({ afterClosed: () => of({ confirmado: false }) });
+        const clausulasService = TestBed.inject(ClausulasParagrafosService);
+        const putSpy = clausulasService.put as jest.Mock;
+        putSpy.mockClear();
+
+        const finalizarSpy = jest.fn();
+        component.finalizarEdicion.subscribe(finalizarSpy);
+
+        await component.guardarYContinuar();
+
+        expect(putSpy).not.toHaveBeenCalled();
+        expect(finalizarSpy).not.toHaveBeenCalled();
+      });
+
       it('si el usuario elige "Seguir editando", permanece en el formulario sin emitir finalizarEdicion', async () => {
         const clausulasService = TestBed.inject(ClausulasParagrafosService);
         (clausulasService.put as jest.Mock).mockReturnValue(of({ Success: true, Data: { ok: true } }));
@@ -1091,7 +1109,7 @@ describe('PasoClausulasParagrafosComponent', () => {
         const finalizarSpy = jest.fn();
         component.finalizarEdicion.subscribe(finalizarSpy);
 
-        component.guardarYContinuar();
+        await component.guardarYContinuar();
         await new Promise((r) => setTimeout(r));
 
         expect(mockAlertService.showSuccessChoiceAlert).toHaveBeenCalledTimes(1);
@@ -1108,7 +1126,7 @@ describe('PasoClausulasParagrafosComponent', () => {
         component.finalizarEdicion.subscribe(finalizarSpy);
         component.stepCompleted.subscribe((estado) => completados.push(estado));
 
-        component.guardarYContinuar();
+        await component.guardarYContinuar();
         await new Promise((r) => setTimeout(r));
 
         expect(mockAlertService.showSuccessChoiceAlert).not.toHaveBeenCalled();
@@ -1128,7 +1146,7 @@ describe('PasoClausulasParagrafosComponent', () => {
         const completados: boolean[] = [];
         component.stepCompleted.subscribe((estado) => completados.push(estado));
 
-        component.guardarYContinuar();
+        await component.guardarYContinuar();
         await new Promise((r) => setTimeout(r));
 
         expect(completados).toEqual([false]);

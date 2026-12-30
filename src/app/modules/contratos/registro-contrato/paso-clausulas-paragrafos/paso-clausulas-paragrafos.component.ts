@@ -24,7 +24,15 @@ import { minutaEditable } from 'src/app/utils/minuta-estado';
 import { MENSAJES_MINUTA } from 'src/app/core/constants/mensajes-minuta';
 import { EstadosSinAlerta } from 'src/app/managers/errorManager';
 import { UserService } from 'src/app/services/user.service';
-import { lastValueFrom } from 'rxjs';
+import { lastValueFrom, firstValueFrom } from 'rxjs';
+import {
+  ValidacionResponsablesService,
+  esFirmadoPorOrdenador,
+} from 'src/app/services/validacion-responsables.service';
+import {
+  ModalValidacionResponsablesComponent,
+  ModalValidacionResponsablesResultado,
+} from '../../consulta-contrato/modal-validacion-responsables/modal-validacion-responsables.component';
 import { ApiResponse, AmparoPoliza, ContratoGeneral, EspecificacionTecnica, ParametroResponse } from 'src/app/types/types';
 import { PolizasService } from 'src/app/services/polizas.service';
 import { numeroALetras } from '../paso-info-presupuestal/paso-info-presupuestal.utilidades';
@@ -113,6 +121,7 @@ export class PasoClausulasParagrafosComponent implements OnInit {
   private readonly stepper = inject(MatStepper);
   private readonly zone = inject(NgZone);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly validacionResponsables = inject(ValidacionResponsablesService);
 
   constructor() {
     this.form = this.fb.group({ clausulas: this.fb.array([]) });
@@ -1653,7 +1662,7 @@ export class PasoClausulasParagrafosComponent implements OnInit {
       });
   }
 
-  guardarYContinuar() {
+  async guardarYContinuar() {
     if (!this.form.valid) {
       this.alertService.showAlert(
         'Por favor, complete todos los campos requeridos',
@@ -1674,6 +1683,31 @@ export class PasoClausulasParagrafosComponent implements OnInit {
       );
       return;
     }
+
+    // Punto 2 (#456): antes de guardar, recordar ordenador, supervisor y vigencia si aún no firmó el ordenador.
+    if (!this.viewMode() && !esFirmadoPorOrdenador(this.estadoInternoActual)) {
+      const numeroContrato =
+        this.contratoGeneral()?.numero_contrato ||
+        this.contratoGeneral()?.consecutivo_elaboracion ||
+        `ID #${contratoId}`;
+      const dialogRef = this.dialog.open(ModalValidacionResponsablesComponent, {
+        width: '720px',
+        maxWidth: '94vw',
+        data: {
+          modo: 'clausulas',
+          contratoId,
+          numeroContrato,
+          estadoInternoActual: this.estadoInternoActual,
+        },
+      });
+      const confirmacion = (await firstValueFrom(
+        dialogRef.afterClosed()
+      )) as ModalValidacionResponsablesResultado | undefined;
+      if (!confirmacion?.confirmado) {
+        return;
+      }
+    }
+
     this.actualizarContrato(false)
       .then(async (guardado) => {
         if (!guardado) {

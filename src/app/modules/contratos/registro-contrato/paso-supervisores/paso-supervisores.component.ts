@@ -27,6 +27,10 @@ import { AlertService } from 'src/app/services/alert.service';
 import {
   OrdenadoresSupervisoresContratacionMidService
 } from "src/app/services/ordenadores-supervisores-contratacion-mid.service";
+import {
+  clasificarVigencia,
+  formatearFechaVigencia,
+} from 'src/app/services/validacion-responsables.service';
 import {firstValueFrom} from "rxjs";
 
 export const MENSAJE_SUPERVISOR_REPETIDO =
@@ -44,12 +48,22 @@ export class PasoSupervisoresComponent implements OnInit {
   guardando = signal<boolean>(false);
   nextStep = output<void>();
   stepCompleted = output<boolean>();
+  supervisoresGuardados = output<void>();
   contratoGeneral = input<ContratoGeneral>();
   viewMode = input<boolean>(false);
 
   supervisoresIds: number[] = [];
   // Documento del supervisor que llega del MID de ordenadores y supervisores.
   supervisorLegacy = [{ documento: '' }];
+  supervisorFechasFin: (string | null)[] = [null];
+  supervisorCambios: Array<{
+    nombre: string;
+    cargo: string;
+    documento: string;
+    digitoVerificacion: string;
+    cargoId: string;
+    fechaFin: string | null;
+  } | null> = [null];
   // El formulario no pide sede: se listan todas las dependencias activas del MID. Al cargar un contrato, el nombre de la
   // dependencia guardada sale de GET espacios-fisicos/dependencias/{id}; si el MID falla,
   // se ofrece con su Id para que se vea sin borrarla.
@@ -312,6 +326,7 @@ export class PasoSupervisoresComponent implements OnInit {
       }
 
       this.checkStepCompleted();
+      this.supervisoresGuardados.emit();
 
       this.alertService.showSuccessAlert(
         'La información de los supervisores se ha guardado correctamente'
@@ -426,7 +441,31 @@ export class PasoSupervisoresComponent implements OnInit {
               return;
             }
 
-            this.supervisorLegacy[index] = { documento: String(supervisorData.documento ?? '') };
+            const docGuardado = String(this.supervisorLegacy[index]?.documento ?? '').trim();
+            const docVigente = String(supervisorData.documento ?? '').trim();
+
+            if (enCargaGuardada && docGuardado && docVigente && docGuardado !== docVigente) {
+              // No alterar el documento guardado de forma silenciosa (#456): informar cambio y permitir actualizar.
+              this.supervisorFechasFin[index] = null;
+              this.supervisorCambios[index] = {
+                nombre: supervisorData.nombre,
+                cargo: supervisorData.cargo,
+                documento: docVigente,
+                digitoVerificacion: String(supervisorData.digito_verificacion ?? ''),
+                cargoId: String(supervisorData.cargo_id ?? ''),
+                fechaFin: supervisorData.fecha_fin || null,
+              };
+              supervisor.patchValue({
+                nombre: `Documento registrado: ${docGuardado}`,
+                cargo: supervisor.get('cargo')?.value || 'Supervisor registrado',
+              }, { emitEvent: false });
+              this.cdRef.detectChanges();
+              return;
+            }
+
+            this.supervisorCambios[index] = null;
+            this.supervisorFechasFin[index] = supervisorData.fecha_fin || null;
+            this.supervisorLegacy[index] = { documento: docVigente };
             supervisor.patchValue({
               nombre: supervisorData.nombre,
               cargo: supervisorData.cargo,
@@ -456,6 +495,36 @@ export class PasoSupervisoresComponent implements OnInit {
       });
   }
 
+  formatearFechaFin(fecha: string | null | undefined): string {
+    return formatearFechaVigencia(fecha);
+  }
+
+  esFechaVencida(fecha: string | null | undefined): boolean {
+    return clasificarVigencia(fecha) === 'vencido';
+  }
+
+  actualizarSupervisorVigente(index: number): void {
+    const cambio = this.supervisorCambios[index];
+    if (!cambio || this.viewMode()) return;
+    const supervisor = this.getSupervisoresFormArray().at(index);
+    if (!supervisor) return;
+    if (this.esMismaPersonaQueOtro(index, cambio.documento, supervisor.get('dependencia')?.value)) {
+      this.alertService.showErrorAlert(MENSAJE_SUPERVISOR_REPETIDO, 'Supervisor repetido');
+      return;
+    }
+    this.supervisorLegacy[index] = { documento: cambio.documento };
+    this.supervisorFechasFin[index] = cambio.fechaFin;
+    this.supervisorCambios[index] = null;
+    supervisor.patchValue({
+      nombre: cambio.nombre,
+      cargo: cambio.cargo,
+      codigoVerificacion: cambio.digitoVerificacion,
+      cargoId: cambio.cargoId,
+      documento: cambio.documento,
+    }, { emitEvent: false });
+    this.cdRef.detectChanges();
+  }
+
   private limpiarCamposSupervisor(supervisorGroup: AbstractControl, index: number) {
     supervisorGroup.patchValue({
       nombre: '',
@@ -466,6 +535,8 @@ export class PasoSupervisoresComponent implements OnInit {
     }, { emitEvent: false });
 
     this.supervisorLegacy[index] = { documento: '' };
+    this.supervisorFechasFin[index] = null;
+    this.supervisorCambios[index] = null;
   }
 
   private documentoSupervisor(index: number): string {
@@ -555,6 +626,8 @@ export class PasoSupervisoresComponent implements OnInit {
     const supervisorGroup = this.crearSupervisorFormGroup();
     this.getSupervisoresFormArray().push(supervisorGroup);
     this.supervisorLegacy.push({ documento: '' });
+    this.supervisorFechasFin.push(null);
+    this.supervisorCambios.push(null);
     const newIndex = this.getSupervisoresFormArray().length - 1;
     this.setupSupervisorListeners(newIndex);
   }
@@ -563,6 +636,8 @@ export class PasoSupervisoresComponent implements OnInit {
     if (this.getSupervisoresFormArray().length > 1) {
       this.getSupervisoresFormArray().removeAt(index);
       this.supervisorLegacy.splice(index, 1);
+      this.supervisorFechasFin.splice(index, 1);
+      this.supervisorCambios.splice(index, 1);
       this.dependenciasGuardadasSupervisor.splice(index, 1);
       this.cdRef.detectChanges();
     }

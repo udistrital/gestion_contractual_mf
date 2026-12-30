@@ -16,6 +16,7 @@ import { PasoInfoGeneralComponent } from './paso-info-general/paso-info-general.
 import { PasoObligacionesComponent } from './paso-obligaciones/paso-obligaciones.component';
 import { PasoInfoPresupuestalComponent } from './paso-info-presupuestal/paso-info-presupuestal.component';
 import { MatStep, MatStepper } from '@angular/material/stepper';
+import { MatDialog } from '@angular/material/dialog';
 import { STEPPER_GLOBAL_OPTIONS, StepperSelectionEvent } from '@angular/cdk/stepper';
 import { Location } from '@angular/common';
 import { Router } from '@angular/router';
@@ -27,6 +28,11 @@ import { ApiResponse, ContratoGeneral } from 'src/app/types/types';
 import { ContratoGeneralCrudService } from 'src/app/services/contrato-general-crud.service';
 import { AlertService } from 'src/app/services/alert.service';
 import { AmparosRequeridosService } from 'src/app/services/amparos-requeridos.service';
+import {
+  ValidacionResponsablesContrato,
+  ValidacionResponsablesService,
+} from 'src/app/services/validacion-responsables.service';
+import { ModalValidacionResponsablesComponent } from '../consulta-contrato/modal-validacion-responsables/modal-validacion-responsables.component';
 
 export type TipoEstadoPaso = 'actual' | 'verde' | 'amarillo' | 'gris';
 
@@ -90,7 +96,11 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
   private readonly contratoGeneralCrudService = inject(ContratoGeneralCrudService);
   private readonly alertService = inject(AlertService);
   private readonly amparosRequeridos = inject(AmparosRequeridosService);
+  private readonly dialog = inject(MatDialog);
+  private readonly validacionResponsablesService = inject(ValidacionResponsablesService);
   private finalizando = false;
+  validacionResponsables: ValidacionResponsablesContrato | null = null;
+  private alertaEdicionMostradaParaId = 0;
   private readonly cdRef = inject(ChangeDetectorRef);
   private readonly router = inject(Router);
   private readonly location = inject(Location);
@@ -265,6 +275,16 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
   onPresupuestalGuardado() {
     this.marcarPasoGuardado('general');
     this.cargarContratoGeneral({ forzar: true });
+    if (this.editMode() && !this.viewMode() && this.contratoGeneralId() > 0) {
+      this.verificarResponsablesEnEdicion(this.contratoGeneralId(), false);
+    }
+  }
+
+  onSupervisoresGuardados() {
+    this.marcarPasoGuardado('responsables');
+    if (this.editMode() && !this.viewMode() && this.contratoGeneralId() > 0) {
+      this.verificarResponsablesEnEdicion(this.contratoGeneralId(), false);
+    }
   }
 
   onPasoEstructuraCompleted(isCompleted: boolean) {
@@ -418,6 +438,9 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
             }
             this.contratoNoEncontrado = false;
             this.verificarPasosGuardadosIniciales();
+            if (this.editMode() && !this.viewMode() && this.contratoGeneral.id) {
+              this.verificarResponsablesEnEdicion(Number(this.contratoGeneral.id), true);
+            }
             this.cdRef.detectChanges();
           } else {
             this.manejarContratoNoEncontrado();
@@ -595,6 +618,47 @@ export class RegistroContratoComponent implements OnInit, AfterViewInit {
     return this.stepsCompleted.pipe(
       map((steps) => steps.slice(0, stepIndex).every((step) => step))
     );
+  }
+
+  get haySupervisorVencido(): boolean {
+    return Boolean(this.validacionResponsables?.supervisores?.some((s) => s.vencido));
+  }
+
+  private verificarResponsablesEnEdicion(contratoId: number, permitirModal: boolean): void {
+    const numeroContrato =
+      this.contratoGeneral?.numero_contrato ||
+      this.contratoGeneral?.consecutivo_elaboracion ||
+      `ID #${contratoId}`;
+    this.validacionResponsablesService
+      .validarContrato(contratoId, { numeroContrato })
+      .subscribe({
+        next: (resultado) => {
+          if (resultado.yaFirmadoPorOrdenador || (!resultado.hayCambios && !resultado.hayVencidos)) {
+            this.validacionResponsables = null;
+            this.cdRef.detectChanges();
+            return;
+          }
+          this.validacionResponsables = resultado;
+          this.cdRef.detectChanges();
+          if (permitirModal && this.alertaEdicionMostradaParaId !== contratoId) {
+            this.alertaEdicionMostradaParaId = contratoId;
+            this.dialog.open(ModalValidacionResponsablesComponent, {
+              width: '720px',
+              maxWidth: '94vw',
+              data: {
+                modo: 'edicion',
+                contratoId,
+                numeroContrato,
+                validacion: resultado,
+              },
+            });
+          }
+        },
+        error: () => {
+          this.validacionResponsables = null;
+          this.cdRef.detectChanges();
+        },
+      });
   }
 
   manejarResponsiveStepper() {

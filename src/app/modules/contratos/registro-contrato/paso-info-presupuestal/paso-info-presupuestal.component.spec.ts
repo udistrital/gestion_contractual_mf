@@ -981,7 +981,7 @@ describe('PasoInfoPresupuestalComponent', () => {
       expect(localComponent.form.getRawValue().ordenadorGasto).toBe(3);
       expect(localComponent.form.getRawValue().nombreOrdenador).toBe('Ordenador Histórico');
       expect(localComponent.ordenadorArgoId).toBe(203);
-      expect(localComponent.ordenadorVigente).toEqual({ id: 250, nombre: 'Ordenador Nuevo' });
+      expect(localComponent.ordenadorVigente).toEqual({ id: 250, nombre: 'Ordenador Nuevo', fechaFin: null });
       expect(aviso(localFixture)?.textContent).toContain('Ordenador Nuevo');
       expect(aviso(localFixture)?.querySelector('button')?.textContent?.trim()).toBe('Actualizar');
       expect(crud['putOrdenadorContrato']).not.toHaveBeenCalled();
@@ -1009,6 +1009,24 @@ describe('PasoInfoPresupuestalComponent', () => {
       forzarValido(localComponent);
       await localComponent.guardarYContinuar();
       expect(crud['putOrdenadorContrato']).toHaveBeenCalledWith(6, expect.objectContaining({ ordenador_argo_id: 250 }));
+    });
+
+    it('muestra la etiqueta roja de fecha fin del ordenador al cargarlo (#456)', async () => {
+      const conFecha = {
+        ...fila203,
+      };
+      vigenteDelCargo = {
+        id: '250',
+        rol_id: '3',
+        nombre_ordenador: 'Ordenador Con Fecha',
+        fecha_inicio: '2026-01-01',
+        fecha_fin: '2027-06-30',
+      };
+      const { localFixture, localComponent } = await montar(conFecha, { vigente: vigenteDelCargo });
+      localComponent.actualizarOrdenador();
+      localFixture.detectChanges();
+      const label = localFixture.nativeElement.querySelector('.label-vigencia-roja') as HTMLElement | null;
+      expect(label?.textContent).toContain('30/06/2027');
     });
 
     it('en consulta muestra el ordenador guardado aunque el cargo tenga otro', async () => {

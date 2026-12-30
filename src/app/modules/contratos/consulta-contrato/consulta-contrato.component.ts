@@ -23,6 +23,14 @@ import {
   ModalRechazoMasivoComponent,
   ModalRechazoMasivoResultado,
 } from './modal-rechazo-masivo/modal-rechazo-masivo.component';
+import {
+  ModalValidacionResponsablesComponent,
+  ModalValidacionResponsablesResultado,
+} from './modal-validacion-responsables/modal-validacion-responsables.component';
+import {
+  ValidacionResponsablesService,
+  esFirmadoPorOrdenador,
+} from 'src/app/services/validacion-responsables.service';
 import { SelectionModel } from '@angular/cdk/collections';
 import { MatDialog } from '@angular/material/dialog';
 import { CambioEstadoContrato, ContratoGeneral, ParametroResponse } from 'src/app/types/types';
@@ -128,6 +136,7 @@ export class ConsultaContratoComponent implements OnInit {
   private readonly permisoEdicion = inject(PermisoEdicionService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly amparosRequeridos = inject(AmparosRequeridosService);
+  private readonly validacionResponsables = inject(ValidacionResponsablesService);
   documentoUsuario: string = '';
 
   // Control de Rol y Modo Pruebas
@@ -931,6 +940,7 @@ export class ConsultaContratoComponent implements OnInit {
     'Enviar Aprobación Jefe OC': [EVENTOS.ENVIAR_A_JEFE],
     'Enviar Revisión Supervisor': [EVENTOS.ENVIAR_A_SUPERVISOR],
     Declinar: [EVENTOS.DECLINAR],
+    'Rechazar Contrato': [EVENTOS.RECHAZAR],
     'Continuar sin Aprobación': [EVENTOS.CONTINUAR_SIN_APROBACION],
     'Tomar para Firma': [EVENTOS.TOMAR_PARA_FIRMA],
     // Los envíos cubren los estados intermedios, como APROBADO_JEFE (envío al ordenador que no
@@ -1014,6 +1024,7 @@ export class ConsultaContratoComponent implements OnInit {
       'Enviar Revisión Supervisor': 'send',
       'Ver Historial': 'info',
       Declinar: 'cancel',
+      'Rechazar Contrato': 'undo',
       'Revisar Contrato': 'find_in_page',
       'Ver Documentos': 'my_library_books',
       'Continuar sin Aprobación': 'fast_forward',
@@ -1056,6 +1067,9 @@ export class ConsultaContratoComponent implements OnInit {
         break;
       case 'Declinar':
         this.abrirModalDeclinar(contrato);
+        break;
+      case 'Rechazar Contrato':
+        this.abrirModalRechazarContrato(contrato);
         break;
       case 'Continuar sin Aprobación':
         this.abrirModalContinuarSinAprobacion(contrato);
@@ -1109,6 +1123,59 @@ export class ConsultaContratoComponent implements OnInit {
   }
 
   /**
+   * Rechaza un contrato desde la vista de consulta (#456): jefe y abogado de Rectoría pueden
+   * hacerlo antes de la firma del ordenador. Consulta el historial real en el servidor para
+   * evitar acciones sobre pantallas desactualizadas.
+   */
+  abrirModalRechazarContrato(contrato: ContratoGeneral): void {
+    const contratoId = contrato.id as number;
+    const unidad = Number(contrato.unidad_ejecutora_id);
+    this.validacionResponsables.leerEstadosContrato(contratoId).subscribe(({ actual, historial }) => {
+      const estadoActual = actual ?? this.estadoParaFlujo(contrato);
+      const rolesUsuario = this.roles || [];
+      let rolElegido = '';
+      let transicionElegida: TransicionEstado | null = null;
+      for (const rol of rolesUsuario) {
+        const t = transicionActiva(unidad, estadoActual, EVENTOS.RECHAZAR, rol, historial);
+        if (t) {
+          rolElegido = rol;
+          transicionElegida = t;
+          break;
+        }
+      }
+      if (!rolElegido || !transicionElegida) {
+        this.alertService.showErrorAlert(
+          'No es posible rechazar este contrato en su estado actual (pudo haber sido firmado por el ordenador).'
+        );
+        this.consultar(false);
+        return;
+      }
+
+      const dialogRef = this.dialog.open(ModalMotivosRechazoComponent, {
+        width: '70vw',
+        data: {
+          contrato_general_id: contratoId,
+          usuario_id: this.usuarioId || 1,
+          rol: rolElegido,
+          transicion: transicionElegida,
+        },
+      });
+
+      dialogRef.afterClosed().subscribe((res: ResultadoModalMotivos | undefined) => {
+        if (!res) return;
+        if (!res.rechazado) {
+          this.alertService.showErrorAlert(res.mensaje || 'No fue posible rechazar el contrato.');
+          return;
+        }
+        this.marcarEstado(contrato, transicionElegida!);
+        this.actualizarMetricasYAlertas();
+        this.alertService.showSuccessAlert('El contrato fue rechazado.');
+        this.consultar(false);
+      });
+    });
+  }
+
+  /**
    * El jefe no da su visto bueno, pero el contrato continúa (#437). El modal de motivos
    * registra ENVIADO_SIN_APROBACION (C6) con la decisión del jefe; luego se encadena el envío
    * a firma de las partes (C8). No pasa por APROBADO_JEFE. El MID valida cada paso.
@@ -1130,50 +1197,75 @@ export class ConsultaContratoComponent implements OnInit {
     );
     if (!envio) return;
 
-    const dialogRef = this.dialog.open(ModalMotivosRechazoComponent, {
-      width: '70vw',
-      data: {
-        contrato_general_id: contrato.id as number,
-        usuario_id: this.usuarioId || 1,
-        rol,
-        transicion,
-        textos: {
-          etiqueta: 'Motivo para continuar sin aprobación',
-          boton: 'Continuar sin aprobación',
-          confirmacion:
-            '¿Confirma que el contrato continúa sin su aprobación? Se enviará a firma del ordenador del gasto y del contratista.',
-        },
-      },
-    });
-
-    dialogRef.afterClosed().subscribe((res: ResultadoModalMotivos | undefined) => {
-      if (!res) return;
-      if (!res.rechazado) {
-        this.alertService.showErrorAlert(
-          res.mensaje || 'No fue posible continuar el contrato sin aprobación.'
-        );
-        return;
-      }
-      this.marcarEstado(contrato, transicion);
-      this.registrarTransiciones(contrato.id as number, rol, [envio]).subscribe({
-        next: () => {
-          this.marcarEstado(contrato, envio);
-          this.actualizarMetricasYAlertas();
-          this.alertService.showSuccessAlert(
-            'El contrato continúa sin aprobación del jefe y fue enviado a firma del ordenador del gasto y del contratista.'
-          );
-          this.consultar(false);
-        },
-        error: (err: unknown) => {
-          this.actualizarMetricasYAlertas();
-          // C6 quedó registrado: el envío se completa desde «Revisar Contrato».
-          this.alertService.showErrorAlert(
-            `${motivoDelMid(err, 'No fue posible enviar el contrato a firma.')} ` +
-              '(el contrato continúa sin aprobación; complete el envío desde «Revisar Contrato»)'
-          );
-          this.consultar(false);
+    const abrirMotivos = () => {
+      const dialogRef = this.dialog.open(ModalMotivosRechazoComponent, {
+        width: '70vw',
+        data: {
+          contrato_general_id: contrato.id as number,
+          usuario_id: this.usuarioId || 1,
+          rol,
+          transicion,
+          textos: {
+            etiqueta: 'Motivo para continuar sin aprobación',
+            boton: 'Continuar sin aprobación',
+            confirmacion:
+              '¿Confirma que el contrato continúa sin su aprobación? Se enviará a firma del ordenador del gasto y del contratista.',
+          },
         },
       });
+
+      dialogRef.afterClosed().subscribe((res: ResultadoModalMotivos | undefined) => {
+        if (!res) return;
+        if (!res.rechazado) {
+          this.alertService.showErrorAlert(
+            res.mensaje || 'No fue posible continuar el contrato sin aprobación.'
+          );
+          return;
+        }
+        this.marcarEstado(contrato, transicion);
+        this.registrarTransiciones(contrato.id as number, rol, [envio]).subscribe({
+          next: () => {
+            this.marcarEstado(contrato, envio);
+            this.actualizarMetricasYAlertas();
+            this.alertService.showSuccessAlert(
+              'El contrato continúa sin aprobación del jefe y fue enviado a firma del ordenador del gasto y del contratista.'
+            );
+            this.consultar(false);
+          },
+          error: (err: unknown) => {
+            this.actualizarMetricasYAlertas();
+            // C6 quedó registrado: el envío se completa desde «Revisar Contrato».
+            this.alertService.showErrorAlert(
+              `${motivoDelMid(err, 'No fue posible enviar el contrato a firma.')} ` +
+                '(el contrato continúa sin aprobación; complete el envío desde «Revisar Contrato»)'
+            );
+            this.consultar(false);
+          },
+        });
+      });
+    };
+
+    if (esFirmadoPorOrdenador(this.estadoParaFlujo(contrato))) {
+      abrirMotivos();
+      return;
+    }
+
+    const numeroContrato =
+      contrato.numero_contrato || contrato.consecutivo_elaboracion || `ID #${contrato.id}`;
+    const valRef = this.dialog.open(ModalValidacionResponsablesComponent, {
+      width: '720px',
+      maxWidth: '94vw',
+      data: {
+        modo: 'aprobacion',
+        contratoId: contrato.id as number,
+        numeroContrato,
+        estadoInternoActual: this.estadoParaFlujo(contrato),
+      },
+    });
+    valRef.afterClosed().subscribe((res: ModalValidacionResponsablesResultado | undefined) => {
+      if (res?.confirmado) {
+        abrirMotivos();
+      }
     });
   }
 
@@ -1233,42 +1325,76 @@ export class ConsultaContratoComponent implements OnInit {
    * minuta vigente y se registra el estado (enviarAprobacionJefe).
    */
   abrirModalEnviarAprobacion(contrato: ContratoGeneral): void {
-    // IDEXUD (E2, E19): el abogado(a) envía la minuta a revisión del supervisor.
-    const envioSupervisor = this.transicionContrato(contrato, EVENTOS.ENVIAR_A_SUPERVISOR);
-    const dialogRef = this.dialog.open(ModalEnviarAprobacionComponent, {
-      width: '640px',
-      maxWidth: '92vw',
-      disableClose: false,
-      data: {
-        contrato,
-        destino: envioSupervisor ? 'supervisor' : 'jefe',
-        enviar: (observacion: string) => this.enviarAprobacionJefe(contrato, observacion),
-      },
-    });
+    const abrirEnvio = () => {
+      // IDEXUD (E2, E19): el abogado(a) envía la minuta a revisión del supervisor.
+      const envioSupervisor = this.transicionContrato(contrato, EVENTOS.ENVIAR_A_SUPERVISOR);
+      const dialogRef = this.dialog.open(ModalEnviarAprobacionComponent, {
+        width: '640px',
+        maxWidth: '92vw',
+        disableClose: false,
+        data: {
+          contrato,
+          destino: envioSupervisor ? 'supervisor' : 'jefe',
+          enviar: (observacion: string) => this.enviarAprobacionJefe(contrato, observacion),
+        },
+      });
 
-    dialogRef.afterClosed().subscribe((res: ModalEnviarAprobacionResultado) => {
-      if (!res?.confirmado || !res.enviado) return;
-      if (envioSupervisor) {
-        this.marcarEstado(contrato, envioSupervisor.transicion, res.observacion);
+      dialogRef.afterClosed().subscribe((res: ModalEnviarAprobacionResultado) => {
+        if (!res?.confirmado || !res.enviado) return;
+        if (envioSupervisor) {
+          this.marcarEstado(contrato, envioSupervisor.transicion, res.observacion);
+          this.actualizarMetricasYAlertas();
+          this.alertService.showSuccessAlert(
+            'El contrato fue enviado para revisión del supervisor con éxito.'
+          );
+          return;
+        }
+        if (!contrato.estados) {
+          contrato.estados = {};
+        }
+        contrato.estados.estado_interno_parametro_id =
+          environment.ESTADOS_INTERNOS.EN_REVISION_JEFE;
+        contrato.estados.nombre_estado = 'Por aprobar';
+        if (res.observacion) {
+          contrato.observaciones = res.observacion;
+        }
         this.actualizarMetricasYAlertas();
         this.alertService.showSuccessAlert(
-          'El contrato fue enviado para revisión del supervisor con éxito.'
+          'El contrato fue enviado para aprobación de la Jefatura con éxito.'
         );
+      });
+    };
+
+    if (esFirmadoPorOrdenador(this.estadoParaFlujo(contrato))) {
+      abrirEnvio();
+      return;
+    }
+
+    // Punto 3 (#456): antes de enviar a revisión, validar ordenador y supervisor; si cancela, ofrecer editar.
+    const numeroContrato =
+      contrato.numero_contrato || contrato.consecutivo_elaboracion || `ID #${contrato.id}`;
+    const validacionRef = this.dialog.open(ModalValidacionResponsablesComponent, {
+      width: '720px',
+      maxWidth: '94vw',
+      data: {
+        modo: 'envio_revision',
+        contratoId: contrato.id as number,
+        numeroContrato,
+        estadoInternoActual: this.estadoParaFlujo(contrato),
+      },
+    });
+    validacionRef.afterClosed().subscribe(async (res: ModalValidacionResponsablesResultado | undefined) => {
+      if (res?.confirmado) {
+        abrirEnvio();
         return;
       }
-      if (!contrato.estados) {
-        contrato.estados = {};
-      }
-      contrato.estados.estado_interno_parametro_id =
-        environment.ESTADOS_INTERNOS.EN_REVISION_JEFE;
-      contrato.estados.nombre_estado = 'Por aprobar';
-      if (res.observacion) {
-        contrato.observaciones = res.observacion;
-      }
-      this.actualizarMetricasYAlertas();
-      this.alertService.showSuccessAlert(
-        'El contrato fue enviado para aprobación de la Jefatura con éxito.'
+      const deseaEditar = await this.alertService.showConfirmAlert(
+        '¿Desea editar el contrato para revisar o actualizar el ordenador del gasto y/o los supervisores?',
+        'Editar contrato'
       );
+      if (deseaEditar?.isConfirmed) {
+        this.realizarAccion(contrato, 'Editar Contrato');
+      }
     });
   }
 
@@ -1333,8 +1459,8 @@ export class ConsultaContratoComponent implements OnInit {
     if (seleccionados.length === 0) return;
 
     const dialogRef = this.dialog.open(ModalAprobacionMasivaComponent, {
-      width: '780px',
-      maxWidth: '94vw',
+      width: '1040px',
+      maxWidth: '96vw',
       disableClose: false,
       data: { contratos: seleccionados },
     });

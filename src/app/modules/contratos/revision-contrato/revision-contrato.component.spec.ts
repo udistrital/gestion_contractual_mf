@@ -278,17 +278,24 @@ describe('RevisionContratoComponent: estados y número de contrato desde el MID'
 
   describe('ejecución de acciones según el BPMN (#412)', () => {
     const E = environment.ESTADOS_INTERNOS;
-    it('el Jefe de Contratación aprueba directamente con confirmación sin requerir subida de archivo', async () => {
+    it('el Jefe de Contratación aprueba tras validar responsables y confirmar sin requerir subida de archivo (#456)', async () => {
       const component = montar({ numero_contrato: '' });
       component.textos = { accion: 'Aprobar y Enviar a Ordenador', confirmacion: '¿Confirmar?', requiereArchivo: false };
       alertas['showConfirmAlert'].mockResolvedValue({ isConfirmed: true });
-      const dialogSpy = jest.spyOn(TestBed.inject(MatDialog), 'open');
+      const dialogSpy = jest
+        .spyOn(TestBed.inject(MatDialog), 'open')
+        .mockReturnValue({ afterClosed: () => of({ confirmado: true }) } as any);
       const aprobarSpy = jest.spyOn(component, 'aprobarContrato').mockImplementation();
 
       await component.ejecutarAccionAprobacion();
 
+      expect(dialogSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: expect.objectContaining({ modo: 'aprobacion' }),
+        })
+      );
       expect(alertas['showConfirmAlert']).toHaveBeenCalledWith('¿Confirmar?', 'Confirmar Acción');
-      expect(dialogSpy).not.toHaveBeenCalled();
       expect(aprobarSpy).toHaveBeenCalled();
     });
 
@@ -862,11 +869,11 @@ describe('RevisionContratoComponent: transiciones desde la máquina de estados (
     ]);
   });
 
-  it('Rectoría: en APROBADO_JEFE (envío no completado) el jefe solo envía a firma (C7)', async () => {
+  it('Rectoría: en APROBADO_JEFE (envío no completado) el jefe envía a firma y puede rechazar antes de la firma del ordenador (#456)', async () => {
     const component = await montar(RECTORIA, EI.APROBADO_JEFE, ['JEFE_CONTRATACION_RECTOR']);
     expect(component.mostrarBotones).toBe(true);
     expect(component.textos?.accion).toBe('Enviar a Firma');
-    expect(component.mostrarBotonRechazo()).toBe(false);
+    expect(component.mostrarBotonRechazo()).toBe(true);
     component.aprobarContrato();
     expect(registrados()).toEqual([[ID_CONTRAPARTES, EG.SUSCRITO]]);
   });
@@ -923,12 +930,29 @@ describe('RevisionContratoComponent: transiciones desde la máquina de estados (
     expect(registrados()).toEqual([[EI.FIRMADO_CONTRATISTA, EG.SUSCRITO]]);
   });
 
-  it('Rectoría: el abogado(a) no tiene turno tras las firmas (MINUTA_APROBADA la registra el MID)', async () => {
+  it('Rectoría: tras firma del contratista el abogado(a) puede rechazar antes de la firma del ordenador (#456)', async () => {
     const component = await montar(RECTORIA, EI.FIRMADO_CONTRATISTA, ['ABOGADO_CONTRATACION_RECTOR']);
     expect(component.mostrarBotones).toBe(false);
-    expect(component.mostrarBotonRechazo()).toBe(false);
+    expect(component.mostrarBotonRechazo()).toBe(true);
     component.aprobarContrato();
     expect(mid['postEstadoContrato']).not.toHaveBeenCalled();
+  });
+
+  it('Rectoría: tras firma del ordenador el jefe no puede rechazar (#456)', async () => {
+    const comoJefe = await montar(RECTORIA, EI.FIRMADO_ORDENADOR, ['JEFE_CONTRATACION_RECTOR'], [
+      ID_CONTRAPARTES,
+      EI.EN_FIRMA_ORDENADOR,
+    ]);
+    expect(comoJefe.mostrarBotonRechazo()).toBe(false);
+  });
+
+  it('Rectoría: en EN_FIRMA_CONTRATISTA si el ordenador ya firmó, el abogado(a) no puede rechazar (#456)', async () => {
+    const comoAbogado = await montar(RECTORIA, EI.EN_FIRMA_CONTRATISTA, ['ABOGADO_CONTRATACION_RECTOR'], [
+      ID_CONTRAPARTES,
+      EI.EN_FIRMA_ORDENADOR,
+      EI.FIRMADO_ORDENADOR,
+    ]);
+    expect(comoAbogado.mostrarBotonRechazo()).toBe(false);
   });
 
   it('el rechazo se ofrece donde la matriz lo permite y abre el modal con la transición', async () => {

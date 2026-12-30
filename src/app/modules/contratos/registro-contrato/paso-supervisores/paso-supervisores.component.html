@@ -152,6 +152,43 @@
                 </div>
               </div>
 
+              @if (supervisorGroup.get('nombre')?.value && !supervisorCambios[i]) {
+                <div class="label-vigencia-roja mb-3" role="status">
+                  <mat-icon>event_busy</mat-icon>
+                  <span>
+                    Fin periodo / contrato supervisor: {{ formatearFechaFin(supervisorFechasFin[i]) }}
+                    @if (esFechaVencida(supervisorFechasFin[i])) {
+                      (Vencido)
+                    }
+                  </span>
+                </div>
+              }
+
+              @if (supervisorCambios[i] && !viewMode()) {
+                <div class="aviso-supervisor-cambio mb-3" role="alert">
+                  <mat-icon>warning_amber</mat-icon>
+                  <div class="aviso-supervisor-texto">
+                    <span>
+                      El supervisor vigente de la dependencia ahora es
+                      <strong>{{ supervisorCambios[i]!.nombre }}</strong>
+                      ({{ supervisorCambios[i]!.cargo }}).
+                    </span>
+                    <span class="label-vigencia-roja">
+                      <mat-icon>event_busy</mat-icon>
+                      Fin periodo vigente: {{ formatearFechaFin(supervisorCambios[i]!.fechaFin) }}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    mat-stroked-button
+                    color="primary"
+                    (click)="actualizarSupervisorVigente(i)"
+                  >
+                    Actualizar
+                  </button>
+                </div>
+              }
+
               <!-- Tipo de Control y Código de Verificación -->
               <div class="row g-3">
                 <div class="col-12 col-md-6">

@@ -30,6 +30,7 @@ import { ModalValidarContratistaComponent } from './consulta-contrato/modal-vali
 import { ModalEnviarAprobacionComponent } from './consulta-contrato/modal-enviar-aprobacion/modal-enviar-aprobacion.component';
 import { ModalAprobacionMasivaComponent } from './consulta-contrato/modal-aprobacion-masiva/modal-aprobacion-masiva.component';
 import { ModalRechazoMasivoComponent } from './consulta-contrato/modal-rechazo-masivo/modal-rechazo-masivo.component';
+import { ModalValidacionResponsablesComponent } from './consulta-contrato/modal-validacion-responsables/modal-validacion-responsables.component';
 import { TableroModule } from 'src/app/modules/tablero/tablero.module';
 
 const registrarComponents = [
@@ -67,6 +68,7 @@ const consultaComponents = [
   ModalEnviarAprobacionComponent,
   ModalAprobacionMasivaComponent,
   ModalRechazoMasivoComponent,
+  ModalValidacionResponsablesComponent,
 ]
 
 @NgModule({
