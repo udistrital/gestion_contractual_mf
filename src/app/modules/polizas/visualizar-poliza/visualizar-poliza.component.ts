@@ -3,9 +3,13 @@ import { MatPaginator } from '@angular/material/paginator';
 import { MatTableDataSource } from '@angular/material/table';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatDialog } from '@angular/material/dialog';
-import { forkJoin, of } from 'rxjs';
-import { catchError, map, mergeMap } from 'rxjs/operators';
+import { EMPTY, Observable, forkJoin, from, of } from 'rxjs';
+import { catchError, expand, map, mergeMap, reduce, switchMap } from 'rxjs/operators';
 import { ContratoGeneralCrudService } from '../../../services/contrato-general-crud.service';
+import { ContratoGeneralMidService } from '../../../services/contrato-general-mid.service';
+import { PermisoEdicionService } from '../../../services/permiso-edicion.service';
+import { leerErrorHttp } from '../../../services/estados-poliza.service';
+import { consultaPorDependencia } from '../../../utils/supervisor-dependencia';
 import { PolizasService } from '../../../services/polizas.service';
 import { ModalDetallePolizaComponent } from './modal-detalle-poliza/modal-detalle-poliza.component';
 
@@ -16,6 +20,7 @@ export interface ContratoPoliza {
 }
 
 const VIGENCIAS = ['2024', '2025', '2026'];
+const TAMANIO_PAGINA_MID = 100;
 
 @Component({
   selector: 'app-visualizar-polizas',
@@ -33,7 +38,9 @@ export class VisualizarPolizaComponent implements OnInit, AfterViewInit {
     private contratoGeneralCrudService: ContratoGeneralCrudService,
     private polizasService: PolizasService,
     private snackBar: MatSnackBar,
-    private dialog: MatDialog
+    private dialog: MatDialog,
+    private contratoMidService: ContratoGeneralMidService,
+    private permisos: PermisoEdicionService
   ) {}
 
   ngOnInit(): void {
@@ -47,16 +54,11 @@ export class VisualizarPolizaComponent implements OnInit, AfterViewInit {
   private cargarContratos(): void {
     this.isLoading = true;
 
-    const idsPorVigencia = VIGENCIAS.map((year) =>
-      this.contratoGeneralCrudService.getContratosPorVigencia(year).pipe(
-        map((response: any) => (response?.Data as number[]) || []),
-        catchError(() => of([] as number[]))
-      )
-    );
-
-    forkJoin(idsPorVigencia)
+    from(this.permisos.roles())
       .pipe(
-        map((listas) => listas.flat()),
+        switchMap((roles) =>
+          consultaPorDependencia(roles) ? this.idsDeLaDependencia() : this.idsPorVigencia()
+        ),
         mergeMap((ids) => {
           if (ids.length === 0) {
             return of([] as ContratoPoliza[]);
@@ -69,11 +71,41 @@ export class VisualizarPolizaComponent implements OnInit, AfterViewInit {
           this.dataSource.data = contratos;
           this.isLoading = false;
         },
-        error: () => {
+        error: (error: unknown) => {
           this.isLoading = false;
-          this.showErrorMessage('Error al cargar los contratos con pólizas y amparos');
+          const { status, mensaje } = leerErrorHttp(error);
+          this.showErrorMessage(
+            status === 403 ? mensaje : 'Error al cargar los contratos con pólizas y amparos'
+          );
         },
       });
+  }
+
+  private idsDeLaDependencia(): Observable<number[]> {
+    const pagina = (offset: number) =>
+      this.contratoMidService.getContratos({ limit: TAMANIO_PAGINA_MID, offset }).pipe(
+        map((respuesta: any) => ({
+          offset,
+          ids: ((respuesta?.Data as { id: number }[]) || []).map(({ id }) => Number(id)),
+        }))
+      );
+    return pagina(0).pipe(
+      expand(({ offset, ids }) =>
+        ids.length === TAMANIO_PAGINA_MID ? pagina(offset + TAMANIO_PAGINA_MID) : EMPTY
+      ),
+      reduce((todos, { ids }) => [...todos, ...ids], [] as number[])
+    );
+  }
+
+  private idsPorVigencia(): Observable<number[]> {
+    const idsPorVigencia = VIGENCIAS.map((year) =>
+      this.contratoGeneralCrudService.getContratosPorVigencia(year).pipe(
+        map((response: any) => (response?.Data as number[]) || []),
+        catchError(() => of([] as number[]))
+      )
+    );
+
+    return forkJoin(idsPorVigencia).pipe(map((listas) => listas.flat()));
   }
 
   private cargarContratoPoliza(contratoId: number) {
