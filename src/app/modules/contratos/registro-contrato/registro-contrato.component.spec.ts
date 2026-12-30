@@ -11,6 +11,8 @@ import { AlertService } from 'src/app/services/alert.service';
 import { PasoInfoGeneralComponent } from './paso-info-general/paso-info-general.component';
 import { RegistroContratoComponent } from './registro-contrato.component';
 import { AmparosRequeridosService, MENSAJE_FALTAN_AMPAROS } from 'src/app/services/amparos-requeridos.service';
+import { ValidacionResponsablesService } from 'src/app/services/validacion-responsables.service';
+import { MatDialog } from '@angular/material/dialog';
 
 describe('RegistroContratoComponent', () => {
   let component: RegistroContratoComponent;
@@ -338,6 +340,121 @@ describe('RegistroContratoComponent', () => {
       fixture.componentRef.setInput('contratoGeneralId', 42);
       component.contratoGeneral = undefined;
       expect(component.tituloVista).toBe('Edición del contrato 42');
+    });
+  });
+
+  describe('validación de responsables en edición (#456)', () => {
+    it('muestra banner persistente y abre modal si detecta cambios o vencimientos antes de la firma del ordenador', () => {
+      const crud = TestBed.inject(ContratoGeneralCrudService);
+      const valService = TestBed.inject(ValidacionResponsablesService);
+      const dialog = TestBed.inject(MatDialog);
+      jest.spyOn(crud, 'get').mockReturnValue(
+        of({ Data: { id: 88, unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA, numero_contrato: 'RC-88' } })
+      );
+      jest.spyOn(valService, 'validarContrato').mockReturnValue(
+        of({
+          contratoId: 88,
+          numeroContrato: 'RC-88',
+          ordenador: {
+            registrado: {
+              id: 1,
+              rolId: 3,
+              nombre: 'Ana',
+              cargo: 'Rector',
+              documento: '1',
+              fechaInicio: '2026-01-01',
+              fechaFin: '2026-12-01',
+              fechaFinTexto: '01/12/2026',
+              estadoVigencia: 'vencido',
+            },
+            vigente: {
+              id: 2,
+              rolId: 3,
+              nombre: 'Luis',
+              cargo: 'Rector',
+              documento: '2',
+              fechaInicio: '2026-12-02',
+              fechaFin: '2027-12-31',
+              fechaFinTexto: '31/12/2027',
+              estadoVigencia: 'vigente',
+            },
+            cambioDetectado: true,
+            vencido: true,
+          },
+          supervisores: [
+            {
+              registrado: {
+                dependenciaId: 21,
+                dependenciaNombre: 'Oficina',
+                nombre: 'Sup',
+                cargo: 'Jefe',
+                documento: '3',
+                fechaInicio: '2026-01-01',
+                fechaFin: '2026-12-10',
+                fechaFinTexto: '10/12/2026',
+                estadoVigencia: 'vencido',
+              },
+              vigente: null,
+              cambioDetectado: false,
+              vencido: true,
+            },
+          ],
+          hayCambioOrdenador: true,
+          hayCambioSupervisor: false,
+          hayCambios: true,
+          hayVencidos: true,
+          yaFirmadoPorOrdenador: false,
+          errorConsulta: false,
+        })
+      );
+      const openSpy = jest.spyOn(dialog, 'open').mockReturnValue({ afterClosed: () => of({ confirmado: true }) } as any);
+
+      fixture.componentRef.setInput('editMode', true);
+      fixture.componentRef.setInput('viewMode', false);
+      fixture.componentRef.setInput('contratoGeneralId', 88);
+      fixture.detectChanges();
+
+      expect(component.validacionResponsables?.hayCambios).toBe(true);
+      expect(component.validacionResponsables?.ordenador.vigente?.nombre).toBe('Luis');
+      expect(component.haySupervisorVencido).toBe(true);
+      expect(openSpy).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          data: expect.objectContaining({ modo: 'edicion', contratoId: 88 }),
+        })
+      );
+    });
+
+    it('no muestra banner ni modal si el ordenador ya firmó', () => {
+      const crud = TestBed.inject(ContratoGeneralCrudService);
+      const valService = TestBed.inject(ValidacionResponsablesService);
+      const dialog = TestBed.inject(MatDialog);
+      jest.spyOn(crud, 'get').mockReturnValue(
+        of({ Data: { id: 89, unidad_ejecutora_id: environment.UNIDADES_EJECUTORAS.RECTORIA } })
+      );
+      jest.spyOn(valService, 'validarContrato').mockReturnValue(
+        of({
+          contratoId: 89,
+          numeroContrato: 'ID #89',
+          ordenador: { registrado: null, vigente: null, cambioDetectado: true, vencido: true },
+          supervisores: [],
+          hayCambioOrdenador: true,
+          hayCambioSupervisor: false,
+          hayCambios: true,
+          hayVencidos: true,
+          yaFirmadoPorOrdenador: true,
+          errorConsulta: false,
+        })
+      );
+      const openSpy = jest.spyOn(dialog, 'open');
+
+      fixture.componentRef.setInput('editMode', true);
+      fixture.componentRef.setInput('viewMode', false);
+      fixture.componentRef.setInput('contratoGeneralId', 89);
+      fixture.detectChanges();
+
+      expect(component.validacionResponsables).toBeNull();
+      expect(openSpy).not.toHaveBeenCalled();
     });
   });
 

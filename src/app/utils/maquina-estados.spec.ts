@@ -20,7 +20,7 @@ const UNIDADES = [
   {
     nombre: 'Rectoría',
     id: UE.RECTORIA,
-    filas: 17,
+    filas: 18,
     abogado: ROLES.ABOGADO_RECTORIA,
     ultimaFirma: EI.FIRMADO_CONTRATISTA,
   },
@@ -143,7 +143,7 @@ describe('maquina-estados', () => {
     it('Rectoría: no hay revisión del abogado (a) tras las firmas; la tabla cierra en MINUTA_APROBADA (C17)', () => {
       const rectoria = TRANSICIONES[UE.RECTORIA];
       expect(rectoria.filter((t) => t.roles.includes(ROLES.ABOGADO_RECTORIA)).map((t) => t.destino))
-        .toEqual([EI.BORRADOR, EI.EN_REVISION_JEFE, EI.DECLINADO]);
+        .toEqual([EI.BORRADOR, EI.EN_REVISION_JEFE, EI.DECLINADO, EI.RECHAZADO, EI.RECHAZADO]);
       // Por evento: MINUTA_APROBADA comparte el 0 con otros estados aún sin id.
       expect(rectoria.filter((t) => t.evento === EVENTOS.AUTOMATICO)).toEqual([
         expect.objectContaining({
@@ -262,13 +262,21 @@ describe('maquina-estados: consultas para el flujo', () => {
       expect(rolEnTurno(I, EI.EN_REVISION_ABOGADO, [ROLES.ABOGADO_IDEXUD])).toBe(
         ROLES.ABOGADO_IDEXUD
       );
-      expect(rolEnTurno(R, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA])).toBe('');
+      // #456: antes de la firma del ordenador el abogado(a) puede rechazar en FIRMADO_CONTRATISTA.
+      expect(rolEnTurno(R, EI.FIRMADO_CONTRATISTA, [ROLES.ABOGADO_RECTORIA])).toBe(
+        ROLES.ABOGADO_RECTORIA
+      );
       expect(rolEnTurno(R, EI.FIRMADO_CONTRATISTA, [ROLES.ORDENADOR])).toBe(ROLES.ORDENADOR);
       expect(rolEnTurno(R, EI.FIRMADO_ORDENADOR, [ROLES.PROVEEDOR])).toBe(ROLES.PROVEEDOR);
     });
 
-    it('devuelve vacío para un usuario sin rol en ese estado o en un estado final', () => {
-      expect(rolEnTurno(R, EI.EN_REVISION_JEFE, [ROLES.ABOGADO_RECTORIA, 'ADMIN_ARGO'])).toBe('');
+    it('prioriza roles con acción distinta a RECHAZAR en doble rol (#456)', () => {
+      expect(
+        rolEnTurno(R, EI.EN_REVISION_JEFE, [ROLES.ABOGADO_RECTORIA, ROLES.JEFE_RECTORIA])
+      ).toBe(ROLES.JEFE_RECTORIA);
+      expect(rolEnTurno(R, EI.EN_REVISION_JEFE, [ROLES.ABOGADO_RECTORIA, 'ADMIN_ARGO'])).toBe(
+        ROLES.ABOGADO_RECTORIA
+      );
       expect(rolEnTurno(R, EI.MINUTA_APROBADA, Object.values(ROLES))).toBe('');
     });
 
@@ -415,7 +423,7 @@ describe('maquina-estados: Rectoría con los ids de Parámetros, sin aprobación
     );
     expect(
       maquina.eventosDisponibles(RECTORIA, ID_CONTRAPARTES, [ROLES.JEFE_RECTORIA, ROLES.ABOGADO_RECTORIA])
-    ).toEqual([]);
+    ).toEqual([EVENTOS.RECHAZAR]);
   });
 
   it('tomar para firma: cuando una parte lo tomó, la otra ya no puede tomarlo', () => {
@@ -451,8 +459,8 @@ describe('maquina-estados: Rectoría con los ids de Parámetros, sin aprobación
         maquina.transicionActiva(RECTORIA, EI.FIRMADO_CONTRATISTA, evento, ROLES.ORDENADOR, historial)
       ).toMatchObject({ destino: EI.EN_FIRMA_ORDENADOR, estadoGeneral: EG.SUSCRITO });
       expect(
-        maquina.eventosDisponibles(RECTORIA, EI.FIRMADO_CONTRATISTA, Object.values(ROLES), historial)
-      ).toEqual([evento]);
+        maquina.eventosDisponibles(RECTORIA, EI.FIRMADO_CONTRATISTA, Object.values(ROLES), historial).sort()
+      ).toEqual([evento, EVENTOS.RECHAZAR].sort());
     });
 
     it('la primera firma no cierra: se detiene en su FIRMADO', () => {

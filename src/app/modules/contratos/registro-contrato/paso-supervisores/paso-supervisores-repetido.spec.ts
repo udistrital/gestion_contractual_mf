@@ -205,4 +205,34 @@ describe('PasoSupervisoresComponent — validación de supervisor repetido (#450
     expect(component.supervisorLegacy[1]?.documento).toBe('');
     expect(arr.at(1).get('nombre')?.value).toBe('');
   });
+
+  it('si el supervisor vigente de una dependencia cambió al cargar, no sobrescribe el documento guardado y muestra alerta (#456)', async () => {
+    await montar(
+      [{ id: 9, documento: 1000000001, dependencia_id: 21, digito_verificacion: 1, cargo_legado: 'Jefe' }],
+      {
+        '21': {
+          Success: true,
+          Data: [
+            {
+              documento: '2000000002',
+              nombre: 'Marta Nueva',
+              cargo: 'Jefe Actual',
+              digito_verificacion: '2',
+              cargo_id: 11,
+              fecha_fin: '2027-06-30',
+            },
+          ],
+        },
+      }
+    );
+
+    expect(component.supervisorLegacy[0]?.documento).toBe('1000000001');
+    expect(component.supervisorCambios[0]?.nombre).toBe('Marta Nueva');
+    expect(component.formatearFechaFin(component.supervisorCambios[0]?.fechaFin)).toBe('30/06/2027');
+
+    component.actualizarSupervisorVigente(0);
+    expect(component.supervisorLegacy[0]?.documento).toBe('2000000002');
+    expect(component.supervisorCambios[0]).toBeNull();
+    expect(component.supervisorFechasFin[0]).toBe('2027-06-30');
+  });
 });

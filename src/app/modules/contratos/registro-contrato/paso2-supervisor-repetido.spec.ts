@@ -10,6 +10,7 @@ import { ContratoGeneralMidService } from 'src/app/services/contrato-general-mid
 import { OrdenadoresSupervisoresContratacionMidService } from 'src/app/services/ordenadores-supervisores-contratacion-mid.service';
 import { ParametrosService } from 'src/app/services/parametros.service';
 import { ProveedoresService } from 'src/app/services/proveedores.service';
+import { ValidacionResponsablesService } from 'src/app/services/validacion-responsables.service';
 import { PasoContratistasComponent } from './paso-contratistas/paso-contratistas.component';
 import { MENSAJE_SUPERVISOR_REPETIDO, PasoSupervisoresComponent } from './paso-supervisores/paso-supervisores.component';
 import { RegistroContratoComponent } from './registro-contrato.component';
@@ -83,6 +84,25 @@ describe('Paso 2 del registro: «Siguiente» con supervisores repetidos', () => 
       providers: [
         { provide: Router, useValue: { navigate: jest.fn() } },
         { provide: AlertService, useValue: alertas },
+        {
+          provide: ValidacionResponsablesService,
+          useValue: {
+            validarContrato: jest.fn().mockReturnValue(
+              of({
+                contratoId: 42,
+                numeroContrato: 'RC-42',
+                ordenador: { registrado: null, vigente: null, cambioDetectado: false, vencido: false },
+                supervisores: [],
+                hayCambioOrdenador: false,
+                hayCambioSupervisor: false,
+                hayCambios: false,
+                hayVencidos: false,
+                yaFirmadoPorOrdenador: false,
+                errorConsulta: false,
+              })
+            ),
+          },
+        },
         { provide: ContratoGeneralCrudService, useValue: crud },
         {
           provide: ContratoGeneralMidService,

@@ -1,8 +1,13 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { of } from 'rxjs';
 import { ModalAprobacionMasivaComponent } from './modal-aprobacion-masiva.component';
 import { ContratoGeneral } from 'src/app/types/types';
+import {
+  ValidacionResponsablesContrato,
+  ValidacionResponsablesService,
+} from 'src/app/services/validacion-responsables.service';
 
 describe('ModalAprobacionMasivaComponent', () => {
   let component: ModalAprobacionMasivaComponent;
@@ -31,12 +36,70 @@ describe('ModalAprobacionMasivaComponent', () => {
     },
   ];
 
+  const validacionDummy = (contratoId: number, ordenador: string, supervisor: string): ValidacionResponsablesContrato => ({
+    contratoId,
+    numeroContrato: `CT-${contratoId}`,
+    ordenador: {
+      registrado: {
+        id: 1,
+        rolId: 3,
+        nombre: ordenador,
+        cargo: 'Rector',
+        documento: '1',
+        fechaInicio: '2026-01-01',
+        fechaFin: '2026-12-31',
+        fechaFinTexto: '31/12/2026',
+        estadoVigencia: 'vigente',
+      },
+      vigente: null,
+      cambioDetectado: false,
+      vencido: false,
+    },
+    supervisores: [
+      {
+        registrado: {
+          dependenciaId: 21,
+          dependenciaNombre: 'Oficina',
+          nombre: supervisor,
+          cargo: 'Jefe',
+          documento: '2',
+          fechaInicio: '2026-01-01',
+          fechaFin: '2027-01-31',
+          fechaFinTexto: '31/01/2027',
+          estadoVigencia: 'vigente',
+        },
+        vigente: null,
+        cambioDetectado: false,
+        vencido: false,
+      },
+    ],
+    hayCambioOrdenador: false,
+    hayCambioSupervisor: false,
+    hayCambios: false,
+    hayVencidos: false,
+    yaFirmadoPorOrdenador: false,
+    errorConsulta: false,
+  });
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       declarations: [ModalAprobacionMasivaComponent],
       providers: [
         { provide: MatDialogRef, useValue: mockDialogRef },
         { provide: MAT_DIALOG_DATA, useValue: { contratos: mockContratos } },
+        {
+          provide: ValidacionResponsablesService,
+          useValue: {
+            validarLote: jest
+              .fn()
+              .mockReturnValue(
+                of([
+                  validacionDummy(1, 'Ana Ord', 'Carlos Sup'),
+                  validacionDummy(2, 'Luis Ord', 'Marta Sup'),
+                ])
+              ),
+          },
+        },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     }).compileComponents();
@@ -75,8 +138,25 @@ describe('ModalAprobacionMasivaComponent', () => {
     expect(mockDialogRef.close).toHaveBeenCalledWith({ confirmado: false });
   });
 
-  it('debe cerrar con confirmado=true y la observación al confirmar', () => {
+  it('debe bloquear confirmar hasta marcar OK en todos los contratos y mostrar responsables (#456)', () => {
+    const texto = fixture.nativeElement.textContent;
+    expect(texto).toContain('Ana Ord');
+    expect(texto).toContain('Carlos Sup');
+    expect(texto).toContain('31/12/2026');
+    expect(texto).toContain('31/01/2027');
+
     component.observacion = 'VoBo favorable para trámite';
+    expect(component.todosVerificados).toBe(false);
+    component.confirmar();
+    expect(mockDialogRef.close).not.toHaveBeenCalled();
+
+    component.toggleVerificacion(mockContratos[0], 0);
+    expect(component.todosVerificados).toBe(false);
+    component.confirmar();
+    expect(mockDialogRef.close).not.toHaveBeenCalled();
+
+    component.toggleVerificacion(mockContratos[1], 1);
+    expect(component.todosVerificados).toBe(true);
     component.confirmar();
     expect(mockDialogRef.close).toHaveBeenCalledWith({
       confirmado: true,

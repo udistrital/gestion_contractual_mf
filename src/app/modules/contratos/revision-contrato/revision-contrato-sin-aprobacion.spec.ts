@@ -97,9 +97,12 @@ describe('RevisionContratoComponent: continuar sin aprobación del jefe (#437)',
 
   it('registra ENVIADO_SIN_APROBACION en el modal de motivos y luego EN_REVISION_CONTRAPARTES, sin APROBADO_JEFE', async () => {
     const { component } = await montar(RECTORIA, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA]);
-    component.abrirModalSinAprobacion();
+    dialogo.open
+      .mockReturnValueOnce({ afterClosed: () => of({ confirmado: true }) })
+      .mockReturnValueOnce({ afterClosed: () => of({ rechazado: true }) });
+    await component.abrirModalSinAprobacion();
 
-    const [, config] = dialogo.open.mock.calls[0];
+    const [, config] = dialogo.open.mock.calls[1];
     expect(config.data.transicion).toEqual(
       expect.objectContaining({ destino: ID_SIN_APROBACION, estadoGeneral: EG.POR_SUSCRIBIR })
     );
@@ -119,30 +122,34 @@ describe('RevisionContratoComponent: continuar sin aprobación del jefe (#437)',
 
   it('si el MID no registra la decisión, no envía a firma', async () => {
     const { component } = await montar(RECTORIA, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA]);
-    dialogo.open.mockReturnValue({ afterClosed: () => of({ rechazado: false, mensaje: 'El estado del contrato cambió' }) });
-    component.abrirModalSinAprobacion();
+    dialogo.open
+      .mockReturnValueOnce({ afterClosed: () => of({ confirmado: true }) })
+      .mockReturnValueOnce({ afterClosed: () => of({ rechazado: false, mensaje: 'El estado del contrato cambió' }) });
+    await component.abrirModalSinAprobacion();
     expect(alertas['showErrorAlert']).toHaveBeenCalledWith('El estado del contrato cambió', 'Por favor, intente de nuevo');
     expect(mid['postEstadoContrato']).not.toHaveBeenCalled();
   });
 
   it('si falla el envío a firma, queda pendiente y el botón principal lo reintenta', async () => {
     const { component, fixture } = await montar(RECTORIA, EI.EN_REVISION_JEFE, [ROLES.JEFE_RECTORIA]);
+    dialogo.open
+      .mockReturnValueOnce({ afterClosed: () => of({ confirmado: true }) })
+      .mockReturnValueOnce({ afterClosed: () => of({ rechazado: true }) });
     mid['postEstadoContrato'].mockReturnValueOnce(throwError(() => ({ status: 500 })));
-    component.abrirModalSinAprobacion();
+    await component.abrirModalSinAprobacion();
     expect(component.cambioPendiente?.cambio).toEqual(
       expect.objectContaining({ estado_interno_parametro_id: EI.EN_REVISION_CONTRAPARTES })
     );
     expect(component.mostrarBotones).toBe(true);
 
-    // C6 quedó registrado: solo queda el reintento del envío, sin aprobar ni rechazar.
+    // C6 quedó registrado: solo queda el reintento del envío y, antes de la firma del ordenador (#456), rechazar.
     expect(component.estadoInternoActual).toBe(ID_SIN_APROBACION);
     expect(component.mostrarBotonSinAprobacion()).toBe(false);
-    expect(component.mostrarBotonRechazo()).toBe(false);
+    expect(component.mostrarBotonRechazo()).toBe(true);
     fixture.detectChanges();
     const texto = fixture.nativeElement.textContent;
     expect(texto).toContain('Enviar a Firma');
     expect(texto).not.toContain('Aprobar y Enviar a Firma');
-    expect(texto).not.toContain('Rechazar Contrato');
 
     component.aprobarContrato();
     const destinos = mid['postEstadoContrato'].mock.calls.map(([, c]) => c.estado_interno_parametro_id);
@@ -150,11 +157,11 @@ describe('RevisionContratoComponent: continuar sin aprobación del jefe (#437)',
     expect(component.cambioPendiente).toBeNull();
   });
 
-  it('al recargar en ENVIADO_SIN_APROBACION, el jefe solo puede completar el envío a firma', async () => {
+  it('al recargar en ENVIADO_SIN_APROBACION, el jefe completa el envío a firma y conserva rechazo antes de la firma del ordenador (#456)', async () => {
     const { component, fixture } = await montar(RECTORIA, ID_SIN_APROBACION, [ROLES.JEFE_RECTORIA]);
     expect(component.mostrarBotones).toBe(true);
     expect(component.mostrarBotonSinAprobacion()).toBe(false);
-    expect(component.mostrarBotonRechazo()).toBe(false);
+    expect(component.mostrarBotonRechazo()).toBe(true);
     const texto = fixture.nativeElement.textContent;
     expect(texto).toContain('Enviar a Firma');
     expect(texto).not.toContain('Aprobar y Enviar a Firma');
