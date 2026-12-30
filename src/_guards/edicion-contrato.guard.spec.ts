@@ -59,6 +59,18 @@ describe('edicionContratoGuard (entrada por URL)', () => {
     expect(await ejecutar()).toBe(true);
   });
 
+  it.each(['JEFE_DEPENDENCIA', 'ASISTENTE_DEPENDENCIA'])(
+    'no deja editar a %s y no consulta el contrato',
+    async (rol) => {
+      configurar([rol], CREADOR, contrato(RECTORIA, CREADOR));
+      expect(esConsulta(await ejecutar())).toBe(true);
+      expect(alertas.showErrorAlert).toHaveBeenCalledWith(MENSAJE_SIN_PERMISO_EDICION, 'No puede editar este contrato');
+      const crud = TestBed.inject(ContratoGeneralCrudService);
+      expect(crud.get).not.toHaveBeenCalled();
+      expect(crud.getEstados).not.toHaveBeenCalled();
+    }
+  );
+
   it('con usuario_id vacío reconoce al creador por el primer estado', async () => {
     configurar(['ABOGADO_CONTRATACION_RECTOR'], CREADOR, contrato(RECTORIA, null), [{ id: 8, usuario_id: CREADOR }]);
     expect(await ejecutar()).toBe(true);

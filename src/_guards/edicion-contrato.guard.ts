@@ -6,6 +6,7 @@ import {
   PermisoEdicionService,
   puedeEditarContrato,
 } from 'src/app/services/permiso-edicion.service';
+import { consultaPorDependencia } from 'src/app/utils/supervisor-dependencia';
 
 export const MENSAJE_CONTRATO_NO_CONSULTADO =
   'No se pudo consultar el contrato, por eso no se puede editar. Intente de nuevo más tarde.';
@@ -21,6 +22,12 @@ export const edicionContratoGuard: CanActivateFn = async (route: ActivatedRouteS
   const alertService = inject(AlertService);
   const router = inject(Router);
   const aConsulta = () => router.createUrlTree(['/gestion-contractual/contratos/consultar']);
+
+  const roles = await permisos.roles();
+  if (consultaPorDependencia(roles)) {
+    alertService.showErrorAlert(MENSAJE_SIN_PERMISO_EDICION, 'No puede editar este contrato');
+    return aConsulta();
+  }
 
   const contratoId = Number(route.paramMap.get('contratoId'));
   let datos: { unidadId: number; creadorId: number | null };
@@ -41,7 +48,7 @@ export const edicionContratoGuard: CanActivateFn = async (route: ActivatedRouteS
     return aConsulta();
   }
 
-  const [roles, personaId] = await Promise.all([permisos.roles(), permisos.personaId()]);
+  const personaId = await permisos.personaId();
   if (puedeEditarContrato({ roles, personaId, ...datos })) {
     return true;
   }
