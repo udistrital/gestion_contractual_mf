@@ -1,0 +1,210 @@
+<div class="modal-validacion-container">
+  <div class="modal-header" [class.header-alerta]="tieneAlerta">
+    <div class="header-icon-badge" [class.badge-alerta]="tieneAlerta">
+      <mat-icon>{{ tieneAlerta ? 'warning_amber' : 'verified_user' }}</mat-icon>
+    </div>
+    <div class="header-text">
+      <h2 mat-dialog-title class="dialog-title">{{ titulo }}</h2>
+      <p class="dialog-subtitle">{{ subtitulo }}</p>
+    </div>
+    <button
+      mat-icon-button
+      type="button"
+      class="btn-close"
+      aria-label="Cerrar modal"
+      (click)="cancelar()"
+    >
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <mat-dialog-content class="modal-body">
+    @if (cargando) {
+      <div class="estado-carga" role="status">
+        <mat-spinner diameter="38"></mat-spinner>
+        <p>Consultando vigencia del ordenador del gasto y supervisores...</p>
+      </div>
+    } @else {
+      @if (errorCarga) {
+        <div class="aviso-error" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>
+            No fue posible consultar todos los datos de vigencia en este momento.
+            Verifique manualmente el ordenador y los supervisores antes de continuar.
+          </span>
+        </div>
+      }
+
+      @if (validacion) {
+        <div class="aviso-recordatorio" [class.recordatorio-alerta]="tieneAlerta">
+          <mat-icon>{{ tieneAlerta ? 'notification_important' : 'info' }}</mat-icon>
+          <div>
+            @if (validacion.hayCambios) {
+              <strong>Se detectaron cambios frente a los responsables registrados en el contrato.</strong>
+              Tenga en cuenta la vigencia actual antes de continuar; la información guardada no se modifica de forma automática.
+            } @else if (validacion.hayVencidos) {
+              <strong>Uno o más responsables tienen su periodo o contrato vencido.</strong>
+              Verifique si requiere actualizarlos antes de continuar con el trámite.
+            } @else {
+              Tenga en cuenta la vigencia del ordenador del gasto y de los supervisores seleccionados antes de continuar con el proceso.
+            }
+          </div>
+        </div>
+
+        <!-- Ordenador del Gasto -->
+        <section class="responsable-card">
+          <div class="card-titulo-row">
+            <div class="card-titulo">
+              <mat-icon>manage_accounts</mat-icon>
+              <span>Ordenador del Gasto</span>
+            </div>
+            @if (validacion.ordenador.cambioDetectado) {
+              <span class="chip-estado chip-cambio">Cambio detectado</span>
+            } @else if (validacion.ordenador.vencido) {
+              <span class="chip-estado chip-vencido">Periodo vencido</span>
+            }
+          </div>
+
+          @if (validacion.ordenador.registrado || validacion.ordenador.vigente) {
+            @if (validacion.ordenador.cambioDetectado && validacion.ordenador.registrado && validacion.ordenador.vigente) {
+              <div class="comparativa-grid">
+                <div class="bloque-persona bloque-registrado">
+                  <span class="bloque-etiqueta">Registrado en el contrato</span>
+                  <div class="persona-nombre">{{ validacion.ordenador.registrado.nombre }}</div>
+                  <div class="persona-meta">{{ validacion.ordenador.registrado.cargo }}</div>
+                  @if (validacion.ordenador.registrado.documento) {
+                    <div class="persona-meta">Doc: {{ validacion.ordenador.registrado.documento }}</div>
+                  }
+                  <span class="label-vigencia-roja">
+                    <mat-icon>event_busy</mat-icon>
+                    Fin vigencia: {{ validacion.ordenador.registrado.fechaFinTexto }}
+                    @if (validacion.ordenador.registrado.estadoVigencia === 'vencido') {
+                      (Vencido)
+                    }
+                  </span>
+                </div>
+
+                <div class="bloque-persona bloque-vigente">
+                  <span class="bloque-etiqueta">Vigente actualmente</span>
+                  <div class="persona-nombre">{{ validacion.ordenador.vigente.nombre }}</div>
+                  <div class="persona-meta">{{ validacion.ordenador.vigente.cargo }}</div>
+                  @if (validacion.ordenador.vigente.documento) {
+                    <div class="persona-meta">Doc: {{ validacion.ordenador.vigente.documento }}</div>
+                  }
+                  <span class="label-vigencia-roja">
+                    <mat-icon>event</mat-icon>
+                    Fin vigencia: {{ validacion.ordenador.vigente.fechaFinTexto }}
+                  </span>
+                </div>
+              </div>
+            } @else {
+              @let ord = validacion.ordenador.registrado || validacion.ordenador.vigente!;
+              <div class="bloque-persona">
+                <div class="persona-nombre">{{ ord.nombre }}</div>
+                <div class="persona-meta">{{ ord.cargo }}</div>
+                @if (ord.documento) {
+                  <div class="persona-meta">Doc: {{ ord.documento }}</div>
+                }
+                <span class="label-vigencia-roja">
+                  <mat-icon>event_busy</mat-icon>
+                  Fin periodo / contrato: {{ ord.fechaFinTexto }}
+                  @if (ord.estadoVigencia === 'vencido') {
+                    (Vencido)
+                  }
+                </span>
+              </div>
+            }
+          } @else {
+            <p class="sin-registro">No hay un ordenador del gasto registrado en este contrato.</p>
+          }
+        </section>
+
+        <!-- Supervisores -->
+        <section class="responsable-card">
+          <div class="card-titulo-row">
+            <div class="card-titulo">
+              <mat-icon>supervisor_account</mat-icon>
+              <span>Supervisor(es) Designado(s)</span>
+            </div>
+            @if (validacion.hayCambioSupervisor) {
+              <span class="chip-estado chip-cambio">Cambio detectado</span>
+            }
+          </div>
+
+          @if (validacion.supervisores.length > 0) {
+            <div class="supervisores-lista">
+              @for (sup of validacion.supervisores; track $index) {
+                <div class="supervisor-item">
+                  <div class="supervisor-dep">{{ sup.registrado.dependenciaNombre }}</div>
+                  @if (sup.cambioDetectado && sup.vigente) {
+                    <div class="comparativa-grid">
+                      <div class="bloque-persona bloque-registrado">
+                        <span class="bloque-etiqueta">Registrado en el contrato</span>
+                        <div class="persona-nombre">{{ sup.registrado.nombre }}</div>
+                        <div class="persona-meta">{{ sup.registrado.cargo }}</div>
+                        <span class="label-vigencia-roja">
+                          <mat-icon>event_busy</mat-icon>
+                          Supervisor reemplazado
+                        </span>
+                      </div>
+                      <div class="bloque-persona bloque-vigente">
+                        <span class="bloque-etiqueta">Vigente actualmente</span>
+                        <div class="persona-nombre">{{ sup.vigente.nombre }}</div>
+                        <div class="persona-meta">{{ sup.vigente.cargo }}</div>
+                        @if (sup.vigente.documento) {
+                          <div class="persona-meta">Doc: {{ sup.vigente.documento }}</div>
+                        }
+                        <span class="label-vigencia-roja">
+                          <mat-icon>event</mat-icon>
+                          Fin periodo / contrato: {{ sup.vigente.fechaFinTexto }}
+                          @if (sup.vigente.estadoVigencia === 'vencido') {
+                            (Vencido)
+                          }
+                        </span>
+                      </div>
+                    </div>
+                  } @else {
+                    <div class="bloque-persona">
+                      <div class="persona-nombre">{{ sup.registrado.nombre }}</div>
+                      <div class="persona-meta">{{ sup.registrado.cargo }}</div>
+                      @if (sup.registrado.documento) {
+                        <div class="persona-meta">Doc: {{ sup.registrado.documento }}</div>
+                      }
+                      <span class="label-vigencia-roja">
+                        <mat-icon>event_busy</mat-icon>
+                        Fin periodo / contrato: {{ sup.registrado.fechaFinTexto }}
+                        @if (sup.registrado.estadoVigencia === 'vencido') {
+                          (Vencido)
+                        }
+                      </span>
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+          } @else {
+            <p class="sin-registro">No hay supervisores registrados en este contrato.</p>
+          }
+        </section>
+      }
+    }
+  </mat-dialog-content>
+
+  <mat-dialog-actions align="end" class="modal-actions">
+    @if (mostrarCancelar) {
+      <button mat-stroked-button type="button" class="btn-cancelar" (click)="cancelar()">
+        Cancelar
+      </button>
+    }
+    <button
+      mat-flat-button
+      type="button"
+      class="btn-confirmar"
+      [disabled]="cargando"
+      (click)="confirmar()"
+    >
+      <mat-icon>{{ data.modo === 'edicion' ? 'check' : 'task_alt' }}</mat-icon>
+      {{ textoConfirmar }}
+    </button>
+  </mat-dialog-actions>
+</div>
