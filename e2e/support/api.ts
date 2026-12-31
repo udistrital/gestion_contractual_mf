@@ -41,9 +41,13 @@ export async function obtenerPoliza(api: APIRequestContext, contratoId = CONTRAT
   return ((await res.json()).Data as any[])[0] ?? null;
 }
 
-export function cuerpoAmparo(amparoId: number, extra: Record<string, unknown> = {}) {
+export function cuerpoAmparo(
+  amparoId: number,
+  extra: Record<string, unknown> = {},
+  contratoId = CONTRATO_ID
+) {
   return {
-    contrato_general_id: CONTRATO_ID,
+    contrato_general_id: contratoId,
     amparo_id: amparoId,
     tipo_valor_amparo_id: 2,
     suficiencia: 10,
@@ -53,9 +57,9 @@ export function cuerpoAmparo(amparoId: number, extra: Record<string, unknown> = 
 }
 
 /** Crea amparos sin póliza (como lo hace el paso Garantías) y devuelve sus ids. */
-export async function crearAmparos(api: APIRequestContext, amparoIds: number[]) {
+export async function crearAmparos(api: APIRequestContext, amparoIds: number[], contratoId = CONTRATO_ID) {
   const res = await api.post(`${MID_URL}/amparos-polizas`, {
-    data: amparoIds.map((id) => cuerpoAmparo(id)),
+    data: amparoIds.map((id) => cuerpoAmparo(id, {}, contratoId)),
   });
   expect(res.status(), await res.text()).toBe(201);
   const body = await res.json();
@@ -82,13 +86,13 @@ export async function exigirContratoLibre(api: APIRequestContext) {
 }
 
 /** Borrado lógico de todo lo que crearon las pruebas sobre el contrato sandbox. */
-export async function limpiarContrato(api: APIRequestContext) {
-  for (const amparo of await listarAmparos(api)) {
+export async function limpiarContrato(api: APIRequestContext, contratoId = CONTRATO_ID) {
+  for (const amparo of await listarAmparos(api, contratoId)) {
     if (String(amparo.descripcion ?? '').startsWith(PREFIJO)) {
       await api.delete(`${CRUD_URL}/amparos-polizas/${amparo.id}`);
     }
   }
-  const poliza = await obtenerPoliza(api);
+  const poliza = await obtenerPoliza(api, contratoId);
   if (poliza && String(poliza.numero_poliza ?? '').startsWith(PREFIJO)) {
     await api.delete(`${CRUD_URL}/polizas/${poliza.id}`);
   }

@@ -1,11 +1,16 @@
 import { Injectable, Optional } from '@angular/core';
 import { RequestManager } from '../managers/requestManager';
-import { Observable } from 'rxjs';
+import { Observable, forkJoin, map, throwError } from 'rxjs';
 import { GestorDocumentalService } from './gestor-documental.service';
 import { environment } from '../../environments/environment';
 import { ApiResponse, AmparoPolizaDto, ConsultaCrud } from '../types/types';
 import { rutaConsulta } from './contrato-general-crud.service';
 import { RECURSOS_CRUD } from '../core/constants/recursos-crud';
+import { EstadosSinAlerta } from '../managers/errorManager';
+
+export const TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR =
+  'El tipo de documento del acta de aprobación de póliza no está configurado ' +
+  '(TIPO_DOCUMENTO_ID_PARAMETROS.ACTA_APROBACION_POLIZA en el environment).';
 
 /**
  * Consume pólizas y amparos a través de gestion_contractual_mid (endpoints
@@ -40,9 +45,10 @@ export class PolizasService {
     return this.requestManager.post('amparos-polizas', amparos);
   }
 
-  putAmparo(id: number, amparo: any): Observable<any> {
+  /** Con `estadosSinAlerta`, quien llama muestra el error del MID; por defecto, la alerta genérica. */
+  putAmparo(id: number, amparo: any, estadosSinAlerta: EstadosSinAlerta = []): Observable<any> {
     this.requestManager.setPath('GESTION_CONTRACTUAL_MID_SERVICE');
-    return this.requestManager.put(`amparos-polizas/${id}`, amparo);
+    return this.requestManager.put(`amparos-polizas/${id}`, amparo, estadosSinAlerta);
   }
 
   deleteAmparo(id: number): Observable<any> {
@@ -66,14 +72,58 @@ export class PolizasService {
     return this.requestManager.get(rutaConsulta(RECURSOS_CRUD.amparoPoliza, consulta));
   }
 
+  /** Los errores los maneja quien llama. */
   postPoliza(poliza: any): Observable<any> {
     this.requestManager.setPath('GESTION_CONTRACTUAL_MID_SERVICE');
-    return this.requestManager.post('polizas', poliza);
+    return this.requestManager.post('polizas', poliza, 'todos');
   }
 
   putPoliza(id: number, poliza: any): Observable<any> {
     this.requestManager.setPath('GESTION_CONTRACTUAL_MID_SERVICE');
-    return this.requestManager.put(`polizas/${id}`, poliza);
+    return this.requestManager.put(`polizas/${id}`, poliza, 'todos');
+  }
+
+  getContratosParaPoliza(
+    vigenciaId: number
+  ): Observable<{ id: number; unidadEjecutoraId: number | null }[]> {
+    this.requestManager.setPath('GESTION_CONTRACTUAL_CRUD_SERVICE');
+    const contratos$ = this.requestManager.get<any>(
+      rutaConsulta(RECURSOS_CRUD.contratoGeneral, {
+        query: `vigencia_id:${vigenciaId},activo:true`,
+        fields: 'Id,UnidadEjecutoraId',
+        limit: 0,
+      })
+    );
+    this.requestManager.setPath('GESTION_CONTRACTUAL_CRUD_SERVICE');
+    const enMinutaAprobada$ = this.requestManager.get<any>(
+      rutaConsulta(RECURSOS_CRUD.estadoContrato, {
+        query: `estado_interno_parametro_id:${environment.ESTADOS_INTERNOS.MINUTA_APROBADA},actual:true,activo:true`,
+        limit: 0,
+      })
+    );
+    return forkJoin({ contratos: contratos$, estados: enMinutaAprobada$ }).pipe(
+      map(({ contratos, estados }) => {
+        const filas = (respuesta: any): any[] =>
+          (Array.isArray(respuesta?.Data) ? respuesta.Data : []).filter(
+            (fila: any) => fila && Object.keys(fila).length > 0
+          );
+        const aprobados = new Set(
+          filas(estados).map((e) => Number(e.contrato_general_id?.id ?? e.contrato_general_id))
+        );
+        return filas(contratos)
+          .map((c) => ({
+            id: Number(c.Id ?? c.id),
+            unidadEjecutoraId:
+              c.UnidadEjecutoraId ?? c.unidad_ejecutora_id ?? null,
+          }))
+          .filter(
+            (c) =>
+              Number(c.unidadEjecutoraId) !== environment.UNIDADES_EJECUTORAS.RECTORIA ||
+              aprobados.has(c.id)
+          )
+          .sort((a, b) => a.id - b.id);
+      })
+    );
   }
 
   // --- amparos-contratos (gestion_contractual_mid) ---
@@ -86,10 +136,10 @@ export class PolizasService {
   // --- acta de aprobación de póliza (minuta_contractual_mid) ---
 
   /** PDF (base64) del acta con la póliza y amparos ya registrados. */
-  getActaAprobacionPoliza(contratoGeneralId: number): Observable<any> {
+  getActaAprobacionPoliza(contratoGeneralId: number, polizaId: number): Observable<any> {
     this.requestManager.setPath('MINUTA_CONTRACTUAL_MID_SERVICE');
     return this.requestManager.get(
-      `acta-poliza/contratos/${contratoGeneralId}`
+      `acta-poliza/contratos/${contratoGeneralId}?poliza_id=${polizaId}`
     );
   }
 
@@ -99,6 +149,7 @@ export class PolizasService {
    */
   getBorradorActaAprobacion(
     contratoGeneralId: number,
+    polizaId: number,
     amparos: {
       id: number;
       valor: number;
@@ -107,18 +158,29 @@ export class PolizasService {
     }[]
   ): Observable<any> {
     this.requestManager.setPath('MINUTA_CONTRACTUAL_MID_SERVICE');
+    // Los errores los muestra quien llama, sin la alerta genérica.
     return this.requestManager.post(
-      `acta-poliza/contratos/borrador?contrato_id=${contratoGeneralId}`,
-      { amparos }
+      `acta-poliza/contratos/borrador?contrato_id=${contratoGeneralId}&poliza_id=${polizaId}`,
+      { amparos },
+      'todos'
     );
   }
 
   // --- acta guardada (documentos-contratos en CRUD + gestor documental) ---
 
+  /** Id en Parámetros del tipo de documento del acta; null si no es un entero positivo. */
+  tipoDocumentoActa(): number | null {
+    const id = Number(environment.TIPO_DOCUMENTO_ID_PARAMETROS.ACTA_APROBACION_POLIZA);
+    return Number.isInteger(id) && id > 0 ? id : null;
+  }
+
   /** Acta de aprobación más reciente registrada para la póliza. */
   getActaGuardada(polizaId: number): Observable<any> {
+    const tipoDocumento = this.tipoDocumentoActa();
+    if (tipoDocumento === null) {
+      return throwError(() => new Error(TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR));
+    }
     this.requestManager.setPath('GESTION_CONTRACTUAL_CRUD_SERVICE');
-    const tipoDocumento = environment.TIPO_DOCUMENTO_ID_PARAMETROS.ACTA_APROBACION_POLIZA;
     return this.requestManager.get(
       rutaConsulta(RECURSOS_CRUD.documentoContrato, {
         query: `entidad_tipo:poliza,entidad_id:${polizaId},tipo_documento_id:${tipoDocumento},activo:true`,
@@ -155,18 +217,43 @@ export class PolizasService {
     return this.gestorDocumentalService.postAny('document/upload', data);
   }
 
+  /** Los errores los maneja quien llama. */
+  subirActaFirmada(
+    contratoGeneralId: number,
+    polizaId: number,
+    base64: string,
+    firmas: 'abogado' | 'abogado y jefe'
+  ): Observable<any> {
+    if (!this.gestorDocumentalService) {
+      throw new Error('GestorDocumentalService no disponible');
+    }
+    const data = [
+      {
+        IdTipoDocumento: environment.TIPO_DOCUMENTO_ID_GESTOR_DOCUMENTAL.POLIZAS,
+        nombre: `ACTA APROBACION POLIZA ${polizaId} FIRMADA`,
+        descripcion: `Acta de aprobación de la póliza ${polizaId} (contrato general id ${contratoGeneralId}) firmada por ${firmas}`,
+        metadatos: {},
+        file: base64,
+      },
+    ];
+    return this.gestorDocumentalService.postAny('document/upload', data, 'todos');
+  }
+
   /** Registra en la póliza el documento ya subido al gestor documental. */
   registrarDocumentoActa(
     polizaId: number,
     documentoId: number,
     documentoEnlace: string
   ): Observable<any> {
+    const tipoDocumento = this.tipoDocumentoActa();
+    if (tipoDocumento === null) {
+      return throwError(() => new Error(TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR));
+    }
     this.requestManager.setPath('GESTION_CONTRACTUAL_CRUD_SERVICE');
     return this.requestManager.post(`${RECURSOS_CRUD.documentoContrato}/`, {
       entidad_tipo: 'poliza',
       entidad_id: polizaId,
-      tipo_documento_id:
-        environment.TIPO_DOCUMENTO_ID_PARAMETROS.ACTA_APROBACION_POLIZA,
+      tipo_documento_id: tipoDocumento,
       documento_id: documentoId,
       documento_enlace: documentoEnlace,
     });

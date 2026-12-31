@@ -2,12 +2,16 @@ import { Component, Inject, OnInit } from '@angular/core';
 import { MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { forkJoin, of } from 'rxjs';
 import { catchError, map } from 'rxjs/operators';
-import { PolizasService } from '../../../../services/polizas.service';
+import {
+  PolizasService,
+  TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR,
+} from '../../../../services/polizas.service';
 import { AlertService } from '../../../../services/alert.service';
 import {
   abrirVentanaPdf,
   mostrarPdfEnVentana,
 } from '../../../../utils/visor-pdf';
+import { ConsultaEstadosPoliza } from '../../../../types/estados-poliza.models';
 
 @Component({
   selector: 'app-modal-detalle-poliza',
@@ -20,6 +24,8 @@ export class ModalDetallePolizaComponent implements OnInit {
   generandoActa = false;
   poliza: any = null;
   amparos: any[] = [];
+  consultaActa: ConsultaEstadosPoliza | null = null;
+  actaConsultada = false;
   displayedColumns: string[] = [
     'amparo',
     'tipo_valor_amparo',
@@ -59,11 +65,24 @@ export class ModalDetallePolizaComponent implements OnInit {
     });
   }
 
+  onConsultaActa(consulta: ConsultaEstadosPoliza | null): void {
+    this.consultaActa = consulta;
+    this.actaConsultada = true;
+  }
+
+  get mostrarActaSinFlujo(): boolean {
+    return this.actaConsultada && this.consultaActa?.flujo !== true;
+  }
+
   /**
    * Muestra el acta de aprobación guardada en el gestor documental, en una
    * ventana nueva con el visor nativo del navegador.
    */
   verActaAprobacion(): void {
+    if (this.polizasService.tipoDocumentoActa() === null) {
+      this.alertService.showErrorAlert(TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR);
+      return;
+    }
     const ventana = abrirVentanaPdf('Acta de aprobación de póliza');
     if (!ventana) {
       this.alertService.showErrorAlert(

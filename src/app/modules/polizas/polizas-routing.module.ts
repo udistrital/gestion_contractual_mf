@@ -1,6 +1,7 @@
 import { NgModule } from "@angular/core";
 import { RouterModule, Routes } from "@angular/router";
 import { authGuard } from "src/_guards/auth.guard";
+import { rolRegistroPolizaGuard } from "src/_guards/rol-registro-poliza.guard";
 import { VisualizarPolizaComponent } from "./visualizar-poliza/visualizar-poliza.component";
 import { RegistroPolizaComponent } from "./registro-poliza/registro-poliza.component";
 
@@ -17,7 +18,7 @@ const routes: Routes = [
   },
   {
     path: 'registrar',
-    canActivate: [authGuard],
+    canActivate: [authGuard, rolRegistroPolizaGuard],
     component: RegistroPolizaComponent,
   },
 ]

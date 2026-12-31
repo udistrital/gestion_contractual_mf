@@ -9,6 +9,7 @@ import { AmparoContratoComponent } from './registro-poliza/amparo-contrato/ampar
 import { VisualizarPolizaComponent } from './visualizar-poliza/visualizar-poliza.component';
 import { ModalDetallePolizaComponent } from './visualizar-poliza/modal-detalle-poliza/modal-detalle-poliza.component';
 import { PolizasRoutingModule } from './polizas-routing.module';
+import { ActaPolizaComponent } from './acta-poliza/acta-poliza.component';
 
 @NgModule({
   declarations: [
@@ -17,7 +18,8 @@ import { PolizasRoutingModule } from './polizas-routing.module';
     DatosBasicosComponent,
     AmparoContratoComponent,
     VisualizarPolizaComponent,
-    ModalDetallePolizaComponent
+    ModalDetallePolizaComponent,
+    ActaPolizaComponent,
   ],
   imports: [
     CommonModule,

@@ -4,6 +4,7 @@ import { mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { CORE_MF_STUB, VIGENCIA_ACTUAL_ID, responderServicioExterno } from '../support/servicios-simulados';
+import { ABOGADO_RECTORIA, crearContratoEnMinutaAprobada, iniciarSesion } from '../support/sesion-polizas';
 
 /**
  * Pantallas de pólizas y actas contra el CRUD y el MID REALES (#397).
@@ -27,17 +28,6 @@ const ENLACE_ACTA = '00000000-0000-4000-8000-000000000000';
 
 test.skip(!CRUD_URL || !MID_URL, 'Requiere CRUD_URL y MID_URL');
 test.describe.configure({ mode: 'serial' });
-
-const usuario = Buffer.from(
-  JSON.stringify({ user: { role: ['ABOGADO_CONTRATACION_RECTOR'] }, userService: { role: [] } })
-).toString('base64');
-const menu = Buffer.from(
-  JSON.stringify(
-    ['/gestion-contractual/polizas/registrar', '/gestion-contractual/polizas/consultar', '/gestion-contractual/actas/registrar'].map(
-      (Url) => ({ Url })
-    )
-  )
-).toString('base64');
 
 const noSimuladas: string[] = [];
 let context: BrowserContext;
@@ -106,11 +96,7 @@ async function capturar(archivo: string) {
 
 test.beforeAll(async ({ browser }) => {
   mkdirSync(EVIDENCIAS, { recursive: true });
-  const contrato = await postJson(`${CRUD_URL}/v1/contratos-generales/`, {
-    unidad_ejecutora_id: 6818,
-    vigencia_id: VIGENCIA_ACTUAL_ID,
-  });
-  contratoId = contrato.Data.id;
+  contratoId = await crearContratoEnMinutaAprobada(CRUD_URL as string, VIGENCIA_ACTUAL_ID);
   await postJson(`${MID_URL}/amparos-polizas`, [
     {
       contrato_general_id: contratoId,
@@ -127,13 +113,7 @@ test.beforeAll(async ({ browser }) => {
   );
   await context.route(/autenticacion\.portaloas\.udistrital\.edu\.co\/apioas\//, responder);
   await context.route(/\/v1\/parametro(\?|$)/, responder);
-  await context.addInitScript(
-    ([menuPermitido, user]) => {
-      localStorage.setItem('menu', menuPermitido);
-      localStorage.setItem('user', user);
-    },
-    [menu, usuario] as const
-  );
+  await iniciarSesion(context, ABOGADO_RECTORIA);
   page = await context.newPage();
 });
 
@@ -141,7 +121,7 @@ test.afterAll(async () => {
   await context?.close();
 });
 
-test('registrar póliza: la vigencia lista los contratos y el acta queda en la póliza', async () => {
+test('registrar póliza: la vigencia lista los contratos y el acta firmada queda en la póliza', async () => {
   test.setTimeout(120_000);
   await page.goto('/gestion-contractual/polizas/registrar');
   await expect(page.getByText('Asociar Contratos')).toBeVisible();
@@ -150,10 +130,10 @@ test('registrar póliza: la vigencia lista los contratos y el acta queda en la p
   await capturar('10-poliza-contrato-por-vigencia');
 
   await page.locator('input[formcontrolname="numero_poliza"]').fill(NUMERO_POLIZA);
-  await page.locator('input[formcontrolname="fecha_inicio"]').fill('01/15/2026');
-  await page.locator('input[formcontrolname="fecha_fin"]').fill('12/15/2026');
-  await page.locator('input[formcontrolname="fecha_expedicion"]').fill('01/10/2026');
-  await page.locator('input[formcontrolname="fecha_aprobacion"]').fill('01/12/2026');
+  await page.locator('input[formcontrolname="fecha_inicio"]').fill('15/01/2026');
+  await page.locator('input[formcontrolname="fecha_fin"]').fill('15/12/2026');
+  await page.locator('input[formcontrolname="fecha_expedicion"]').fill('10/01/2026');
+  await page.locator('input[formcontrolname="fecha_aprobacion"]').fill('12/01/2026');
   await seleccionar('entidad_aseguradora_id', /Seguros del Estado/);
   await page.locator('textarea[formcontrolname="descripcion"]').fill('Póliza de prueba');
   await page.getByRole('button', { name: /Guardar póliza/ }).click();
@@ -165,17 +145,35 @@ test('registrar póliza: la vigencia lista los contratos y el acta queda en la p
   const fila = page.locator('table.amparos-table tr.mat-mdc-row');
   await expect(fila).toHaveCount(1);
   await fila.locator('input[placeholder="Ingrese el valor"]').fill('17000000');
-  await fila.locator('input[placeholder="DD/MM/YYYY"]').nth(0).fill('01/15/2026');
-  await fila.locator('input[placeholder="DD/MM/YYYY"]').nth(1).fill('12/15/2026');
+  await fila.locator('input[placeholder="DD/MM/YYYY"]').nth(0).fill('15/01/2026');
+  await fila.locator('input[placeholder="DD/MM/YYYY"]').nth(1).fill('15/12/2026');
   await page.getByRole('button', { name: /Registrar$/ }).click();
+  await expect(page.locator('.swal2-popup')).toContainText('¿Registrar los amparos?');
   await page.locator('.swal2-confirm').click();
   await expect(
-    page.locator('.mat-mdc-snack-bar-container').filter({ hasText: 'Póliza registrada y acta de aprobación guardada' })
+    page.locator('.mat-mdc-snack-bar-container').filter({ hasText: 'Amparos registrados correctamente para la póliza' })
   ).toBeVisible();
+  // Solo los documentos de la póliza de este contrato: la base puede tener otros.
+  const deLaPoliza = `entidad_tipo = 'poliza' and entidad_id in (select id from gestion_contractual.poliza where contrato_general_id = ${contratoId})`;
+  expect(sql(`select count(*) from gestion_contractual.documento_contrato where activo and ${deLaPoliza}`)).toBe('0');
+
+  const acta = page.locator('app-acta-poliza');
+  await expect(acta.locator('.chip-estado')).toHaveText('Por registrar acta');
+  await acta.getByRole('button', { name: 'Cargar acta firmada' }).click();
+  await acta.locator('input[type=file]').setInputFiles({
+    name: 'acta-firmada.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(ACTA_PDF, 'base64'),
+  });
+  await acta.locator('.botones-formulario button').last().click();
+  await page.locator('.swal2-confirm').click();
+  await expect(page.locator('.swal2-popup')).toContainText('Acta registrada');
+  await page.locator('.swal2-confirm').click();
+  await expect(acta.locator('.chip-estado')).toHaveText('Acta registrada');
   await capturar('11-poliza-acta-registrada');
 
   const polizaId = sql(`select id from gestion_contractual.poliza where contrato_general_id = ${contratoId}`);
-  expect(sql(`select entidad_tipo, entidad_id, documento_enlace from gestion_contractual.documento_contrato where activo`)).toBe(
+  expect(sql(`select entidad_tipo, entidad_id, documento_enlace from gestion_contractual.documento_contrato where activo and ${deLaPoliza}`)).toBe(
     `poliza|${polizaId}|${ENLACE_ACTA}`
   );
 });
@@ -191,12 +189,11 @@ test('consultar pólizas: el contrato sale por vigencia y el modal abre el acta 
   await fila.getByRole('button', { name: /Ver Detalles/ }).click();
   const modal = page.locator('mat-dialog-container');
   await expect(modal).toContainText(NUMERO_POLIZA);
-  const consulta = page.waitForResponse((r) => r.url().includes('/v1/documentos-contratos/?'));
+  await expect(modal.locator('app-acta-poliza .chip-estado')).toHaveText('Acta registrada');
+  const consulta = page.waitForRequest((r) => r.url().endsWith(`/document/${ENLACE_ACTA}`));
   const ventana = context.waitForEvent('page');
-  await modal.getByRole('button', { name: /Ver acta de aprobación/ }).click();
-  const respuesta = await consulta;
-  expect(new URL(respuesta.url()).search).toContain('entidad_tipo:poliza');
-  expect((await respuesta.json()).Data[0].documento_enlace).toBe(ENLACE_ACTA);
+  await modal.getByRole('button', { name: /Ver acta$/ }).click();
+  await consulta;
   await (await ventana).close();
   await capturar('13-poliza-detalle');
   await page.keyboard.press('Escape');

@@ -8,8 +8,19 @@ import Swal, { SweetAlertResult } from 'sweetalert2';
 export class AlertService {
   constructor() {}
 
-  showAlert(text: string, title: string = "") {
+  /**
+   * Opciones para mostrar la alerta dentro de `target` (ver showConfirmAlert). Sin target,
+   * la alerta va al body, como siempre.
+   */
+  private enCapa(target?: HTMLElement) {
+    return target
+      ? { target, didOpen: () => Swal.getContainer()?.style.setProperty('pointer-events', 'auto') }
+      : {};
+  }
+
+  showAlert(text: string, title: string = "", target?: HTMLElement) {
     Swal.fire({
+      ...this.enCapa(target),
       icon: 'info',
       title: title,
       text: text,
@@ -22,8 +33,13 @@ export class AlertService {
     });
   }
 
-  showSuccessAlert(text: string, title: string = 'Operación exitosa'): Promise<SweetAlertResult> {
+  showSuccessAlert(
+    text: string,
+    title: string = 'Operación exitosa',
+    target?: HTMLElement
+  ): Promise<SweetAlertResult> {
     return Swal.fire({
+      ...this.enCapa(target),
       icon: 'success',
       title: title,
       text: text,
@@ -58,8 +74,9 @@ export class AlertService {
     });
   }
 
-  showErrorAlert(text: string, title: string = 'Error') {
+  showErrorAlert(text: string, title: string = 'Error', target?: HTMLElement) {
     Swal.fire({
+      ...this.enCapa(target),
       icon: 'error',
       title: title,
       text: text,
@@ -78,7 +95,7 @@ export class AlertService {
    */
   showConfirmAlert(text: string, title: string = 'Atención', target?: HTMLElement): Promise<SweetAlertResult> {
     return Swal.fire({
-      ...(target ? { target, didOpen: () => Swal.getContainer()?.style.setProperty('pointer-events', 'auto') } : {}),
+      ...this.enCapa(target),
       title: title,
       text: text,
       icon: 'warning',

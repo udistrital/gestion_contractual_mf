@@ -107,10 +107,15 @@
       mat-raised-button
       color="primary"
       type="submit"
-      [disabled]="!polizaForm.valid || isLoading"
+      [disabled]="!editable || !polizaForm.valid || isLoading || guardando"
     >
       <mat-icon>save</mat-icon>
-      {{ polizaId ? 'Actualizar póliza' : 'Guardar póliza' }}
+      {{ guardando ? 'Guardando...' : polizaId ? 'Actualizar póliza' : 'Guardar póliza' }}
     </button>
   </div>
+  @if (!editable) {
+    <p class="solo-lectura" role="status">
+      La póliza está en revisión o aprobada: solo se puede consultar.
+    </p>
+  }
 </form>

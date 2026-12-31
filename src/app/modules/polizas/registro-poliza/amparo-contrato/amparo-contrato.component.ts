@@ -1,4 +1,13 @@
-import { Component, OnInit, OnDestroy, OnChanges, Input, SimpleChanges } from '@angular/core';
+import {
+  Component,
+  EventEmitter,
+  OnInit,
+  OnDestroy,
+  OnChanges,
+  Input,
+  Output,
+  SimpleChanges,
+} from '@angular/core';
 import {
   FormBuilder,
   FormGroup,
@@ -7,7 +16,10 @@ import {
   FormArray,
 } from '@angular/forms';
 import { MatTableDataSource } from '@angular/material/table';
-import { PolizasService } from '../../../../services/polizas.service';
+import {
+  PolizasService,
+  TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR,
+} from '../../../../services/polizas.service';
 import { ParametrosService } from '../../../../services/parametros.service';
 import { Subscription, firstValueFrom } from 'rxjs';
 import { map, catchError } from 'rxjs/operators';
@@ -16,6 +28,9 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { AlertService } from '../../../../services/alert.service';
 import { abrirVentanaPdf, mostrarPdfEnVentana } from '../../../../utils/visor-pdf';
 import { fechaLocal } from '../../../../utils/fechas';
+import { leerErrorHttp } from '../../../../services/estados-poliza.service';
+import { conPuntoFinal } from '../../../../utils/textos';
+import { nombreEstadoPoliza } from '../../../../types/estados-poliza.models';
 
 interface Amparo {
   id: number;
@@ -55,6 +70,12 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
 
   /** Póliza a la que se vinculan los amparos. Sin ella no se puede registrar. */
   @Input() polizaId: number | null = null;
+
+  @Input() conFlujoActa = false;
+
+  @Input() editable = true;
+
+  @Output() amparosRegistrados = new EventEmitter<void>();
 
   form: FormGroup;
   amparosDisponibles: Amparo[] = [];
@@ -155,6 +176,17 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
     if (changes['polizaId'] && !changes['polizaId'].firstChange) {
       this.aplicarSeparacionPorPoliza();
     }
+    if (changes['editable']) {
+      this.aplicarEdicion();
+    }
+  }
+
+  private aplicarEdicion() {
+    if (this.editable) {
+      this.form.enable({ emitEvent: false });
+    } else {
+      this.form.disable({ emitEvent: false });
+    }
   }
 
   /**
@@ -202,6 +234,7 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   addAmparo() {
+    if (!this.editable) return;
     const amparoSeleccionadoId = this.form.get('amparoSeleccionado')?.value;
     const amparoIndex = this.amparosDisponibles.findIndex(
       (a) => a.id === amparoSeleccionadoId
@@ -235,6 +268,7 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   removeAmparo(index: number) {
+    if (!this.editable) return;
     const removedAmparo = this.amparosFormArray.at(index).value;
     this.amparosDisponibles.push(removedAmparo);
     this.amparosFormArray.removeAt(index);
@@ -242,8 +276,9 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   private updateDataSource() {
+    this.aplicarEdicion();
     this.dataSource.data = this.amparosFormArray.controls.map(
-      (control) => control.value
+      (control) => control.getRawValue()
     );
   }
 
@@ -255,13 +290,33 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
     return this.amparosFormArray.at(index).get(controlName) as FormControl;
   }
 
+  /** Bloquea un segundo registro mientras la confirmación está abierta. */
+  private confirmando = false;
+
+  private confirmarRegistro() {
+    return this.conFlujoActa
+      ? this.alertService.showConfirmAlert(
+          'Se registrarán los amparos de la póliza. Después descargue el acta de ' +
+            'aprobación, fírmela y cárguela en la sección "Acta de aprobación de la póliza".',
+          '¿Registrar los amparos?'
+        )
+      : this.alertService.showConfirmAlert(
+          'Se registrarán los amparos y, con estos mismos datos, se generará el ' +
+            'acta de aprobación de la póliza, que quedará guardada en el gestor ' +
+            'documental y asociada al contrato. Si desea revisarla antes, use el ' +
+            'botón "Ver" para la previsualización del acta.',
+          '¿Registrar los amparos y guardar el acta?'
+        );
+  }
+
   /**
    * Vincula a `polizaId` los amparos que quedaron en la tabla y desvincula
-   * (poliza_id: null) los que estaban vinculados y el usuario quitó. Con los
-   * mismos datos genera el acta de aprobación y la guarda, así que antes se
-   * pide confirmación.
+   * (poliza_id: null) los que estaban vinculados y el usuario quitó. Con `conFlujoActa` en
+   * false, con los mismos datos genera el acta de aprobación y la guarda. Antes se pide
+   * confirmación.
    */
   async registrarAmparos() {
+    if (this.isRegistrando || this.confirmando || !this.editable) return;
     if (!this.polizaId) {
       this.showErrorMessage('Primero guarde los datos básicos de la póliza');
       return;
@@ -272,53 +327,104 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
       return;
     }
 
-    const confirmacion = await this.alertService.showConfirmAlert(
-      'Se registrarán los amparos y, con estos mismos datos, se generará el ' +
-        'acta de aprobación de la póliza, que quedará guardada en el gestor ' +
-        'documental y asociada al contrato. Si desea revisarla antes, use el ' +
-        'botón "Ver" para la previsualización del acta.',
-      '¿Registrar los amparos y guardar el acta?'
-    );
+    this.confirmando = true;
+    const confirmacion = await this.confirmarRegistro().finally(() => {
+      this.confirmando = false;
+    });
     if (!confirmacion?.isConfirmed) return;
 
     this.isRegistrando = true;
+    const filas = this.amparosFormArray.getRawValue() as Array<{
+      id: number;
+      amparo: string;
+      valor: string;
+      fecha_inicio: Date | string;
+      fecha_fin: Date | string;
+    }>;
+    const idsActuales = filas.map((fila) => fila.id);
+    const desvinculados = this.idsVinculadosOriginales
+      .filter((id) => !idsActuales.includes(id))
+      .map((id) => ({
+        id,
+        amparo: this.todosLosAmparos.find((a) => a.id === id)?.amparo || `amparo ${id}`,
+      }));
+    const total = filas.length + desvinculados.length;
+    let guardados = 0;
+    let pendiente: { amparo: string; accion: 'registrar' | 'quitar' } | null = null;
     try {
-      const filas = this.amparosFormArray.value as Array<{
-        id: number;
-        valor: string;
-        fecha_inicio: Date | string;
-        fecha_fin: Date | string;
-      }>;
-      const idsActuales = filas.map((fila) => fila.id);
-      const idsDesvinculados = this.idsVinculadosOriginales.filter(
-        (id) => !idsActuales.includes(id)
-      );
-
+      // Uno a uno y en orden, para informar qué amparo falló y cuántos quedaron guardados.
       for (const fila of filas) {
+        pendiente = { amparo: fila.amparo || `amparo ${fila.id}`, accion: 'registrar' };
         await firstValueFrom(
-          this.polizasService.putAmparo(fila.id, {
-            poliza_id: this.polizaId,
-            valor: Number(fila.valor),
-            fecha_inicio: this.toIsoDate(fila.fecha_inicio),
-            fecha_fin: this.toIsoDate(fila.fecha_fin),
-          })
+          this.polizasService.putAmparo(
+            fila.id,
+            {
+              poliza_id: this.polizaId,
+              valor: Number(fila.valor),
+              fecha_inicio: this.toIsoDate(fila.fecha_inicio),
+              fecha_fin: this.toIsoDate(fila.fecha_fin),
+            },
+            'todos'
+          )
         );
+        guardados++;
       }
 
-      for (const id of idsDesvinculados) {
+      for (const quitado of desvinculados) {
+        pendiente = { amparo: quitado.amparo, accion: 'quitar' };
         await firstValueFrom(
-          this.polizasService.putAmparo(id, { poliza_id: null })
+          this.polizasService.putAmparo(quitado.id, { poliza_id: null }, 'todos')
         );
+        guardados++;
       }
+      pendiente = null;
 
       this.showInfoMessage('Amparos registrados correctamente para la póliza');
       this.loadAmparos();
-      await this.guardarActaAprobacion();
+      if (!this.conFlujoActa) {
+        await this.guardarActaAprobacion();
+      }
+      this.amparosRegistrados.emit();
     } catch (error) {
-      this.showErrorMessage('Ocurrió un error al registrar los amparos');
+      this.showErrorMessage(this.mensajeFallaRegistro(error, pendiente, guardados, total));
+      if (pendiente && leerErrorHttp(error).status === 409) {
+        this.loadAmparos();
+        this.amparosRegistrados.emit();
+      }
     } finally {
       this.isRegistrando = false;
     }
+  }
+
+  private mensajeFallaRegistro(
+    error: unknown,
+    pendiente: { amparo: string; accion: 'registrar' | 'quitar' } | null,
+    guardados: number,
+    total: number
+  ): string {
+    if (!pendiente) return 'Ocurrió un error al registrar los amparos';
+    const { status, cuerpo, mensaje } = leerErrorHttp(error);
+    const motivo = conPuntoFinal(mensaje);
+    const accion = pendiente.accion === 'quitar' ? 'quitar de la póliza' : 'registrar';
+    if (status === 409) {
+      // El MID informa el estado con su código; aquí se muestra el nombre legible.
+      const bloqueadas: Array<{ estado: any }> = Array.isArray(cuerpo?.Data?.polizas_bloqueadas)
+        ? cuerpo.Data.polizas_bloqueadas
+        : [];
+      const explicacion = bloqueadas.length
+        ? `La póliza está en "${nombreEstadoPoliza(bloqueadas[0].estado)}": los amparos solo se ` +
+          'modifican con la póliza en "Por registrar acta" o "Rechazada".'
+        : motivo;
+      return (
+        `${explicacion} ${guardados === 0 ? 'Ningún amparo se modificó.' : `Quedaron guardados ${guardados} de ${total} amparos.`} ` +
+        'Se actualizó el estado de la póliza.'
+      );
+    }
+    return (
+      `No se pudo ${accion} el amparo "${pendiente.amparo}": ${motivo} ` +
+      `Quedaron guardados ${guardados} de ${total} amparos. Vuelva a "Registrar" para ` +
+      'completar: los ya guardados no se duplican.'
+    );
   }
 
   /**
@@ -355,23 +461,26 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
 
     this.generandoBorrador = true;
     this.polizasService
-      .getBorradorActaAprobacion(Number(this.contratoId), filas)
+      .getBorradorActaAprobacion(Number(this.contratoId), this.polizaId, filas)
       .subscribe({
         next: (response: any) => {
           this.generandoBorrador = false;
+          // La minuta responde 201 con el resultado en Status (400, 404, 409...).
           if (!response?.Success || !response?.Data) {
             ventana.close();
             this.showErrorMessage(
-              response?.Message || 'No fue posible generar el borrador del acta'
+              `No se generó el borrador del acta: ${conPuntoFinal(response?.Message || 'error desconocido')}`
             );
             return;
           }
           mostrarPdfEnVentana(ventana, response.Data);
         },
-        error: () => {
+        error: (error: unknown) => {
           this.generandoBorrador = false;
           ventana.close();
-          this.showErrorMessage('Error al generar el borrador del acta');
+          this.showErrorMessage(
+            `No se generó el borrador del acta: ${conPuntoFinal(leerErrorHttp(error).mensaje)}`
+          );
         },
       });
   }
@@ -381,10 +490,16 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
    * al gestor documental y la registra en el contrato.
    */
   private async guardarActaAprobacion() {
+    if (this.polizasService.tipoDocumentoActa() === null) {
+      this.showErrorMessage(
+        `Amparos registrados, pero no se guardó el acta de aprobación: ${TIPO_DOCUMENTO_ACTA_SIN_CONFIGURAR}`
+      );
+      return;
+    }
     const contratoId = Number(this.contratoId);
     try {
       const acta: any = await firstValueFrom(
-        this.polizasService.getActaAprobacionPoliza(contratoId)
+        this.polizasService.getActaAprobacionPoliza(contratoId, this.polizaId!)
       );
       if (!acta?.Success || !acta?.Data) {
         this.showErrorMessage(
@@ -413,7 +528,7 @@ export class AmparoContratoComponent implements OnInit, OnChanges, OnDestroy {
       this.showInfoMessage('Póliza registrada y acta de aprobación guardada');
     } catch (error) {
       this.showErrorMessage(
-        'Amparos registrados, pero ocurrió un error al guardar el acta de aprobación'
+        `Amparos registrados, pero no se guardó el acta de aprobación: ${conPuntoFinal(leerErrorHttp(error).mensaje)}`
       );
     }
   }

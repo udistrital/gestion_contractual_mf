@@ -47,15 +47,15 @@ export class PasoSupervisoresComponent implements OnInit {
   contratoGeneral = input<ContratoGeneral>();
   viewMode = input<boolean>(false);
 
-  supervisoresIds: number[] = [];
-  // Documento del supervisor que llega del MID de ordenadores y supervisores.
-  supervisorLegacy = [{ documento: '' }];
+  /** Ids guardados cuyas filas se eliminaron: se desactivan al guardar. */
+  supervisoresPorDesactivar: number[] = [];
   // El formulario no pide sede: se listan todas las dependencias activas del MID. Al cargar un contrato, el nombre de la
   // dependencia guardada sale de GET espacios-fisicos/dependencias/{id}; si el MID falla,
   // se ofrece con su Id para que se vea sin borrarla.
   dependencias: DependenciaContratoMidResponse[] = [];
   dependenciaGuardadaSolicitante: DependenciaContratoMidResponse | null = null;
-  dependenciasGuardadasSupervisor: (DependenciaContratoMidResponse | null)[] = [];
+  /** Opción de la dependencia guardada de cada fila (por fila, no por posición). */
+  private readonly dependenciasGuardadasSupervisor = new WeakMap<AbstractControl, DependenciaContratoMidResponse>();
   solicitanteSaved = false;
   cargandoDatosGuardados = false;
   private contratoCargadoId: number = 0;
@@ -85,6 +85,12 @@ export class PasoSupervisoresComponent implements OnInit {
         this.loadSavedData();
       }
     })
+  }
+
+  get supervisoresIds(): number[] {
+    return this.getSupervisoresFormArray().controls
+      .map((fila) => Number(fila.get('id')?.value))
+      .filter((id) => id > 0);
   }
 
   ngOnInit(): void {
@@ -143,9 +149,6 @@ export class PasoSupervisoresComponent implements OnInit {
           const supervisores =
             response?.Data || (Array.isArray(response) ? response : []);
           if (supervisores && supervisores.length > 0) {
-            this.supervisoresIds = supervisores.map(
-              (sup) => sup?.id as number
-            );
             if (
               supervisores.length > 1 &&
               this.getSupervisoresFormArray().length < 2
@@ -157,14 +160,17 @@ export class PasoSupervisoresComponent implements OnInit {
               const supervisorForm = this.getSupervisoresFormArray().at(index);
               if (!supervisorForm) return;
 
-              this.supervisorLegacy[index] = { documento: String(supervisor.documento ?? '') };
-
               const depId = Number(supervisor.dependencia_id);
+              supervisorForm.patchValue({
+                id: supervisor.id ?? null,
+                documento: String(supervisor.documento ?? ''),
+                dependenciaGuardadaId: depId || null,
+              }, { emitEvent: false });
 
               if (depId) {
-                this.dependenciasGuardadasSupervisor[index] = dependenciaGuardada(depId, supervisor.dependencia_legado);
-                this.cargarSupervisor(String(depId), index, true);
-                this.cargarNombreDependencia(depId, 'supervisor', index);
+                this.dependenciasGuardadasSupervisor.set(supervisorForm, dependenciaGuardada(depId, supervisor.dependencia_legado));
+                this.cargarSupervisor(String(depId), supervisorForm, true);
+                this.cargarNombreDependencia(depId, 'supervisor', supervisorForm);
               }
 
               supervisorForm.patchValue({
@@ -234,10 +240,26 @@ export class PasoSupervisoresComponent implements OnInit {
 
   async guardarSupervisores() {
     if (this.guardando()) return;
+    this.guardando.set(true);
+    try {
+      await this.guardarSupervisoresSinBloqueo();
+    } finally {
+      this.guardando.set(false);
+      this.cdRef.detectChanges();
+    }
+  }
+
+  private async guardarSupervisoresSinBloqueo() {
     if (!this.contratoGeneral()) {
       this.alertService.showErrorAlert(
         'No se ha encontrado información del contrato'
       );
+      return;
+    }
+
+    const supervisoresArray = this.getSupervisoresFormArray();
+    if (supervisoresArray.length === 0) {
+      this.alertService.showErrorAlert('El contrato debe tener al menos un supervisor');
       return;
     }
 
@@ -253,53 +275,72 @@ export class PasoSupervisoresComponent implements OnInit {
       return;
     }
 
-    this.guardando.set(true);
+    const sinDocumento = supervisoresArray.controls.findIndex(
+      (fila) => !String(fila.get('documento')?.value ?? '').trim() && this.cambioLaPersona(fila)
+    );
+    if (sinDocumento >= 0) {
+      this.alertService.showErrorAlert(
+        `No se tiene el documento del supervisor ${sinDocumento + 1}. Seleccione de nuevo su dependencia.`
+      );
+      return;
+    }
+
+    // Uno a uno y en orden; cada id se guarda en su fila apenas se crea, así el reintento
+    // la actualiza y no la duplica. Después se desactivan las filas eliminadas.
+    let filaEnCurso = 0;
     try {
-      const supervisoresArray = this.getSupervisoresFormArray();
-      const supervisoresPromises = [];
-
       for (let i = 0; i < supervisoresArray.length; i++) {
-        const supervisorGroup = supervisoresArray.at(i);
-
-        // Las columnas numéricas del CRUD se envían como enteros (null si no hay valor).
-        const entero = (valor: unknown): number | null =>
-          valor === null || valor === undefined || valor === '' ? null : Number(valor);
-        const documento = entero(this.supervisorLegacy[i]?.documento);
-        // cargo_id y el documento no vienen del formulario: sin valor no se envían,
-        // porque un null en el PUT borra lo guardado.
-        const supervisorData: SupervisorToSave = {
-          // Las columnas de legado (sede, dependencia y cargo) no se escriben.
-          ...(documento === null ? {} : { supervisor_id: documento, documento }), // TODO: Validar Supervisor ID
-          digito_verificacion: entero(supervisorGroup.get('codigoVerificacion')?.value),
-          dependencia_id: entero(supervisorGroup.get('dependencia')?.value),
-          contrato_general_id: { id: this.contratoGeneral()?.id as number },
-        };
-
-        // Si ya existe un ID para este supervisor, actualizamos
-        const supervisorId = this.supervisoresIds[i];
-        let promise;
-
+        filaEnCurso = i;
+        const fila = supervisoresArray.at(i);
+        const supervisorData = this.datosSupervisor(fila);
+        const supervisorId = Number(fila.get('id')?.value);
         if (supervisorId) {
-          promise = firstValueFrom(
-            this.contratoGeneralCrudService.putSupervisor(
-              supervisorId,
-              supervisorData
-            )
+          await firstValueFrom(
+            this.contratoGeneralCrudService.putSupervisor(supervisorId, supervisorData)
           );
         } else {
-          promise = firstValueFrom(
+          const creado = await firstValueFrom(
             this.contratoGeneralCrudService.postSupervisor(supervisorData)
           );
+          const id = Number(creado?.Data?.id);
+          if (!id) throw new Error(`El CRUD no devolvió el id del supervisor ${i + 1}`);
+          fila.patchValue({ id }, { emitEvent: false });
         }
-
-        supervisoresPromises.push(promise);
+        fila.patchValue({ dependenciaGuardadaId: supervisorData.dependencia_id }, { emitEvent: false });
       }
+    } catch (error) {
+      console.error('Error saving supervisors:', error);
+      const guardados = filaEnCurso > 0
+        ? ` Los supervisores anteriores al ${filaEnCurso + 1} quedaron guardados; al intentar de nuevo se actualizan, no se duplican.`
+        : '';
+      this.alertService.showErrorAlert(`Ocurrió un error al guardar el supervisor ${filaEnCurso + 1}.${guardados}`);
+      this.cdRef.detectChanges();
+      return;
+    }
 
-      const results = await Promise.all(supervisoresPromises);
+    // Los que fallan quedan pendientes y se reintentan al volver a guardar.
+    const fallidos: number[] = [];
+    for (const id of [...this.supervisoresPorDesactivar]) {
+      try {
+        await firstValueFrom(this.contratoGeneralCrudService.deleteSupervisor(id));
+        this.supervisoresPorDesactivar = this.supervisoresPorDesactivar.filter((pendiente) => pendiente !== id);
+      } catch (error) {
+        console.error(`Error al desactivar el supervisor ${id}:`, error);
+        fallidos.push(id);
+      }
+    }
+    if (fallidos.length > 0) {
+      this.checkStepCompleted();
+      this.alertService.showErrorAlert(
+        `Los supervisores del formulario quedaron guardados, pero no se pudo desactivar ${
+          fallidos.length === 1 ? 'el supervisor eliminado' : 'los supervisores eliminados'
+        } (registro ${fallidos.join(', ')}), que sigue activo en el contrato. Guarde de nuevo para reintentar.`
+      );
+      this.cdRef.detectChanges();
+      return;
+    }
 
-      // Actualizar los IDs de los supervisores guardados
-      this.supervisoresIds = results.map((result) => result?.Data?.id);
-
+    try {
       // "Tipo y Alcance del Control" se guarda en el contrato (uno para el contrato).
       const tipoControl = supervisoresArray.at(0)?.get('tipoControl')?.value;
       if (tipoControl) {
@@ -316,16 +357,32 @@ export class PasoSupervisoresComponent implements OnInit {
       this.alertService.showSuccessAlert(
         'La información de los supervisores se ha guardado correctamente'
       );
-
     } catch (error) {
       console.error('Error saving supervisors:', error);
-      this.alertService.showErrorAlert(
-        'Ocurrió un error al guardar la información de los supervisores'
-      );
+      this.alertService.showErrorAlert('Ocurrió un error al guardar el tipo y alcance del control');
     } finally {
-      this.guardando.set(false);
       this.cdRef.detectChanges();
     }
+  }
+
+  private datosSupervisor(fila: AbstractControl): SupervisorToSave {
+    // Las columnas numéricas del CRUD se envían como enteros (null si no hay valor).
+    const entero = (valor: unknown): number | null =>
+      valor === null || valor === undefined || String(valor).trim() === '' ? null : Number(valor);
+    const documento = entero(fila.get('documento')?.value);
+    // Sin valor no se envían: un null en el PUT borra lo guardado.
+    return {
+      // Las columnas de legado (sede, dependencia y cargo) no se escriben.
+      ...(documento === null ? {} : { supervisor_id: documento, documento }), // TODO: Validar Supervisor ID
+      digito_verificacion: entero(fila.get('codigoVerificacion')?.value),
+      dependencia_id: entero(fila.get('dependencia')?.value),
+      contrato_general_id: { id: this.contratoGeneral()?.id as number },
+    };
+  }
+
+  private cambioLaPersona(fila: AbstractControl): boolean {
+    const guardada = Number(fila.get('dependenciaGuardadaId')?.value);
+    return !Number(fila.get('id')?.value) || Number(fila.get('dependencia')?.value) !== guardada;
   }
 
   async guardarYContinuar() {
@@ -356,19 +413,20 @@ export class PasoSupervisoresComponent implements OnInit {
 
   getDependenciasSupervisor(index: number): DependenciaContratoMidResponse[] {
     const supervisor = this.getSupervisoresFormArray().at(index);
-    return conGuardada(this.dependencias, this.dependenciasGuardadasSupervisor[index], supervisor?.get('dependencia')?.value);
+    if (!supervisor) return this.dependencias;
+    return conGuardada(this.dependencias, this.dependenciasGuardadasSupervisor.get(supervisor), supervisor.get('dependencia')?.value);
   }
 
   /** Nombre de la dependencia guardada, desde el MID. Si falla queda la opción con su Id. */
-  private cargarNombreDependencia(dependenciaId: number, tipo: 'solicitante' | 'supervisor', index = 0): void {
+  private cargarNombreDependencia(dependenciaId: number, tipo: 'solicitante' | 'supervisor', fila?: AbstractControl): void {
     this.contratoGeneralMidService.getDependencia(dependenciaId).subscribe({
       next: (dependencia) => {
         if (!dependencia?.nombre) return;
         if (tipo === 'solicitante') {
           this.dependenciaGuardadaSolicitante = dependenciaGuardada(dependenciaId, dependencia.nombre);
-        } else if (this.dependenciasGuardadasSupervisor[index]?.nombre === dependenciaGuardada(dependenciaId).nombre) {
+        } else if (fila && this.dependenciasGuardadasSupervisor.get(fila)?.nombre === dependenciaGuardada(dependenciaId).nombre) {
           // Al supervisor solo le falta el nombre si no traía dependencia_legado.
-          this.dependenciasGuardadasSupervisor[index] = dependenciaGuardada(dependenciaId, dependencia.nombre);
+          this.dependenciasGuardadasSupervisor.set(fila, dependenciaGuardada(dependenciaId, dependencia.nombre));
         }
         this.cdRef.detectChanges();
       },
@@ -383,29 +441,31 @@ export class PasoSupervisoresComponent implements OnInit {
       cargo: [{value: '', disabled: true}, Validators.required],
       tipoControl: [null, Validators.required],
       codigoVerificacion: [{value: '', disabled: true}, Validators.required],
+      id: [null as number | null],
+      documento: [''],
+      dependenciaGuardadaId: [null as number | null],
     });
   }
 
   private setupFormListeners(): void {
-    this.setupSupervisorListeners(0);
+    this.setupSupervisorListeners(this.getSupervisoresFormArray().at(0));
   }
 
-  private setupSupervisorListeners(index: number): void {
-    const supervisor = this.getSupervisoresFormArray().at(index);
-
+  /** El listener queda atado a su fila, no a una posición que cambia al eliminar. */
+  private setupSupervisorListeners(supervisor: AbstractControl): void {
     supervisor.get('dependencia')?.valueChanges.pipe(
       distinctUntilChanged(),
       filter((dependenciaId) => dependenciaId !== null && dependenciaId !== undefined)
     ).subscribe((dependenciaId) => {
       if (this.cargandoDatosGuardados) return;
-      this.cargarSupervisor(String(dependenciaId), index);
+      supervisor.patchValue({ documento: '' }, { emitEvent: false });
+      this.cargarSupervisor(String(dependenciaId), supervisor);
     });
   }
 
-  private cargarSupervisor(dependenciaId: string, index: number, enCargaGuardada = false): void {
+  /** Con `alCargar`, si el MID no responde se conserva el documento guardado. */
+  private cargarSupervisor(dependenciaId: string, supervisor: AbstractControl, alCargar = false): void {
     if (!dependenciaId) return;
-
-    const supervisor = this.getSupervisoresFormArray().at(index);
 
     this.ordenadoresSupervisoresMidService.getSupervisoresDependencia(dependenciaId)
       .pipe(
@@ -418,15 +478,14 @@ export class PasoSupervisoresComponent implements OnInit {
           if (response.Success && response.Data && response.Data.length > 0) {
             const supervisorData = response.Data[0];
 
-            if (!enCargaGuardada && this.esMismaPersonaQueOtro(index, supervisorData.documento, dependenciaId)) {
-              this.limpiarCamposSupervisor(supervisor, index);
+            if (!alCargar && this.esMismaPersonaQueOtro(supervisor, supervisorData.documento, dependenciaId)) {
+              this.limpiarCamposSupervisor(supervisor);
               supervisor.get('dependencia')?.setValue(null, { emitEvent: false });
               this.alertService.showErrorAlert(MENSAJE_SUPERVISOR_REPETIDO, 'Supervisor repetido');
               this.cdRef.detectChanges();
               return;
             }
 
-            this.supervisorLegacy[index] = { documento: String(supervisorData.documento ?? '') };
             supervisor.patchValue({
               nombre: supervisorData.nombre,
               cargo: supervisorData.cargo,
@@ -436,7 +495,7 @@ export class PasoSupervisoresComponent implements OnInit {
             }, { emitEvent: false });
           } else {
             // Limpiar campos si no hay respuesta
-            this.limpiarCamposSupervisor(supervisor, index);
+            this.limpiarCamposSupervisor(supervisor, alCargar);
             this.alertService.showAlert(
               'No se encontró información del supervisor para la dependencia seleccionada',
               'Sin datos'
@@ -450,42 +509,39 @@ export class PasoSupervisoresComponent implements OnInit {
             'Ocurrió un error al cargar la información del supervisor',
             'Error'
           );
-          this.limpiarCamposSupervisor(supervisor, index);
+          this.limpiarCamposSupervisor(supervisor, alCargar);
           this.cdRef.detectChanges();
         }
       });
   }
 
-  private limpiarCamposSupervisor(supervisorGroup: AbstractControl, index: number) {
+  private limpiarCamposSupervisor(supervisorGroup: AbstractControl, conservarDocumento = false) {
     supervisorGroup.patchValue({
       nombre: '',
       cargo: '',
       codigoVerificacion: '',
       cargoId: '',
-      documento: ''
+      ...(conservarDocumento ? {} : { documento: '' }),
     }, { emitEvent: false });
-
-    this.supervisorLegacy[index] = { documento: '' };
   }
 
-  private documentoSupervisor(index: number): string {
-    return String(this.supervisorLegacy[index]?.documento ?? '').trim();
+  private documentoSupervisor(fila: AbstractControl): string {
+    return String(fila.get('documento')?.value ?? '').trim();
   }
 
-  private dependenciaSupervisor(index: number): number | null {
-    const dep = Number(this.getSupervisoresFormArray().at(index)?.get('dependencia')?.value);
+  private dependenciaSupervisor(fila: AbstractControl): number | null {
+    const dep = Number(fila.get('dependencia')?.value);
     return Number.isInteger(dep) && dep > 0 ? dep : null;
   }
 
-  private esMismaPersonaQueOtro(index: number, documento: unknown, dependenciaId?: unknown): boolean {
+  private esMismaPersonaQueOtro(fila: AbstractControl, documento: unknown, dependenciaId?: unknown): boolean {
     const doc = String(documento ?? '').trim();
     const dep = Number(dependenciaId);
-    const total = this.getSupervisoresFormArray().length;
-    for (let j = 0; j < total; j++) {
-      if (j === index) continue;
-      const docOtro = this.documentoSupervisor(j);
+    for (const otra of this.getSupervisoresFormArray().controls) {
+      if (otra === fila) continue;
+      const docOtro = this.documentoSupervisor(otra);
       if (doc && docOtro && doc === docOtro) return true;
-      if ((!doc || !docOtro) && Number.isInteger(dep) && dep > 0 && dep === this.dependenciaSupervisor(j)) {
+      if ((!doc || !docOtro) && Number.isInteger(dep) && dep > 0 && dep === this.dependenciaSupervisor(otra)) {
         return true;
       }
     }
@@ -500,16 +556,16 @@ export class PasoSupervisoresComponent implements OnInit {
   };
 
   supervisoresRepetidos(): boolean {
-    const total = this.getSupervisoresFormArray().length;
-    for (let i = 0; i < total; i++) {
-      const docI = this.documentoSupervisor(i);
-      const depI = this.dependenciaSupervisor(i);
-      for (let j = i + 1; j < total; j++) {
-        const docJ = this.documentoSupervisor(j);
+    const filas = this.getSupervisoresFormArray().controls;
+    for (let i = 0; i < filas.length; i++) {
+      const docI = this.documentoSupervisor(filas[i]);
+      const depI = this.dependenciaSupervisor(filas[i]);
+      for (let j = i + 1; j < filas.length; j++) {
+        const docJ = this.documentoSupervisor(filas[j]);
         if (docI && docJ) {
           if (docI === docJ) return true;
         } else {
-          const depJ = this.dependenciaSupervisor(j);
+          const depJ = this.dependenciaSupervisor(filas[j]);
           if (depI !== null && depJ !== null && depI === depJ) return true;
         }
       }
@@ -554,18 +610,18 @@ export class PasoSupervisoresComponent implements OnInit {
     }
     const supervisorGroup = this.crearSupervisorFormGroup();
     this.getSupervisoresFormArray().push(supervisorGroup);
-    this.supervisorLegacy.push({ documento: '' });
-    const newIndex = this.getSupervisoresFormArray().length - 1;
-    this.setupSupervisorListeners(newIndex);
+    this.setupSupervisorListeners(supervisorGroup);
   }
 
   eliminarSupervisor(index: number) {
-    if (this.getSupervisoresFormArray().length > 1) {
-      this.getSupervisoresFormArray().removeAt(index);
-      this.supervisorLegacy.splice(index, 1);
-      this.dependenciasGuardadasSupervisor.splice(index, 1);
-      this.cdRef.detectChanges();
+    const supervisores = this.getSupervisoresFormArray();
+    if (supervisores.length <= 1) return;
+    const id = Number(supervisores.at(index)?.get('id')?.value);
+    if (id && !this.supervisoresPorDesactivar.includes(id)) {
+      this.supervisoresPorDesactivar.push(id);
     }
+    supervisores.removeAt(index);
+    this.cdRef.detectChanges();
   }
 
   private checkStepCompleted(): void {
