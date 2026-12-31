@@ -55,7 +55,7 @@ describe('Guardado de los pasos con el CRUD', () => {
         declarations: [PasoInfoGeneralComponent],
         providers: [
           { provide: AlertService, useValue: alertServiceMock() },
-          { provide: RolService, useValue: { getRol: () => ['ABOGADO_CONTRATACION_RECTOR'] } },
+          { provide: RolService, useValue: { getRol: () => ['ABOGADO_CONTRATACION_RECTOR'], rolesDeSesion: async () => ['ABOGADO_CONTRATACION_RECTOR'] } },
           {
             provide: ParametrosService,
             useValue: {

@@ -38,7 +38,7 @@ describe('PasoInfoGeneralComponent', () => {
             showSuccessAlert: jest.fn(),
           },
         },
-        { provide: RolService, useValue: { getRol: () => [], cargarRol: jest.fn().mockResolvedValue(undefined) } },
+        { provide: RolService, useValue: { getRol: () => [], rolesDeSesion: async () => [], cargarRol: jest.fn().mockResolvedValue(undefined) } },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     });
@@ -85,7 +85,7 @@ describe('PasoInfoGeneralComponent: guardado', () => {
       declarations: [PasoInfoGeneralComponent],
       providers: [
         { provide: AlertService, useValue: { showErrorAlert: jest.fn(), showSuccessAlert: jest.fn() } },
-        { provide: RolService, useValue: { getRol: () => roles } },
+        { provide: RolService, useValue: { getRol: () => roles, rolesDeSesion: async () => roles } },
         {
           provide: ParametrosService,
           useValue: {
@@ -578,7 +578,7 @@ describe('PasoInfoGeneralComponent: unidades ejecutoras permitidas', () => {
       declarations: [PasoInfoGeneralComponent],
       providers: [
         { provide: AlertService, useValue: alertas },
-        { provide: RolService, useValue: { getRol: () => roles } },
+        { provide: RolService, useValue: { getRol: () => roles, rolesDeSesion: async () => roles } },
         {
           provide: ParametrosService,
           useValue: {
@@ -820,7 +820,7 @@ describe('PasoInfoGeneralComponent: selectores ajustados (#436)', () => {
       declarations: [PasoInfoGeneralComponent],
       providers: [
         { provide: AlertService, useValue: { showErrorAlert: jest.fn(), showSuccessAlert: jest.fn(), showAlert: jest.fn() } },
-        { provide: RolService, useValue: { getRol: () => opciones.roles ?? ['ABOGADO_CONTRATACION_RECTOR'] } },
+        { provide: RolService, useValue: { getRol: () => opciones.roles ?? ['ABOGADO_CONTRATACION_RECTOR'], rolesDeSesion: async () => opciones.roles ?? ['ABOGADO_CONTRATACION_RECTOR'] } },
         { provide: ParametrosService, useValue: parametros },
         { provide: ContratoGeneralCrudService, useValue: crud },
         { provide: ContratoGeneralMidService, useValue: mid },

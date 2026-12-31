@@ -33,7 +33,7 @@ describe('edicionContratoGuard (entrada por URL)', () => {
             getEstados: jest.fn().mockReturnValue(of({ Data: estados })),
           },
         },
-        { provide: RolService, useValue: { getRol: () => roles, cargarRol: jest.fn() } },
+        { provide: RolService, useValue: { getRol: () => roles, rolesDeSesion: async () => roles, cargarRol: jest.fn() } },
         { provide: UserService, useValue: { getPersonaId: jest.fn().mockResolvedValue(personaId) } },
       ],
     });

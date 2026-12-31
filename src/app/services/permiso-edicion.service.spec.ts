@@ -5,6 +5,7 @@ import { ContratoGeneralCrudService } from './contrato-general-crud.service';
 import { esEstadoEditableContrato, PermisoEdicionService, puedeEditarContrato } from './permiso-edicion.service';
 import { RolService } from './rol.service';
 import { UserService } from './user.service';
+import { encrypt } from '../utils/util-encrypt';
 
 const RECTORIA = environment.UNIDADES_EJECUTORAS.RECTORIA;
 const IDEXUD = environment.UNIDADES_EJECUTORAS.IDEXUD;
@@ -46,7 +47,7 @@ describe('PermisoEdicionService', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: ContratoGeneralCrudService, useValue: crud },
-        { provide: RolService, useValue: { getRol: () => roles, cargarRol: jest.fn().mockResolvedValue(undefined) } },
+        { provide: RolService, useValue: { getRol: () => roles, rolesDeSesion: async () => roles, cargarRol: jest.fn().mockResolvedValue(undefined) } },
         { provide: UserService, useValue: { getPersonaId: jest.fn().mockResolvedValue(CREADOR) } },
       ],
     });
@@ -104,5 +105,51 @@ describe('PermisoEdicionService', () => {
     expect(esEstadoEditableContrato(environment.ESTADOS_INTERNOS.RECHAZADO)).toBe(true);
     expect(esEstadoEditableContrato(environment.ESTADOS_INTERNOS.EN_REVISION_JEFE)).toBe(false);
     expect(esEstadoEditableContrato(environment.ESTADOS_INTERNOS.APROBADO_JEFE)).toBe(false);
+  });
+});
+
+describe('PermisoEdicionService: roles de la sesión', () => {
+  function iniciarSesion(roles: string[], personaId: number) {
+    localStorage.setItem('user', btoa(JSON.stringify({ user: { role: roles }, userService: { role: [] } })));
+    localStorage.setItem('persona_id', encrypt(JSON.stringify(personaId)));
+  }
+
+  function servicio(): PermisoEdicionService {
+    TestBed.configureTestingModule({
+      providers: [{ provide: ContratoGeneralCrudService, useValue: { get: jest.fn(), getEstados: jest.fn() } }],
+    });
+    return TestBed.inject(PermisoEdicionService);
+  }
+
+  afterEach(() => {
+    localStorage.removeItem('user');
+    localStorage.removeItem('persona_id');
+  });
+
+  it.each([
+    [['ABOGADO_CONTRATACION_RECTOR'], ['JEFE_CONTRATACION_RECTOR']],
+    [['JEFE_CONTRATACION_RECTOR'], ['ABOGADO_CONTRATACION_RECTOR']],
+  ])('si la sesión cambia de %j a %j con la pestaña abierta, roles y persona salen de la nueva', async (antes, despues) => {
+    iniciarSesion(antes, CREADOR);
+    const permisos = servicio();
+    await TestBed.inject(RolService).cargarRol();
+    iniciarSesion(despues, OTRO);
+    expect(await permisos.roles()).toEqual(despues);
+    expect(await permisos.personaId()).toBe(OTRO);
+  });
+
+  it('con la sesión sin cambios devuelve sus roles', async () => {
+    iniciarSesion(['ABOGADO_CONTRATACION_RECTOR'], CREADOR);
+    const permisos = servicio();
+    await TestBed.inject(RolService).cargarRol();
+    expect(await permisos.roles()).toEqual(['ABOGADO_CONTRATACION_RECTOR']);
+  });
+
+  it('si no se pueden leer los roles de la sesión no devuelve los que quedaron en memoria', async () => {
+    iniciarSesion(['JEFE_CONTRATACION_RECTOR'], CREADOR);
+    const permisos = servicio();
+    await TestBed.inject(RolService).cargarRol();
+    localStorage.setItem('user', 'no-es-base64');
+    expect(await permisos.roles()).toEqual([]);
   });
 });
