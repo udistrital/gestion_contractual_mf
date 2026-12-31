@@ -37,6 +37,8 @@ export interface ContratoGeneral {
   numero_contrato?: string;
   unidad_ejecutora_id: number;
   estados?: any;
+  /** En la consulta del ordenador: `false` si el contrato no es del ordenador que consulta. */
+  ordenador_propio?: boolean;
   contratista?: any;
   // Contratista y solicitante viven en contrato_general.
   proveedor_numero_documento?: string;
@@ -237,7 +239,7 @@ export interface CDPData {
 }
 
 export interface OrdenadorContratoData {
-  tercero_id?: number;
+  tercero_id?: number | null;
   ordenador_argo_id: number | null;
   ordenador_sicapital_id?: number;
   resolucion?: string;

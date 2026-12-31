@@ -313,6 +313,9 @@ describe('PasoInfoPresupuestalComponent', () => {
       Object.defineProperty(component.form, 'valid', { get: () => true });
       component.ordenadorArgoId = 203;
       jest.spyOn(crud(), 'getOrdenadores').mockReturnValue(of({ Data: [{ id: 5 }] }));
+      jest
+        .spyOn(TestBed.inject(OrdenadoresSupervisoresContratacionMidService), 'getOrdenadorActuales')
+        .mockReturnValue(of({ Status: 200, Data: [{ id: '203', tercero_id: 99 }] }));
       jest.spyOn(crud(), 'putOrdenadorContrato').mockReturnValue(of({ Data: { id: 5 } }));
       jest.spyOn(crud(), 'put').mockReturnValue(of({ Data: { id: 31 } }));
       const putCdp = jest
@@ -336,7 +339,7 @@ describe('PasoInfoPresupuestalComponent', () => {
         // Cargo elegido y ordenador vigente simulado, como en pantalla.
         jest
           .spyOn(TestBed.inject(OrdenadoresSupervisoresContratacionMidService), 'getOrdenadorActuales')
-          .mockReturnValue(of({ Status: 200, Data: [{ id: '203', rol_id: '3', nombre_ordenador: 'Ordenador Prueba' }] }));
+          .mockReturnValue(of({ Status: 200, Data: [{ id: '203', rol_id: '3', nombre_ordenador: 'Ordenador Prueba', tercero_id: 99 }] }));
         component.form.get('ordenadorGasto')?.setValue(3);
         jest.spyOn(crud(), 'getOrdenadores').mockReturnValue(of({ Data: [{ id: 5 }] }));
         const putOrdenador = jest.spyOn(crud(), 'putOrdenadorContrato').mockReturnValue(of({ Data: { id: 5 } }));

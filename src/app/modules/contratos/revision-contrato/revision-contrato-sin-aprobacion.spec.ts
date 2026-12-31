@@ -43,7 +43,7 @@ describe('RevisionContratoComponent: continuar sin aprobación del jefe (#437)',
   let alertas: Record<string, jest.Mock>;
 
   async function montar(unidad: number, estado: number, roles: string[]) {
-    mid = { postEstadoContrato: jest.fn().mockReturnValue(of({ Data: { estado: { id: 1 }, numero_contrato: '7' } })) };
+    mid = { getContratos: jest.fn().mockReturnValue(of({ Data: [{ ordenador_propio: true }] })), postEstadoContrato: jest.fn().mockReturnValue(of({ Data: { estado: { id: 1 }, numero_contrato: '7' } })) };
     dialogo = { open: jest.fn().mockReturnValue({ afterClosed: () => of({ rechazado: true }) }) };
     alertas = {
       showErrorAlert: jest.fn(),

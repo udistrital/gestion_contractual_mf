@@ -199,7 +199,23 @@ export class RevisionContratoComponent {
       textosMensaje[this.unidad_ejecutora_id]?.[rol]?.[
         this.estadoInternoActual
       ];
+    if (this.textos && rol === 'ORDENADOR_DEL_GASTO') {
+      this.mostrarBotonesOrdenador();
+      return;
+    }
     this.mostrarBotones = Boolean(this.textos);
+  }
+
+  /** El ordenador solo firma o rechaza sus contratos: los de otro ordenador son de consulta. */
+  private mostrarBotonesOrdenador() {
+    this.mostrarBotones = false;
+    this.contratoGeneralMidService.getContratos({ id: this.contrato_general_id }).subscribe({
+      next: (response: any) => {
+        this.mostrarBotones = Boolean(this.textos) && response?.Data?.[0]?.ordenador_propio === true;
+      },
+      error: (error: unknown) =>
+        this.handleError('No fue posible validar si usted es el ordenador del contrato', error),
+    });
   }
 
 

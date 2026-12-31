@@ -565,6 +565,9 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
         )
       );
       const ordenadorGuardado = ordenadores?.Data?.[0];
+
+      const terceroId = await this.terceroDelOrdenador(llaveOrdenador, ordenadorGuardado);
+      ordenadorContratoData.tercero_id = terceroId;
       await firstValueFrom(
         ordenadorGuardado?.id
           ? this.contratoGeneralCrudService.putOrdenadorContrato(
@@ -587,7 +590,9 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       await this.actualizarValoresATomar();
 
       this.alertService.showSuccessAlert(
-        'La información presupuestal se ha guardado correctamente',
+        terceroId
+          ? 'La información presupuestal se ha guardado correctamente'
+          : 'La información presupuestal se ha guardado, pero no se identificó el tercero del ordenador del gasto: no podrá firmar el contrato hasta que se corrija y se guarde de nuevo',
         'Datos guardados'
       );
 
@@ -603,6 +608,24 @@ export class PasoInfoPresupuestalComponent implements OnInit, OnDestroy {
       this.isLoading = false;
       this.cdRef.detectChanges();
     }
+  }
+
+  /**
+   * Tercero del ordenador que queda en el contrato: define quién puede firmarlo o rechazarlo.
+   * `null` si no se conoce, para no dejar el de otro ordenador.
+   */
+  private async terceroDelOrdenador(
+    llaveOrdenador: number,
+    guardado?: { ordenador_argo_id?: number | null; tercero_id?: number | null }
+  ): Promise<number | null> {
+    if (guardado?.tercero_id && Number(guardado.ordenador_argo_id) === llaveOrdenador) {
+      return Number(guardado.tercero_id);
+    }
+    const respuesta: any = await firstValueFrom(
+      this.ordenadoresSupervisoresMidService.getOrdenadorActuales(Number(this.ordenadorGastoId))
+    ).catch(() => null);
+    const actual = respuesta?.Data?.[0];
+    return Number(actual?.id) === llaveOrdenador ? Number(actual.tercero_id) || null : null;
   }
 
   /** Ordenador activo del contrato, el más reciente primero. */
