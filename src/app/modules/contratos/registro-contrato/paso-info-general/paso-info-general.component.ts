@@ -760,8 +760,8 @@ export class PasoInfoGeneralComponent implements OnInit {
    * ejecutora (abogado(a) de esa unidad) antes de pedir el consecutivo, para no crear un
    * contrato que quede sin estado.
    */
-  private prepararRegistro(unidad_ejecutora_id: number): boolean {
-    const rol = rolEnTurno(unidad_ejecutora_id, null, this.roles);
+  private async prepararRegistro(unidad_ejecutora_id: number): Promise<boolean> {
+    const rol = rolEnTurno(unidad_ejecutora_id, null, await this.rolService.rolesDeSesion());
     const transicion = rol
       ? transicionActiva(unidad_ejecutora_id, null, EVENTOS.REGISTRAR, rol)
       : null;
@@ -794,7 +794,7 @@ export class PasoInfoGeneralComponent implements OnInit {
   }
 
   private async pedirConsecutivo(unidad_ejecutora_id: number, vigenciaId: number, reintento = false) {
-    if (!reintento && !this.prepararRegistro(unidad_ejecutora_id)) return;
+    if (!reintento && !(await this.prepararRegistro(unidad_ejecutora_id))) return;
     if (!reintento && !(await this.identificarUsuario())) return;
     // Obtener el consecutivo del contrato
     this.contratoGeneralMidService

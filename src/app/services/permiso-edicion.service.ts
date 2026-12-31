@@ -105,9 +105,6 @@ export class PermisoEdicionService {
   }
 
   async roles(): Promise<string[]> {
-    if (!(this.rolService.getRol() ?? []).length) {
-      await this.rolService.cargarRol().catch(() => undefined);
-    }
-    return this.rolService.getRol() ?? [];
+    return this.rolService.rolesDeSesion();
   }
 }
