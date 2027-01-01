@@ -7,6 +7,7 @@ import { EditarContratoComponent } from './consulta-contrato/editar-contrato/edi
 import { DetalleContratoComponent } from './consulta-contrato/detalle-contrato/detalle-contrato.component';
 import { authGuard, VISTAS_PRINCIPALES } from 'src/_guards/auth.guard';
 import { unidadPermitidaGuard } from 'src/_guards/unidad-permitida.guard';
+import { alcanceContratoGuard } from 'src/_guards/alcance-contrato.guard';
 import { edicionContratoGuard } from 'src/_guards/edicion-contrato.guard';
 
 /**
@@ -42,13 +43,13 @@ export const CONTRATOS_ROUTES: Routes = [
   },
   {
     path: 'documentos/:contratoId',
-    canActivate: [authGuard],
+    canActivate: [authGuard, alcanceContratoGuard],
     data: DESDE_CONSULTA,
     component: RevisionContratoComponent,
   },
   {
     path: 'detalle/:contratoId',
-    canActivate: [authGuard],
+    canActivate: [authGuard, alcanceContratoGuard],
     data: DESDE_CONSULTA,
     component: DetalleContratoComponent,
   },

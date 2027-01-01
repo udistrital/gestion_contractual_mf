@@ -106,6 +106,8 @@ const NOMBRE_ROL: Record<string, string> = {
   JEFE_CONTRATACION_RECTOR: 'Jefe de contratación (Rectoría)',
   ABOGADO_CONTRATACION_IDEXUD: 'Abogado de contratación (IDEXUD)',
   JEFE_CONTRATACION_IDEXUD: 'Jefe de contratación (IDEXUD)',
+  JEFE_DEPENDENCIA: 'Jefe de dependencia',
+  ASISTENTE_DEPENDENCIA: 'Asistente de dependencia',
 };
 
 export const nombreEstadoPoliza = (codigo: CodigoEstadoPoliza | null | undefined): string =>

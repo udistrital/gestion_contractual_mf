@@ -76,6 +76,10 @@ import {
   PermisoEdicionService,
   puedeEditarContrato,
 } from 'src/app/services/permiso-edicion.service';
+import {
+  consultaPorDependencia,
+  ROLES_SUPERVISOR_DEPENDENCIA,
+} from 'src/app/utils/supervisor-dependencia';
 import { AmparosRequeridosService } from 'src/app/services/amparos-requeridos.service';
 
 export const FORMATO_LOCAL_FECHA = {
@@ -312,7 +316,7 @@ export class ConsultaContratoComponent implements OnInit {
       this.rolActivo = 'ORDENADOR';
     } else if (algun('ABOGADO_CONTRATACION_RECTOR', 'ABOGADO_CONTRATACION_IDEXUD')) {
       this.rolActivo = 'ABOGADO';
-    } else if (algun('SUPERVISOR')) {
+    } else if (algun('SUPERVISOR', ...ROLES_SUPERVISOR_DEPENDENCIA)) {
       this.rolActivo = 'SUPERVISOR';
     } else if (algun('PROVEEDOR', 'CONTRATISTA')) {
       this.rolActivo = 'PROVEEDOR';
@@ -806,6 +810,9 @@ export class ConsultaContratoComponent implements OnInit {
     }
     // Los contratos de otro ordenador son solo de consulta.
     if (this.rolActivo === 'ORDENADOR' && contrato.ordenador_propio === false) {
+      return ['Ver Contrato', 'Ver Detalle', 'Ver Historial'];
+    }
+    if (this.rolActivo === 'SUPERVISOR' && consultaPorDependencia(this.roles)) {
       return ['Ver Contrato', 'Ver Detalle', 'Ver Historial'];
     }
     const estado = this.getEstadoInternoId(contrato) ?? environment.ESTADOS_INTERNOS.BORRADOR;
@@ -1572,12 +1579,16 @@ export class ConsultaContratoComponent implements OnInit {
           this.actualizarMetricasYAlertas();
         }
       },
-      error: async () => {
+      error: async (error: unknown) => {
         this.isLoading = false;
         this.dataSource.data = [];
         this.totalRegistros = 0;
         this.actualizarMetricasYAlertas();
-        await this.alertService.showErrorAlert('Error al consultar contratos');
+        await this.alertService.showErrorAlert(
+          consultaPorDependencia(this.roles)
+            ? motivoDelMid(error, 'Error al consultar contratos')
+            : 'Error al consultar contratos'
+        );
       },
       complete: () => {
         this.isLoading = false;
